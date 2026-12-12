@@ -253,6 +253,7 @@ class TestRuntimeProfiles(unittest.TestCase):
     def test_real_cpu_runtime_profiles_load_fresh_models_and_preserve_dtype(self):
         metadata = self.model._metadata.to_dict()
         metadata["class"] = "test.models.test_benchmark_profiles.RuntimeDetector"
+        metadata["environment_profile"] = None
         metadata["details"] = {
             "name": "Runtime fixture",
             "task": "Object-Detection",

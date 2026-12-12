@@ -1,16 +1,13 @@
 """Tests for environment-aware model loading (Part A)."""
 
 import os
-import tempfile
 import unittest
 import warnings
-from pathlib import Path
 from unittest import mock
 
 import torch.nn as nn
 
-from klygo import environments, models
-from klygo.environments.venv import VenvEnvironment
+from klygo import models
 from klygo.models._environment import resolve_environment_profile
 
 
@@ -43,40 +40,28 @@ class TestEnvironmentAwareModelLoading(unittest.TestCase):
 
         self.assertIsNone(resolve_environment_profile({"model_id": "custom-unprofiled"}))
 
-    def test_load_custom_module_with_none_local_and_current_env(self):
+    def test_load_custom_module_records_current_env_metadata(self):
         os.environ["KLYGO_TEST_SECRET_TOKEN"] = "super-secret"
         try:
-            for env_arg, expected_sel in (
-                (None, "auto"),
-                ("local", "local"),
-                (environments.current(), "explicit"),
-            ):
-                loaded = models.load(_TinyDetector(), env=env_arg)
-                self.assertIsNotNone(loaded.env)
-                self.assertEqual(loaded.env["selection"], expected_sel)
-                self.assertIn("python", loaded.env)
-                self.assertIn("python_version", loaded.env)
-                self.assertIn("backend", loaded.env)
-                self.assertNotIn("variables", loaded.env)
-                self.assertNotIn("KLYGO_TEST_SECRET_TOKEN", repr(loaded.env))
+            loaded = models.load(_TinyDetector())
+            self.assertIsNotNone(loaded.env)
+            self.assertIn("name", loaded.env)
+            self.assertIn("type", loaded.env)
+            self.assertIn("python", loaded.env)
+            self.assertIn("python_version", loaded.env)
+            self.assertIn("backend", loaded.env)
+            self.assertNotIn("selection", loaded.env)
+            self.assertNotIn("variables", loaded.env)
+            self.assertNotIn("KLYGO_TEST_SECRET_TOKEN", repr(loaded.env))
         finally:
             os.environ.pop("KLYGO_TEST_SECRET_TOKEN", None)
 
-    def test_rejects_non_current_interpreter(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            fake_python = Path(tmpdir) / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-            fake_python.parent.mkdir(parents=True, exist_ok=True)
-            fake_python.write_text("", encoding="utf-8")
-            other_env = VenvEnvironment(
-                name="other-venv",
-                path=Path(tmpdir),
-                backend="uv",
-                python_exe=fake_python,
-            )
-            with self.assertRaises(RuntimeError) as ctx:
-                models.load(_TinyDetector(), env=other_env)
-            self.assertIn("non-current interpreter", str(ctx.exception))
-            self.assertIn("subprocess.Popen", str(ctx.exception))
+    def test_rejects_env_argument(self):
+        for env_arg in (None, "local", "other-venv"):
+            with self.subTest(env=env_arg):
+                with self.assertRaises(TypeError) as ctx:
+                    models.load(_TinyDetector(), env=env_arg)
+                self.assertIn("env is no longer supported", str(ctx.exception))
 
     def test_rejects_missing_profile_dependency_without_silent_install(self):
         custom_entry = {

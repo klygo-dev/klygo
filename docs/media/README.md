@@ -46,6 +46,7 @@ Local Tutorial Notebooks (`tutorials/media/`, 1-to-1 with `klygo/media/` submodu
 | :--- | :--- | :--- |
 | **Load an image, video, or folder lazily** | [`load()`](api/load.md) | `frames = media.load("video.mp4")` |
 | **Stream a long video with bounded RAM** | [`load()`](api/load.md) / [`MediaFrames`](api/MediaFrames.md) | `frames = media.load("video.mp4", stream=True, sample_rate=5)` |
+| **Read frames from a camera or video stream** | [`load()`](api/load.md) | `with media.load(0, stream=True) as frames:` |
 | **Index a very large finite source without allocating every proxy** | [`load()`](api/load.md) / [`MediaFrames`](api/MediaFrames.md) | `frames = media.load("images/", indexed=True)` |
 | **Inspect image or video metadata** | [`info()`](api/info.md) | `meta = media.info("clip.mp4")` |
 | **Check dimensions without decoding pixels** | [`LazyImage`](api/LazyImage.md) | `img = media.LazyImage("photo.jpg"); print(img.size)` |

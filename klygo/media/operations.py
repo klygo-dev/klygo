@@ -32,6 +32,7 @@ from ._lazy_media import (
     LazyImage,
     VIDEO_SUFFIXES,
     VideoReader,
+    _is_capture_source,
     _operation_size,
     _optional_torch,
 )
@@ -45,8 +46,8 @@ class MediaFrames:
 
     Parameters
     ----------
-    source : str or os.PathLike[str], default=""
-        Image, video, or image-directory source.
+    source : int, str or os.PathLike[str], default=""
+        Local media or a capture source. Capture sources require stream=True.
     sample_rate : int, default=1
         Yield every nth frame.
     max_frames : int or None, default=None
@@ -82,7 +83,7 @@ class MediaFrames:
 
     def __init__(
         self,
-        source: Union[str, os.PathLike[str]] = "",
+        source: Union[int, str, os.PathLike[str]] = "",
         *,
         sample_rate: int = 1,
         max_frames: Optional[int] = None,
@@ -97,11 +98,14 @@ class MediaFrames:
             return
         self._initialized = True
         self._items: List[Any] = []
-        validate_type(source, (str, os.PathLike), "source")
+        live = _is_capture_source(source)
+        if not live:
+            validate_type(source, (str, os.PathLike), "source")
         validate_count(sample_rate, "sample_rate")
         validate_type(recursive, bool, "recursive")
         validate_type(backend, str, "backend")
         validate_type(verbose, bool, "verbose")
+        validate_type(stream, bool, "stream")
         validate_type(indexed, bool, "indexed")
         if indexed:
             raise ValueError("stream and indexed modes are mutually exclusive")
@@ -112,12 +116,14 @@ class MediaFrames:
         if backend not in ("pil", "opencv"):
             raise ValueError("backend must be 'pil' or 'opencv'")
 
-        path = files.path(source)
-        if not files.exists(path):
+        path = None if live else files.path(source)
+        if not live and not files.exists(path):
             raise FileNotFoundError(f"source does not exist: {path}")
 
-        self.source_path = str(path)
+        self.source_path = str(source if live else path)
         self.path = path
+        self._capture_source = source if live else None
+        self._capture_started = False
         self.sample_rate = sample_rate
         self.max_frames = max_frames
         self.recursive = recursive
@@ -134,7 +140,10 @@ class MediaFrames:
         self._motion_threshold: Optional[float] = None
         self._deduplicate_threshold: Optional[float] = None
 
-        if files.is_file(path):
+        if live:
+            self.source_type = "video"
+            source_total = 0
+        elif files.is_file(path):
             suffix = files.extension(path).lower()
             if suffix in VIDEO_SUFFIXES:
                 self.source_type = "video"
@@ -783,6 +792,38 @@ class MediaFrames:
                 return res
             return frame
 
+        capture = getattr(self, "_capture_source", None)
+        if capture is not None:
+            if self._capture_started:
+                return
+            self._capture_started = True
+            reader = VideoReader(capture)
+            self._active_readers.append(reader)
+            self.width = reader.width or None
+            self.height = reader.height or None
+            self.fps = reader.fps / self.sample_rate
+            capture_id = f"capture:{uuid.uuid4().hex}"
+            emitted = frame_index = 0
+            try:
+                while self.max_frames is None or emitted < self.max_frames:
+                    frame = reader.read_frame(frame_index)
+                    if frame is None:
+                        if frame_index == 0 and reader in self._active_readers:
+                            raise OSError("Video capture ended before its first frame")
+                        break
+                    self.width = self.width or reader.width
+                    self.height = self.height or reader.height
+                    prepared = prepare(LazyImage._from_capture(capture, frame, frame_index, self.backend, capture_id))
+                    if prepared is not None:
+                        emitted += 1
+                        yield prepared
+                    frame_index += self.sample_rate
+            finally:
+                reader.close()
+                if reader in self._active_readers:
+                    self._active_readers.remove(reader)
+            return
+
         if self.source_type == "video":
             reader = VideoReader(self.path)
             self._active_readers.append(reader)
@@ -846,6 +887,8 @@ class MediaFrames:
 
     def close(self) -> None:
         """Release underlying video captures, readers, and cached pixels."""
+        if getattr(self, "_capture_source", None) is not None:
+            self._capture_started = True
         for reader in tuple(getattr(self, "_active_readers", ())):
             reader.close()
         if hasattr(self, "_active_readers"):
@@ -1059,7 +1102,7 @@ def _find_image_paths(root: Path, *, recursive: bool = False) -> List[Path]:
 
 
 def load(
-    source: Union[str, os.PathLike[str]],
+    source: Union[int, str, os.PathLike[str]],
     recursive: bool = False,
     backend: str = "pil",
     verbose: bool = False,
@@ -1069,15 +1112,17 @@ def load(
     sample_rate: int = 1,
     max_frames: Optional[int] = None,
 ) -> MediaFrames:
-    """Load an image, video, or image directory as lazy media frames.
+    """Load local media or stream frames from a video capture source.
 
     By default, return a list-like collection for indexing and slicing. With
     ``stream=True``, return a bounded-memory iterator over the source.
 
     Parameters
     ----------
-    source : str or os.PathLike[str]
-        Image file, video file, or directory of images.
+    source : int, str or os.PathLike[str]
+        Local media, a camera index, a video stream URL, or a GStreamer
+        pipeline. Capture sources require stream=True and compatible OpenCV
+        backends. Their frame count is unknown.
     recursive : bool, default=False
         Search subdirectories when ``source`` is a directory.
     backend : str, default='pil'
@@ -1119,7 +1164,9 @@ def load(
     >>> streamed = media.load("video.mp4", stream=True, sample_rate=2)
     >>> first_sampled = next(iter(streamed))
     """
-    validate_type(source, (str, os.PathLike), "source")
+    live = _is_capture_source(source)
+    if not live:
+        validate_type(source, (str, os.PathLike), "source")
     validate_type(recursive, bool, "recursive")
     validate_type(backend, str, "backend")
     validate_type(verbose, bool, "verbose")
@@ -1128,6 +1175,8 @@ def load(
 
     if stream and indexed:
         raise ValueError("stream and indexed modes are mutually exclusive")
+    if live and not stream:
+        raise ValueError("Video capture sources require stream=True")
 
     if stream:
         return MediaFrames(
@@ -1743,7 +1792,7 @@ def save_images(
 
 
 def iter_frames(
-    source: Union[str, Path],
+    source: Union[int, str, Path],
     sample_rate: int = 1,
     recursive: bool = False,
     backend: str = "pil",
@@ -1753,8 +1802,8 @@ def iter_frames(
 
     Parameters
     ----------
-    source : str or pathlib.Path
-        Existing media source.
+    source : int, str or pathlib.Path
+        Local media, a camera index, a video stream URL, or a GStreamer pipeline.
 sample_rate : int
         Yield every nth frame.
 recursive : bool
@@ -1776,6 +1825,12 @@ verbose : bool
 FileNotFoundError
         Source is missing."""
     validate_count(sample_rate, "sample_rate")
+
+    if _is_capture_source(source):
+        with load(source, stream=True, sample_rate=sample_rate, backend=backend, verbose=verbose) as frames:
+            for frame in frames:
+                yield frame.load(cache=False)
+        return
 
     p = files.path(source)
     if not files.exists(p):
@@ -1814,13 +1869,13 @@ FileNotFoundError
                 yield img
 
 
-def info(path: Union[str, Path]) -> Dict[str, Any]:
-    """Read image or video metadata from a media file.
+def info(path: Union[int, str, Path]) -> Dict[str, Any]:
+    """Read metadata from a local media file or capture source.
 
     Parameters
     ----------
-    path : str or pathlib.Path
-        Existing media file.
+    path : int, str or pathlib.Path
+        Local media, a camera index, a video stream URL, or a GStreamer pipeline.
 
     Returns
     -------
@@ -1834,6 +1889,18 @@ def info(path: Union[str, Path]) -> Dict[str, Any]:
     ValueError
         Path is a directory.
     """
+    if _is_capture_source(path):
+        reader = VideoReader(path)
+        try:
+            width, height = reader.width or None, reader.height or None
+            return {
+                "name": str(path), "path": None, "type": "video", "format": None,
+                "codec": None, "web_ready": False, "width": width, "height": height,
+                "size": (width, height), "fps": reader.capture_fps or None,
+                "frame_count": None, "duration_seconds": None,
+            }
+        finally:
+            reader.close()
     p = files.path(path)
     if not files.exists(p):
         raise FileNotFoundError(f"Path does not exist: {p}")

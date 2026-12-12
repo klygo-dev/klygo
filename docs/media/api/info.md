@@ -1,5 +1,9 @@
 # `media.info`
 
+For camera indexes and supported OpenCV stream sources, the result has
+`path=None`, `frame_count=None` and `duration_seconds=None`. Dimensions
+and FPS are reported when available without decoding a frame.
+
 ```python
 media.info(path)
 ```

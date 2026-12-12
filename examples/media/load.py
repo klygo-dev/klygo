@@ -5,6 +5,7 @@ import sys
 # Remove this examples directory so copy.py cannot shadow Python's stdlib copy.
 sys.path.pop(0)
 
+import os
 import tempfile
 from PIL import Image
 from klygo import media, files
@@ -19,3 +20,9 @@ with tempfile.TemporaryDirectory() as temporary:
     print(len(frames), frames[0].size)
     print(indexed.is_indexed, indexed[0] is indexed[0])
     print(type(media.load(source, stream=True)).__name__)
+
+camera = os.getenv("KLYGO_CAMERA_INDEX")
+if camera is not None:
+    with media.load(int(camera), stream=True, max_frames=3) as stream:
+        for frame in stream:
+            print(frame.frame_index, frame.size)

@@ -1,5 +1,11 @@
 # `media.VideoReader`
 
+A camera index, direct video stream URL, or GStreamer pipeline opens a
+sequential capture when the OpenCV backend supports it. For these sources,
+`read_frame(index)` advances by reading and discarding earlier frames.
+Backward reads raise `ValueError`. Use `media.load(source, stream=True)`
+for a context-managed frame stream.
+
 ```python
 media.VideoReader(path)
 ```

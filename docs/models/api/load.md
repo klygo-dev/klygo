@@ -6,6 +6,11 @@ models.load(model: Union[str, Any], *, device=None, dtype=None, device_map=None,
 
 Resolve and instantiate a Klygo model wrapper from metadata, a loaded `Config`, an exported model JSON file, a registry identifier, or an in-memory neural network module. Custom YOLO `.pt` paths use the Ultralytics fallback; other weight files and directories are not auto-detected.
 
+The loader uses the current interpreter and validates the model's required
+profile before instantiation. Passing `env` raises `TypeError`. Use the
+registered environment's Python executable to launch a separate process for
+isolated inference. [Environment installation](../../environments/api/install.md)
+
 ## Contract
 
 `models.load()` is the unified entry point for constructing model wrappers across all supported backends:

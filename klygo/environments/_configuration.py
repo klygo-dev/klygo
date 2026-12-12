@@ -1,7 +1,10 @@
 """Configuration export/load, dotenv parsing, and safe cleanup operations."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 import shutil
+import sys
 from typing import Any, Mapping, Optional
 
 import yaml
@@ -23,6 +26,17 @@ from ._security import (
     validate_env_name,
     validate_safe_path,
 )
+
+_expected_removal = ContextVar("klygo_expected_environment_removal", default=None)
+
+
+@contextmanager
+def expect_removal_record(record):
+    token = _expected_removal.set(record)
+    try:
+        yield
+    finally:
+        _expected_removal.reset(token)
 
 
 def format_dotenv(variables: Mapping[str, str], *, redact: bool = True) -> str:
@@ -161,32 +175,38 @@ def remove_environments(
     records = reg.list_records() if all else [reg.get_record(validate_env_name(name or ""))]
 
     results: list[dict[str, Any]] = []
-    for rec in records:
-        env_name = rec["name"]
-        env_type = rec.get("type")
-        owned = bool(rec.get("ownership", False))
-        prefix = Path(rec["canonical_prefix"])
-
-        if env_type == "system" or not owned:
-            results.append({
-                "name": env_name,
-                "action": "skipped",
-                "reason": "System or non-owned prefixes are never deleted; use unregister().",
-            })
-            continue
-
-        leases = active_leases(paths["locks"], env_name)
-        if leases:
-            raise SecurityError(
-                f"Cannot remove environment {env_name!r} while {len(leases)} active lease(s) are held.",
-                code="ENV_IN_USE",
-            )
-
-        target = ensure_within_root(prefix, paths["environments"])
-        stats = measure_directory(target)
-        if not dry_run:
-            lock_path = paths["locks"] / f"env-{env_name}.lock"
-            with file_lock(lock_path):
+    for original in records:
+        env_name = original["name"]
+        lock_path = paths["locks"] / f"env-{env_name}.lock"
+        with file_lock(lock_path):
+            rec = reg.get_record(env_name)
+            expected = _expected_removal.get()
+            if expected is not None and any(
+                rec.get(key) != expected.get(key) for key in ("name", "updated_at", "canonical_prefix")
+            ):
+                raise SecurityError(f"Environment {env_name!r} changed before cleanup.", code="ENV_CHANGED")
+            prefix = files.resolve(rec["canonical_prefix"])
+            if rec.get("type") == "system" or not rec.get("ownership") or prefix == files.resolve(sys.prefix):
+                results.append({
+                    "name": env_name,
+                    "action": "skipped",
+                    "reason": "Current, system, and non-owned prefixes are protected.",
+                })
+                continue
+            leases = active_leases(paths["locks"], env_name)
+            if leases:
+                raise SecurityError(
+                    f"Cannot remove environment {env_name!r} while {len(leases)} active lease(s) are held.",
+                    code="ENV_IN_USE",
+                )
+            target = ensure_within_root(prefix, paths["environments"])
+            expected_prefix = files.resolve(paths["environments"]) / env_name
+            if target != expected_prefix:
+                raise SecurityError(f"Environment {env_name!r} does not own its managed prefix.", code="PATH_ESCAPE")
+            if files.is_within(sys.prefix, target):
+                raise SecurityError(f"Environment {env_name!r} contains the current interpreter.", code="ENV_IN_USE")
+            stats = measure_directory(target)
+            if not dry_run:
                 reg.set_state(env_name, "REMOVING")
                 if target.exists():
                     shutil.rmtree(target)

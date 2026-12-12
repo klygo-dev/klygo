@@ -1,5 +1,9 @@
 # `media.LazyImage`
 
+Frames yielded by a live capture hold their decoded pixels and have
+`path=None`. Their source label is available through `url`, with the
+original sequence position in `frame_index`.
+
 ```python
 media.LazyImage(path, backend='pil', crop_box=None, frame_index=None, reader=None)
 ```

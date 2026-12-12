@@ -144,6 +144,9 @@ def _check_specifier(installed: str, spec_clause: str) -> bool:
 def _validate_profile_dependencies(
     profile_name: str,
     env_obj: Environment,
+    *,
+    python_version: Optional[str] = None,
+    versions: Optional[Mapping[str, str]] = None,
 ) -> None:
     if profile_name not in set(list_profiles()):
         return
@@ -151,10 +154,11 @@ def _validate_profile_dependencies(
 
     required_py = str(spec.get("python") or "").strip()
     locked_py = bool(spec.get("python_locked", False))
-    current_py = platform.python_version()
+    current_py = python_version or platform.python_version()
     if required_py:
         if locked_py:
-            if not current_py.startswith(required_py):
+            required_parts = required_py.split(".")
+            if current_py.split(".")[:len(required_parts)] != required_parts:
                 raise RuntimeError(
                     f"Model profile '{profile_name}' requires Python {required_py}, "
                     f"but the current interpreter is {current_py}. "
@@ -170,6 +174,8 @@ def _validate_profile_dependencies(
                 )
 
     issues = []
+    normalize_name = lambda name: re.sub(r"[-_.]+", "-", name).lower()
+    installed = {normalize_name(name): version for name, version in versions.items()} if versions is not None else None
     for raw_dep in spec.get("dependencies") or ():
         match = _DEP_RE.match(str(raw_dep).strip())
         if not match:
@@ -178,14 +184,17 @@ def _validate_profile_dependencies(
         mod_name = _IMPORT_NAME_OVERRIDES.get(pkg_name.lower(), pkg_name.lower().replace("-", "_"))
 
         installed_ver: Optional[str] = None
-        try:
-            installed_ver = importlib.metadata.version(pkg_name)
-        except importlib.metadata.PackageNotFoundError:
-            mod_obj = sys.modules.get(mod_name)
-            if mod_obj is not None:
-                installed_ver = getattr(mod_obj, "__version__", "0.0.0")
-            elif importlib.util.find_spec(mod_name) is not None:
-                installed_ver = "0.0.0"
+        if installed is not None:
+            installed_ver = installed.get(normalize_name(pkg_name))
+        else:
+            try:
+                installed_ver = importlib.metadata.version(pkg_name)
+            except importlib.metadata.PackageNotFoundError:
+                mod_obj = sys.modules.get(mod_name)
+                if mod_obj is not None:
+                    installed_ver = getattr(mod_obj, "__version__", "0.0.0")
+                elif importlib.util.find_spec(mod_name) is not None:
+                    installed_ver = "0.0.0"
 
         if installed_ver is None:
             issues.append(f"missing '{raw_dep}'")
@@ -196,7 +205,7 @@ def _validate_profile_dependencies(
     if issues:
         joined = "; ".join(issues)
         raise RuntimeError(
-            f"Current environment '{env_obj.name}' ({sys.executable}) cannot satisfy "
+            f"Environment '{env_obj.name}' ({env_obj.python}) cannot satisfy "
             f"profile '{profile_name}': {joined}. "
             f"Prepare a compatible environment with klygo.environments.install(..., profile='{profile_name}') "
             f"or run your script using that environment's Python executable."
@@ -221,6 +230,12 @@ def resolve_and_validate_environment(
         or (entry.get("backend") if entry is not None else None)
         or env_obj.backend
     )
+    klygo_version: Optional[str] = None
+    if importlib.util.find_spec("klygo") is not None:
+        try:
+            klygo_version = importlib.metadata.version("klygo")
+        except importlib.metadata.PackageNotFoundError:
+            klygo_version = None
     return {
         "name": env_obj.name,
         "type": env_obj.type,
@@ -230,7 +245,6 @@ def resolve_and_validate_environment(
         "platform": platform.system(),
         "arch": platform.machine(),
         "abi": sysconfig.get_platform(),
-        "klygo_version": importlib.metadata.version("klygo") if importlib.util.find_spec("klygo") else None,
+        "klygo_version": klygo_version,
         "profile": profile_name,
-        "selection": "auto",
     }

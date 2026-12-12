@@ -8,7 +8,8 @@ Run a finite model manifest sequentially by loading each candidate and delegatin
 ```python
 models.benchmark(
     model_ids=None, *, source=None, preset="compatibility", video_source=None,
-    modules=None, seed=42, save=None, resume=False, load_options=None,
+    modules=None, seed=42, save=None, resume=False, keep_env=True,
+    remove_existing=False, load_options=None,
     device=None, dtype=None, device_map=None,
     allow_remote_code=False, raw=True, native=True, stream=True, packed=True,
     timeout=600, verbose=True,
@@ -36,10 +37,11 @@ that is already loaded in the current interpreter.
 
 ## Select a Python environment
 
-By default, the benchmark resolves each model's environment profile. A registered
-environment with that profile name supplies the job's Python and activation
-variables. Models with an unregistered profile run in the current interpreter.
-A single run can use multiple registered environments.
+The benchmark resolves and deduplicates the required environment profiles.
+It reuses compatible registered environments and provisions missing profiles
+through [`environments.install()`](../../environments/api/install.md). Each
+profile supplies the job's Python and activation variables. Models without a
+required profile run in the current interpreter.
 
 ```python
 from klygo import models
@@ -50,33 +52,48 @@ report = models.benchmark(
     video_source="artifacts/benchmark_inputs/video_32f.mp4",
     device="cpu",
     modules=["loading"],
+    keep_env=False,
     save="artifacts/benchmarks/by-model-profile",
 )
 ```
 
-Use the instance's benchmark method to measure the loaded object in the caller. A registered target
-that fails preflight reports SKIPPED_ENVIRONMENT for its jobs while other
-targets continue. Benchmark gets its environment from the model's profile
-or the already-loaded object.
+Use the instance's benchmark method to measure the loaded object in the caller.
+Failed installation or validation marks that profile's jobs
+`SKIPPED_ENVIRONMENT` while other jobs continue. An incompatible registered
+environment requires explicit repair before it can be reused.
 
-Prepare the target environment with the same Klygo release and the model's
-dependencies before running the benchmark. Klygo briefly leases each
-registered environment to record its identity, then acquires a fresh lease
+New environments receive the current Klygo checkout or release and the
+profile's dependencies. Klygo briefly leases each environment to record
+its identity, then acquires a fresh lease
 for each job and checks that the identity still matches. The lease is released
 when that job exits, fails to start, times out, or is cancelled. The worker
 loads the model and measures inference with the same preset implementation.
 The per-job timeout includes worker startup and model loading. Inference timing is measured inside the worker.
 
 Use a model ID or reloadable metadata and filesystem paths for inputs.
-External job options must be JSON-compatible. For live models and in-memory
-inputs such as images or arrays, call the instance's benchmark method. Klygo starts the
-worker in Python isolated mode, so install Klygo and custom model modules into
-the target environment.
+Finite in-memory images and arrays are staged as temporary image files for
+external workers. Other external job options must be JSON-compatible.
+For a loaded model, call its benchmark method. Klygo starts the
+worker in Python isolated mode. Custom implementation modules must be importable
+in the designated interpreter.
+
+### Environment cleanup
+
+- `keep_env=True` retains all environments and takes precedence.
+- `keep_env=False` removes environments created by this run after the workers stop.
+- With `keep_env=False, remove_existing=True`, cleanup also covers owned
+  pre-existing environments that ran jobs. Active leases, the current
+  interpreter, and externally owned environments are protected.
+
+Cleanup leaves shared caches and benchmark artifacts in place. The report's
+`environment_cleanup` list records removal outcomes independently from job statuses.
 
 When resuming an external run, Klygo compares the target interpreter, Klygo
 build, dependency versions and runtime visibility with the checkpoint. The manifest records each
 job's target in a multi-environment run. Start a new run directory if the
 environment differs or the old checkpoint cannot verify the per-job target.
+If a previously unavailable profile becomes available, its skipped jobs can
+run on resume. A removed environment can be provisioned again on resume.
 
 ## Progress and durable logs
 
@@ -89,6 +106,10 @@ retains timestamped events independently of display and `max_log_lines`.
 Carriage-return progress updates are coalesced. The coordinator reports file
 write failures separately. Per-job checkpoints are updated as jobs run.
 `summary.json` is written when the suite finishes.
+
+Installation and benchmark events share one renderer. Each structured line
+shows time, a status tag, elapsed seconds or a progress count, and a description.
+Completed jobs are followed by environment cleanup and then the run summary.
 
 Compatibility input preparation appears under DL, including supplied media,
 verified cache hits, downloads, and failures. When NVIDIA telemetry is available,

@@ -4,12 +4,13 @@ from pathlib import Path
 import re
 from typing import Any, Mapping
 
+from klygo.utils._logging import redact_text
+
 _NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _SECRET_KEY_PATTERN = re.compile(
     r"(token|secret|password|passwd|api[_-]?key|auth|credential|private[_-]?key)",
     re.IGNORECASE,
 )
-_URL_CREDENTIAL_PATTERN = re.compile(r"(https?://)([^/@:\s]+:[^/@\s]+@)")
 
 
 class EnvironmentError(RuntimeError):
@@ -82,12 +83,6 @@ def ensure_within_root(target: Path, root: Path) -> Path:
             code="PATH_ESCAPE",
         ) from exc
     return resolved_target
-
-
-def redact_text(text: str) -> str:
-    """Redact credentials from URLs and key=value strings."""
-    cleaned = _URL_CREDENTIAL_PATTERN.sub(r"\1***:***@", text)
-    return cleaned
 
 
 def redact_mapping(mapping: Mapping[str, Any]) -> dict[str, Any]:

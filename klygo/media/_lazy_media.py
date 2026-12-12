@@ -3,6 +3,7 @@ import importlib
 import math
 from numbers import Integral
 import os
+import re
 import random
 import tempfile
 import threading
@@ -90,13 +91,30 @@ def _operation_size(operation: Any, size: Optional[Tuple[int, int]]) -> Optional
 # 0A. VideoReader: Smart Sequential & Random Access Video Seeker
 # =========================================================================
 
+def _is_capture_source(source: Any) -> bool:
+    if isinstance(source, bool):
+        raise TypeError("Camera indexes must be integers")
+    if isinstance(source, Integral):
+        if source < 0:
+            raise ValueError("Camera indexes must be nonnegative")
+        return True
+    return isinstance(source, str) and (
+        source.lower().startswith(("rtsp://", "rtmp://", "http://", "https://", "udp://", "tcp://"))
+        or _is_pipeline(source)
+    )
+
+
+def _is_pipeline(source: str) -> bool:
+    return "!" in source and bool(re.search(r"(?:^|\s|!)\s*appsink(?:\s|$)", source))
+
+
 class VideoReader:
     """Read video frames through one reusable OpenCV capture.
 
     Parameters
     ----------
-    path : str or pathlib.Path
-        Existing video path.
+    path : int, str or pathlib.Path
+        Existing video path, camera index, stream URL, or GStreamer pipeline.
 
     Returns
     -------
@@ -108,30 +126,57 @@ class VideoReader:
     FileNotFoundError
         The video is missing or unreadable."""
 
-    def __init__(self, path: Union[str, Path]) -> None:
-        self.path = files.resolve(path)
-        if not files.exists(self.path):
+    def __init__(self, path: Union[int, str, Path]) -> None:
+        self._live = _is_capture_source(path)
+        self.path = None if self._live else files.resolve(path)
+        self._source = int(path) if isinstance(path, Integral) else path
+        if not self._live and not files.exists(self.path):
             raise FileNotFoundError(f"Could not find video file: {self.path}")
-
-        # Probe video metadata once during initialization
-        cap = cv.VideoCapture(str(self.path))
-        if not cap.isOpened():
-            raise FileNotFoundError(f"Could not open video file: {self.path}")
-
-        self.total_frames = int(cap.get(cv.CAP_PROP_FRAME_COUNT) or 0)
-        self.fps = float(cap.get(cv.CAP_PROP_FPS) or 30.0)
-        self.width = int(cap.get(cv.CAP_PROP_FRAME_WIDTH) or 0)
-        self.height = int(cap.get(cv.CAP_PROP_FRAME_HEIGHT) or 0)
-        cap.release()
 
         self._cap: Optional[cv.VideoCapture] = None
         self._current_pos: int = 0
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        cap = self._open()
+        try:
+            self.total_frames = 0 if self._live else int(self._positive_property(cap, cv.CAP_PROP_FRAME_COUNT))
+            self.capture_fps = self._positive_property(cap, cv.CAP_PROP_FPS)
+            self.fps = self.capture_fps or 30.0
+            self.width = int(self._positive_property(cap, cv.CAP_PROP_FRAME_WIDTH))
+            self.height = int(self._positive_property(cap, cv.CAP_PROP_FRAME_HEIGHT))
+        except BaseException:
+            cap.release()
+            raise
+        if self._live:
+            self._cap = cap
+        else:
+            cap.release()
+
+    @staticmethod
+    def _positive_property(cap, prop):
+        value = float(cap.get(prop) or 0)
+        return value if math.isfinite(value) and value > 0 else 0.0
+
+    def _open(self):
+        source = self._source if self._live else str(self.path)
+        if self._live and isinstance(source, str) and _is_pipeline(source):
+            cap = cv.VideoCapture(source, cv.CAP_GSTREAMER)
+        else:
+            cap = cv.VideoCapture(source)
+        if not cap.isOpened():
+            cap.release()
+            if self._live:
+                raise OSError("Could not open video capture source")
+            raise FileNotFoundError(f"Could not open video file: {self.path}")
+        return cap
 
     @property
     def cap(self) -> cv.VideoCapture:
+        if getattr(self, "_live", False):
+            if self._cap is None:
+                raise ValueError("Video capture is closed")
+            return self._cap
         if self._cap is None or not self._cap.isOpened():
-            self._cap = cv.VideoCapture(str(self.path))
+            self._cap = self._open()
             self._current_pos = 0
         return self._cap
 
@@ -140,6 +185,24 @@ class VideoReader:
         Read frame pixels at `index` using accurate frame seeking.
         """
         with self._lock:
+            if getattr(self, "_live", False):
+                if index < self._current_pos:
+                    raise ValueError("Live video capture supports only forward reads")
+                if self._cap is None:
+                    return None
+                try:
+                    while self._current_pos <= index:
+                        ok, frame = self._cap.read()
+                        if not ok or frame is None:
+                            self.close()
+                            return None
+                        self._current_pos += 1
+                except BaseException:
+                    self.close()
+                    raise
+                if not self.width or not self.height:
+                    self.height, self.width = frame.shape[:2]
+                return frame
             if index < 0 or (self.total_frames > 0 and index >= self.total_frames):
                 return None
 
@@ -170,12 +233,15 @@ class VideoReader:
             return None
 
     def close(self) -> None:
-        if getattr(self, "_cap", None) is not None:
+        if not hasattr(self, "_lock"):
+            return
+        with self._lock:
+            capture, self._cap = self._cap, None
+        if capture is not None:
             try:
-                self._cap.release()
+                capture.release()
             except Exception:
                 pass
-            self._cap = None
 
     def __del__(self) -> None:
         self.close()
@@ -200,7 +266,7 @@ class LazyImage(Image.Image):
 
     def __init__(
         self,
-        path: Union[str, Path, "LazyImage"],
+        path: Union[str, Path, "LazyImage", None],
         backend: str = "pil",
         crop_box: Optional[Tuple[int, int, int, int]] = None,
         frame_index: Optional[int] = None,
@@ -208,6 +274,8 @@ class LazyImage(Image.Image):
     ) -> None:
         self._im = None
         self._image: Optional[Union[Image.Image, np.ndarray]] = None
+        self._capture_pixels: Optional[np.ndarray] = None
+        self._capture_id: Optional[str] = None
         self._processed_cache: Optional[Any] = None
         self._cached_size: Optional[Tuple[int, int]] = None
         self._cached_mode: str = "RGB"
@@ -222,6 +290,8 @@ class LazyImage(Image.Image):
             self.backend = path.backend
             self.frame_index = path.frame_index if frame_index is None else frame_index
             self.reader = path.reader if reader is None else reader
+            self._capture_pixels = path._capture_pixels
+            self._capture_id = path._capture_id
             self._instructions = list(path._instructions)
             self._preprocessing_ops = list(path._preprocessing_ops)
             self._preprocessing_trace = [dict(item) for item in path._preprocessing_trace]
@@ -235,15 +305,24 @@ class LazyImage(Image.Image):
             else:
                 self._crop_box = crop_box or path.crop_box
         else:
-            self._path = files.resolve(path)
-            self._url = str(self._path)
+            self._path = files.resolve(path) if path is not None else None
+            self._url = str(self._path) if self._path is not None else ""
             self.backend = backend.lower()
             self.frame_index = frame_index
             self.reader = reader
             self._crop_box = tuple(int(x) for x in crop_box) if crop_box is not None else None
 
+    @classmethod
+    def _from_capture(cls, source, frame, frame_index, backend, capture_id):
+        image = cls(None, backend=backend, frame_index=frame_index)
+        image._url = str(source)
+        image._capture_pixels = frame
+        image._capture_id = capture_id
+        image._cached_size = (frame.shape[1], frame.shape[0])
+        return image
+
     @property
-    def path(self) -> Path:
+    def path(self) -> Optional[Path]:
         """Path to source image or video file."""
         return self._path
 
@@ -252,6 +331,8 @@ class LazyImage(Image.Image):
         self._path = files.resolve(new_path)
         self._url = str(self._path)
         self._image = None
+        self._capture_pixels = None
+        self._capture_id = None
         self._processed_cache = None
         self._cached_size = None
 
@@ -282,11 +363,13 @@ class LazyImage(Image.Image):
             return self._image
 
         result = None
-        if self.frame_index is not None:
+        if self._capture_pixels is not None or self.frame_index is not None:
             # Video frame decoding via reader
-            if self.reader is None:
-                self.reader = VideoReader(self.path)
-            frame = self.reader.read_frame(self.frame_index)
+            frame = self._capture_pixels
+            if frame is None:
+                if self.reader is None:
+                    self.reader = VideoReader(self.path)
+                frame = self.reader.read_frame(self.frame_index)
             if frame is None:
                 raise IndexError(f"Could not read frame {self.frame_index} from video {self.path}")
 
@@ -380,6 +463,10 @@ class LazyImage(Image.Image):
     def size(self) -> Tuple[int, int]:
         """Dimensions (width, height) following PIL convention without decoding pixels."""
         if self._cached_size is not None:
+            return self._cached_size
+        if self._capture_pixels is not None:
+            height, width = self._capture_pixels.shape[:2]
+            self._cached_size = (width, height)
             return self._cached_size
         if self.crop_box is not None:
             return (max(0, self.crop_box[2] - self.crop_box[0]), max(0, self.crop_box[3] - self.crop_box[1]))
@@ -558,10 +645,12 @@ class LazyImage(Image.Image):
         return getattr(loaded, name)
 
     def __fspath__(self) -> str:
+        if self.path is None:
+            raise TypeError("This frame has no filesystem path")
         return str(self.path)
 
     def __str__(self) -> str:
-        return str(self.path)
+        return self.url
 
     def __repr__(self) -> str:
         status = "loaded" if self._image is not None else "unloaded"

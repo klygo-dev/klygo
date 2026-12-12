@@ -418,11 +418,28 @@ class _Store:
             if not resume:
                 raise FileExistsError("Benchmark checkpoint exists; use resume=True")
             previous = files.load(self.path, verbose=False)
-            if previous["manifest"] != manifest:
+            recorded_manifest = previous["manifest"]
+            recorded_targets = recorded_manifest.get("target_environments")
+            new_targets = manifest.get("target_environments")
+            if recorded_targets is not None and new_targets is not None and recorded_targets.keys() == new_targets.keys():
+                # A failed probe cannot invalidate previously completed jobs.
+                # Keep its last verified identity for a later resume.
+                verified = {
+                    name: recorded_targets[name] if identity.get("unavailable") else identity
+                    for name, identity in new_targets.items()
+                }
+                recorded = {
+                    name: verified[name] if identity.get("unavailable") else identity
+                    for name, identity in recorded_targets.items()
+                }
+                recorded_manifest = {**recorded_manifest, "target_environments": recorded}
+                manifest = {**manifest, "target_environments": verified}
+            if recorded_manifest != manifest:
                 raise ValueError(
                     "Benchmark checkpoint manifest does not match this run"
                 )
             self.report = previous
+            self.report["manifest"] = manifest
             files.remove(self.root / "completion.log", missing_ok=True)
         log_path = (self.root / "benchmark.log") if save_logs else None
         self.progress = progress if progress is not None else _Progress(
@@ -513,8 +530,8 @@ class _Store:
         self.report["counts"] = dict(Counter(r["status"] for r in self.report["cases"]))
         files.save(self.path, self.report, overwrite=True, verbose=False)
 
-    def close(self):
-        if self.report.get("complete"):
+    def close(self, *, emit_completion=True):
+        if emit_completion and self.report.get("complete"):
             self.progress.update(f"COMPLETED {self.report.get('counts', {})}")
         self.progress.close()
         if self.report.get("complete"):

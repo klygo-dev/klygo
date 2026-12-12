@@ -2,10 +2,14 @@
 
 import builtins as _builtins
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from pathlib import Path
 import sys
-from typing import Any, Optional, Sequence
+import time
+from typing import Any, Callable, NamedTuple, Optional, Sequence
 
+from klygo import validators
+from klygo.utils._logging import _LogSession, _validate_logging
 from .base import Environment
 from .conda import CondaEnvironment
 from .system import SystemEnvironment
@@ -17,6 +21,7 @@ from ._configuration import (
     remove_environments,
 )
 from ._dependencies import install_packages, run_post_install
+from ._display import installation_output
 from ._fingerprint import actual_fingerprint, config_fingerprint
 from ._locking import file_lock
 from ._native import (
@@ -31,6 +36,46 @@ from ._registry import EnvironmentRegistry
 from ._resources import cache, ensure_layout, layout_paths, resource_env_vars
 from ._security import EnvironmentError, SecurityError, ValidationError, validate_env_name, validate_safe_path
 from ._validation import preflight_check
+
+class _BenchmarkInstall(NamedTuple):
+    session: _LogSession
+    package: str
+    on_created: Callable[[str, dict[str, Any]], None]
+
+
+class _ProfileSetup(NamedTuple):
+    steps: list
+    session: _LogSession
+
+
+_benchmark_install: ContextVar[Optional[_BenchmarkInstall]] = ContextVar("klygo_benchmark_install", default=None)
+_profile_setup: ContextVar[Optional[_ProfileSetup]] = ContextVar("klygo_profile_setup", default=None)
+
+
+def _finish_creation(env, log_path):
+    setup = _profile_setup.get()
+    if setup is not None and setup.steps:
+        env._registry.set_state(env.name, "INSTALLING", python_executable=str(env.python))
+        setup.session.event("POST", f"Running post-install steps | {env.name}", scope=env.name)
+        run_post_install(
+            prefix=env.path, python_exe=env.python, steps=setup.steps,
+            env=env.environ, log_path=log_path,
+        )
+    started = time.monotonic()
+    info = query_interpreter(env.python)
+    if setup is not None:
+        setup.session.event(
+            "CHK", f"Interpreter checked | {env.name}",
+            seconds=time.monotonic() - started, scope=env.name,
+        )
+    fingerprint = actual_fingerprint(
+        python_executable=info["executable"], python_version=info["version"],
+        packages=info["packages"],
+    )
+    env._registry.set_state(
+        env.name, "READY", python_executable=str(env.python),
+        actual_fingerprint=fingerprint, profile_post_install=setup.steps if setup else None,
+    )
 
 __all__ = [
     "Environment",
@@ -157,6 +202,9 @@ def venv(
             if exe is None:
                 raise ValidationError(f"Venv created at {prefix} without a Python executable.", code="INTERPRETER_MISSING")
             if reqs:
+                setup = _profile_setup.get()
+                if setup is not None:
+                    setup.session.event("INST", f"Installing dependencies | {name}", scope=name)
                 reg.set_state(name, "INSTALLING", python_executable=str(exe))
                 install_packages(
                     env_type="venv",
@@ -167,17 +215,12 @@ def venv(
                     env=resource_env_vars(root),
                     log_path=paths["logs"] / f"{name}.log",
                 )
-            info = query_interpreter(exe)
-            act_fp = actual_fingerprint(
-                python_executable=info["executable"],
-                python_version=info["version"],
-                packages=info["packages"],
-            )
-            reg.set_state(name, "READY", python_executable=str(exe), actual_fingerprint=act_fp)
+            created = VenvEnvironment(name=name, path=prefix, backend=backend, python_exe=exe, root=root, registry=reg)
+            _finish_creation(created, paths["logs"] / f"{name}.log")
         except BaseException:
             reg.set_state(name, "BROKEN")
             raise
-    return VenvEnvironment(name=name, path=prefix, backend=backend, python_exe=exe, root=root, registry=reg)
+    return created
 
 
 def conda(
@@ -238,6 +281,9 @@ def conda(
             if exe is None:
                 raise ValidationError(f"Conda prefix at {prefix} has no Python interpreter.", code="INTERPRETER_MISSING")
             if reqs:
+                setup = _profile_setup.get()
+                if setup is not None:
+                    setup.session.event("INST", f"Installing dependencies | {name}", scope=name)
                 reg.set_state(name, "INSTALLING", python_executable=str(exe))
                 install_packages(
                     env_type="conda",
@@ -249,17 +295,12 @@ def conda(
                     env=resource_env_vars(root),
                     log_path=paths["logs"] / f"{name}.log",
                 )
-            info = query_interpreter(exe)
-            act_fp = actual_fingerprint(
-                python_executable=info["executable"],
-                python_version=info["version"],
-                packages=info["packages"],
-            )
-            reg.set_state(name, "READY", python_executable=str(exe), actual_fingerprint=act_fp)
+            created = CondaEnvironment(name=name, path=prefix, backend=backend, python_exe=exe, root=root, registry=reg)
+            _finish_creation(created, paths["logs"] / f"{name}.log")
         except BaseException:
             reg.set_state(name, "BROKEN")
             raise
-    return CondaEnvironment(name=name, path=prefix, backend=backend, python_exe=exe, root=root, registry=reg)
+    return created
 
 
 def register(name: str, path: str | Path, *, root: Optional[Path] = None) -> Environment:
@@ -282,25 +323,28 @@ def register(name: str, path: str | Path, *, root: Optional[Path] = None) -> Env
         packages=info["packages"],
     )
     reg = EnvironmentRegistry(root)
-    rec = reg.upsert(
-        name,
-        {
-            "canonical_prefix": str(prefix),
-            "ownership": False,
-            "type": detected,
-            "creator": detected,
-            "manager": "uv pip" if detected == "venv" else "conda",
-            "python_executable": str(exe),
-            "actual_fingerprint": act_fp,
-            "state": "READY",
-        },
-    )
+    with file_lock(layout_paths(root)["locks"] / f"env-{name}.lock"):
+        rec = reg.upsert(
+            name,
+            {
+                "canonical_prefix": str(prefix),
+                "ownership": False,
+                "type": detected,
+                "creator": detected,
+                "manager": "uv pip" if detected == "venv" else "conda",
+                "python_executable": str(exe),
+                "actual_fingerprint": act_fp,
+                "state": "READY",
+            },
+        )
     return _instantiate_from_record(rec, root=root)
 
 
 def unregister(name: str, *, root: Optional[Path] = None) -> dict[str, Any]:
     """Remove environment metadata from the registry without deleting prefix data."""
-    return EnvironmentRegistry(root).remove_record(name)
+    validate_env_name(name)
+    with file_lock(layout_paths(root)["locks"] / f"env-{name}.lock"):
+        return EnvironmentRegistry(root).remove_record(name)
 
 
 def install(
@@ -314,93 +358,138 @@ def install(
     offline: bool = False,
     allow_system_mutation: bool = False,
     root: Optional[Path] = None,
+    verbose: bool = True,
+    max_log_lines: int = 25,
+    log_interval: float = 1,
+    log_timezone: Any = None,
+    log_color: bool = False,
+    save_logs: bool = True,
 ) -> Environment | _builtins.list[Environment]:
-    """Install one profile, a list of profiles, or ``'all'`` profiles into independent environments."""
-    if profile == "all":
-        names = list_profiles()
-    elif isinstance(profile, str):
-        names = [profile]
-    else:
-        names = _builtins.list(profile)
+    """Install one or more profiles into independent environments.
 
+    Parameters
+    ----------
+    profile : str or sequence of str
+        Registered profile names, or 'all'.
+    verbose : bool, default=True
+        Display installation events.
+    max_log_lines : int, default=25
+        Maximum lines retained by the live display.
+    log_interval : float, default=1
+        Time between live display refreshes in seconds.
+    log_timezone : float or datetime.tzinfo, optional
+        UTC hour offset or timezone. Defaults to local time.
+    log_color : bool, default=False
+        Color the event tags.
+    save_logs : bool, default=True
+        Append subprocess output to per-environment log files.
+
+    Returns
+    -------
+    Environment or list of Environment
+        Installed or reused environments in the requested order.
+    """
+    _validate_logging(max_log_lines, log_interval, log_timezone, log_color)
+    validators.validate_type(verbose, bool, "verbose")
+    validators.validate_type(save_logs, bool, "save_logs")
+    names = list_profiles() if profile == "all" else [profile] if isinstance(profile, str) else _builtins.list(profile)
     if mode == "conda" and inherit:
         raise ValueError("Conda has no equivalent to --inherit / system-site-packages.")
+    if mode not in {"venv", "conda", "system"}:
+        raise ValueError(f"Unsupported environment mode {mode!r}; expected 'venv', 'conda', or 'system'.")
     if policy not in {"reuse", "repair", "recreate"}:
         raise ValueError(f"Unsupported policy {policy!r}; expected 'reuse', 'repair', or 'recreate'.")
 
-    def _install_one(prof_name: str) -> Environment:
-        spec = get_profile(prof_name)
+    benchmark = _benchmark_install.get()
+
+    def install_profile(name, session):
+        reg = EnvironmentRegistry(root)
+        try:
+            record = reg.get_record(name) if mode != "system" else None
+        except KeyError:
+            record = None
+        custom = benchmark is not None and record is not None and name not in list_profiles()
+        spec = {} if custom else get_profile(name)
         deps = _builtins.list(spec.get("dependencies", ()))
-        py_req = spec.get("python")
+        steps = _builtins.list(spec.get("post_install", ()))
+        python = spec.get("python")
+        started = time.monotonic()
 
         if mode == "system":
-            sys_env = current(root=root)
-            if spec.get("python_locked") and py_req and not sys_env.version.startswith(str(py_req)):
+            env = current(root=root)
+            required_parts = str(python).split(".")
+            if spec.get("python_locked") and python and env.version.split(".")[:len(required_parts)] != required_parts:
                 raise ValidationError(
-                    f"Profile {prof_name!r} locks Python {py_req}, but system is {sys_env.version}.",
+                    f"Profile {name!r} locks Python {python}, but system is {env.version}.",
                     code="PYTHON_MISMATCH",
                     remediation="Use mode='venv' or mode='conda' instead of mode='system'.",
                 )
-            sys_env.install(deps, offline=offline, allow_system_mutation=allow_system_mutation)
-            return sys_env
+            session.event("INST", f"Installing dependencies | {name}", scope=name)
+            env.install(deps, offline=offline, allow_system_mutation=allow_system_mutation)
+            session.event("DONE", f"Environment ready | {name}", seconds=time.monotonic() - started, scope=name)
+            return env
 
-        reg = EnvironmentRegistry(root)
-        if reg.exists(prof_name):
-            rec = reg.get_record(prof_name)
-            state = rec.get("state")
-            if policy == "reuse" and state == "READY":
-                return _instantiate_from_record(rec, root=root)
+        if record is not None:
+            state = record.get("state")
+            if policy == "reuse":
+                if state != "READY" or (steps and record.get("profile_post_install") != steps):
+                    raise EnvironmentError(
+                        f"Existing environment {name!r} is incomplete (state={state!r}); use policy='repair'.",
+                        code="ENV_NOT_READY",
+                    )
+                if benchmark is None:
+                    session.event("USE", f"Reusing environment | {name}", seconds=time.monotonic() - started, scope=name)
+                return _instantiate_from_record(record, root=root)
             if policy == "recreate":
-                remove(prof_name, root=root)
-            elif policy == "reuse" and state != "READY":
-                raise EnvironmentError(
-                    f"Existing environment {prof_name!r} is in state {state!r}; use policy='repair' or 'recreate'.",
-                    code="ENV_NOT_READY",
-                )
+                remove(name, root=root)
 
-        post_steps = _builtins.list(spec.get("post_install", ()))
-        created_env: Environment
-        if mode == "venv":
-            created_env = venv(
-                name=prof_name,
-                python=py_req,
-                backend=backend or "uv",
-                dependencies=deps,
-                inherit=inherit,
-                offline=offline,
-                root=root,
-            )
-        elif mode == "conda":
-            created_env = conda(
-                name=prof_name,
-                python=py_req,
-                backend=backend or "conda",
-                dependencies=deps,
-                offline=offline,
-                root=root,
-            )
-        else:
-            raise ValueError(f"Unsupported environment mode {mode!r}; expected 'venv', 'conda', or 'system'.")
+        if benchmark is not None:
+            deps.append(benchmark.package)
+        python_label = f" | Python {python}" if python else ""
+        session.event("INIT", f"Creating environment | {name}{python_label}", scope=name)
+        token = _profile_setup.set(_ProfileSetup(steps, session))
+        try:
+            if mode == "venv":
+                env = venv(name, python=python, backend=backend or "uv", dependencies=deps,
+                           inherit=inherit, offline=offline, root=root)
+            else:
+                env = conda(name, python=python, backend=backend or "conda", dependencies=deps,
+                            offline=offline, root=root)
+        finally:
+            _profile_setup.reset(token)
+            if benchmark is not None and record is None:
+                try:
+                    created_record = reg.get_record(name)
+                except KeyError:
+                    pass
+                else:
+                    benchmark.on_created(name, created_record)
+        if benchmark is None:
+            session.event("DONE", f"Environment ready | {name}", seconds=time.monotonic() - started, scope=name)
+        return env
 
-        if post_steps:
-            paths = ensure_layout(root)
-            run_post_install(
-                prefix=created_env.path,
-                python_exe=created_env.python,
-                steps=post_steps,
-                env=created_env.environ,
-                log_path=paths["logs"] / f"{prof_name}.log",
-            )
-            created_env._refresh_actual_fingerprint()
-        return created_env
+    def install_all(session):
+        def install_one(name):
+            validate_env_name(name)
+            with installation_output(session, save_logs):
+                if mode == "system":
+                    return install_profile(name, session)
+                lock = ensure_layout(root)["locks"] / f"profile-{name}.lock"
+                with file_lock(lock, timeout=600):
+                    return install_profile(name, session)
 
-    if len(names) == 1 and isinstance(profile, str) and profile != "all":
-        return _install_one(names[0])
+        if isinstance(profile, str) and profile != "all":
+            return install_one(names[0])
+        if workers > 1:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                return _builtins.list(pool.map(install_one, names))
+        return [install_one(name) for name in names]
 
-    if workers > 1:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            return _builtins.list(pool.map(_install_one, names))
-    return [_install_one(n) for n in names]
+    if benchmark is not None:
+        return install_all(benchmark.session)
+    with _LogSession(verbose, max_log_lines, log_interval, log_timezone=log_timezone, log_color=log_color) as session:
+        return install_all(session)
+
 
 
 def remove(

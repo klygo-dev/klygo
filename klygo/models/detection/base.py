@@ -374,6 +374,8 @@ class Detector(BaseModel):
         the base media pipeline. Native shares Managed's prepared batches and
         returns each forward payload unchanged: one batch is unwrapped, multiple
         batches form a list, and streaming yields one payload per batch.
+        Camera indexes, video stream URLs, and GStreamer pipelines use the
+        shared media loader with stream=True in Managed and Native modes.
         """
         validators.validate_count(batch, "batch")
         validators.validate_count(workers, "workers", minimum=0)
@@ -483,10 +485,11 @@ class Detector(BaseModel):
 
         names = dict(names)
         total = getattr(images, "total_frames", None)
-        if total is None and hasattr(images, "__len__"):
+        if not getattr(images, "is_stream", False) and total is None and hasattr(images, "__len__"):
             total = len(images)
 
         prediction_snapshot = self._config_snapshot(metadata, prompts)
+        stream_metadata = None
 
         def generate():
             offset = 0
@@ -495,6 +498,8 @@ class Detector(BaseModel):
                     for part, prepared in _prepared_batches(
                         images, batch, workers, prefetch, input_format=self.input_format
                     ):
+                        if offset == 0 and stream_metadata is not None:
+                            stream_metadata["fps"] = getattr(images, "fps", 30.0)
                         frames = self._infer_batch(
                             part,
                             prompts,
@@ -523,7 +528,7 @@ class Detector(BaseModel):
         if native:
             return generate()
 
-        return Detections(
+        result_stream = Detections(
             generate(),
             metadata={
                 "source_type": source_type,
@@ -532,6 +537,8 @@ class Detector(BaseModel):
             },
             stream=True,
         )
+        stream_metadata = result_stream.metadata
+        return result_stream
 
     def predict_native(
         self,
@@ -1179,7 +1186,7 @@ class Detector(BaseModel):
         np, media, outputs, preprocessing = _runtime_modules()
         is_lazy = isinstance(image, media.LazyImage)
         img_path = (
-            str(image.path)
+            (str(image.path) if image.path is not None else image.url)
             if is_lazy
             else getattr(image, "path", getattr(image, "filename", None))
         )
@@ -1194,7 +1201,11 @@ class Detector(BaseModel):
         raw_trace = getattr(image, "_preprocessing_trace", None)
         trace = preprocessing.get_trace(image) if raw_trace is not None else ()
         original_size = getattr(image, "_preprocessing_original_size", None)
-        if (
+        if trace and is_lazy and image._capture_pixels is not None:
+            final_image = media.LazyImage._from_capture(
+                image.url, image._capture_pixels, actual_idx, image.backend, image._capture_id
+            )
+        elif (
             trace
             and original_size is not None
             and getattr(image, "path", None) is not None
@@ -1268,8 +1279,8 @@ class Detector(BaseModel):
                                 )
                 det._mark_restored()
         det._source_path = (
-            str(getattr(final_image, "path", getattr(final_image, "url", img_path)))
-            if (img_path or hasattr(final_image, "url"))
+            str(getattr(final_image, "path", None) or getattr(final_image, "url", img_path))
+            if (img_path or getattr(final_image, "url", None))
             else None
         )
         det.metadata.update({"speed": {"inference": lat_ms, "fps": fps_val}})

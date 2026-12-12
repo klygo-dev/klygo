@@ -1,5 +1,8 @@
 # `media.iter_frames`
 
+The source may also be a camera index, video stream URL, or GStreamer
+pipeline supported by OpenCV. Close the generator when stopping early.
+
 ```python
 media.iter_frames(source, sample_rate=1, recursive=False, backend='pil', verbose=False)
 ```

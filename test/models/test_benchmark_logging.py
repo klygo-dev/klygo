@@ -12,12 +12,37 @@ from unittest.mock import Mock, patch
 from klygo import files, models
 from klygo.models._benchmark import _Store
 from klygo.models._benchmark_logging import _Progress, _capture, _event_sink
+from klygo.utils._logging import _LogSession
 from test.models import test_benchmark as fixtures
 
 orchestrator = fixtures.orchestrator
 
 
 class TestProgress(unittest.TestCase):
+    def test_shared_events_keep_full_file_log_and_redact_sensitive_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = files.path(directory) / "events.log"
+            with _LogSession(False, max_log_lines=2, log_path=path, log_timezone=7) as session:
+                def emit(index):
+                    session.event(
+                        "INST", f"Installing dependencies | Env{index} | https://user:pass@host/pkg?token=private",
+                        seconds=1.2, scope=f"Env{index}",
+                    )
+                workers = [threading.Thread(target=emit, args=(index,)) for index in range(5)]
+                for worker in workers:
+                    worker.start()
+                for worker in workers:
+                    worker.join()
+                self.assertEqual(len(session.lines), 2)
+                self.assertEqual(len(session._operations), 5)
+
+            lines = files.load(path, verbose=False).splitlines()
+            self.assertEqual(len(lines), 5)
+            for line in lines:
+                self.assertRegex(line, r"^\[\d{2}:\d{2}:\d{2}\] INST +1\.20s  Installing dependencies \| Env\d")
+                self.assertNotIn("user:pass", line)
+                self.assertNotIn("private", line)
+
     def test_more_than_5000_lines_update_one_notebook_display(self):
         handle = Mock()
         with (

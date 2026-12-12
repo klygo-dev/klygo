@@ -36,6 +36,26 @@ def _transport(value):
     )
 
 
+def _external_source(source, folder):
+    """Stage finite in-memory images for external interpreters."""
+    import numpy as np
+    from PIL import Image
+    from klygo import media
+
+    def stage(value, name):
+        if isinstance(value, (Image.Image, np.ndarray)):
+            path = folder / f"{name}.png"
+            media.save(path, media.to_pil(value).convert("RGB"), verbose=False)
+            return str(path)
+        if isinstance(value, media.MediaFrames) and value.is_stream:
+            raise ValueError("Multi-model benchmark requires a reusable finite source")
+        if isinstance(value, (tuple, list, media.MediaFrames)):
+            return [stage(item, f"{name}-{index}") for index, item in enumerate(value)]
+        return value
+
+    return stage(source, "input")
+
+
 def _stop_process(process):
     if sys.platform != "win32":
         try:

@@ -17,9 +17,24 @@ With `indexed=True`, Klygo stores only sorted paths (or integer video frame numb
 
 When `stream=True`, the same [`MediaFrames`](MediaFrames.md) API yields frames sequentially with bounded memory according to `sample_rate` and `max_frames`. `stream=True` and `indexed=True` are mutually exclusive. Passing `sample_rate != 1` or `max_frames is not None` while `stream=False` is rejected.
 
+Video capture sources require `stream=True`. Pass a nonnegative integer for
+a camera, a direct RTSP, RTMP, HTTP(S), HLS, UDP or TCP video source, or a
+GStreamer pipeline ending in `appsink`. Availability depends on the OpenCV
+build, capture backend, system and codecs. The stream opens on first iteration
+and has `total_frames=None`. Use the context manager or call `.close()` when
+stopping early.
+
+```python
+from klygo import media
+
+with media.load(0, stream=True, sample_rate=2, max_frames=30) as frames:
+    for frame in frames:
+        print(frame.frame_index, frame.size)
+```
+
 ## Parameters
 
-- `source`: `str | os.PathLike[str]` — path to an existing image file, video file, or directory containing images.
+- `source`: `int | str | os.PathLike[str]` — local media or a supported video capture source.
 - `recursive`: `bool`, default `False` — traverse subdirectories when `source` is a directory.
 - `backend`: `str`, default `'pil'` — decoded pixel representation (`'pil'` for RGB `PIL.Image.Image`, `'opencv'` for BGR `numpy.ndarray`).
 - `verbose`: `bool`, default `False` — enable progress reporting where supported.
@@ -35,6 +50,9 @@ When `stream=True`, the same [`MediaFrames`](MediaFrames.md) API yields frames s
 ## Errors and edge cases
 
 Raises `TypeError` if any parameter has an invalid type. Raises `FileNotFoundError` when `source` does not exist or a video cannot be opened. Raises `ValueError` if `backend` is not `'pil'` or `'opencv'`, if `source` has an unsupported file extension or is an empty image directory, or if `sample_rate != 1` or `max_frames` is provided without `stream=True`.
+
+Capture streams raise `OSError` if they fail to open or end before the
+first decoded frame. Later failed reads end the stream.
 
 ## Example
 

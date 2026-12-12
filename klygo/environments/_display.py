@@ -1,6 +1,9 @@
 """Safe subprocess stream handling, logging, and notebook-compatible output sinks."""
 
 from datetime import datetime
+from contextlib import contextmanager
+from contextvars import ContextVar
+import os
 from pathlib import Path
 import queue
 import signal
@@ -9,7 +12,21 @@ import sys
 import threading
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, TextIO
 
-from ._security import redact_text, validate_argv
+from klygo import files
+from klygo.utils._logging import _format_event, redact_text
+from ._security import validate_argv
+
+
+_install_output = ContextVar("klygo_install_output", default=None)
+
+
+@contextmanager
+def installation_output(session, save_logs):
+    token = _install_output.set((session, save_logs))
+    try:
+        yield
+    finally:
+        _install_output.reset(token)
 
 
 def _stream_is_tty(stream: Any) -> bool:
@@ -27,13 +44,9 @@ def _stream_is_tty(stream: Any) -> bool:
 
 def _format_line(line: str, *, env_name: str = "", job_name: str = "") -> str:
     """Format a received child output line with timestamp and prefixes."""
-    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    prefix = f"[{stamp}]"
-    if env_name:
-        prefix = f"{prefix} [{env_name}]"
-    if job_name:
-        prefix = f"{prefix} [{job_name}]"
-    return f"{prefix} {redact_text(line)}"
+    stamp = datetime.now().strftime("%H:%M:%S")
+    description = " | ".join(filter(None, (env_name, job_name, redact_text(line))))
+    return _format_event(stamp, "INFO", "-", description, 8)
 
 
 def _terminate_process_tree(process: subprocess.Popen[Any]) -> None:
@@ -81,6 +94,9 @@ def run_logged_command(
     cmd = validate_argv(list(argv))
     out_stream = sys.stdout if stream is None else stream
     _ = _stream_is_tty(out_stream)
+    install_output = _install_output.get()
+    if install_output is not None and not install_output[1]:
+        log_path = None
 
     line_queue: queue.Queue[Optional[str]] = queue.Queue(maxsize=1024)
     captured: list[str] = []
@@ -88,23 +104,38 @@ def run_logged_command(
     log_file: Optional[TextIO] = None
 
     if log_path is not None:
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        log_file = log_path.open("a", encoding="utf-8", errors="replace")
+        try:
+            files.mkdir(files.parent(log_path))
+            log_file = open(log_path, "a", encoding="utf-8", errors="replace")
+        except OSError as error:
+            if install_output is not None:
+                install_output[0].event("WARN", f"Could not open environment log | {env_name} | {error}")
 
     def emit(raw_line: str) -> None:
-        formatted = _format_line(raw_line, env_name=env_name, job_name=job_name)
+        raw_line = redact_text(raw_line)
+        if not raw_line.strip():
+            return
         with lock:
+            if install_output is not None:
+                tag = {"install": "INST", "post_install": "POST", "check": "CHK"}.get(job_name, "INIT")
+                description = " | ".join(filter(None, (env_name, raw_line)))
+                formatted = install_output[0].event(tag, description)
+            else:
+                formatted = _format_line(raw_line, env_name=env_name, job_name=job_name)
             if len(captured) < capture_limit:
                 captured.append(raw_line)
-            if log_file is not None:
-                log_file.write(formatted + "\n")
-                log_file.flush()
+            if log_file is not None and formatted is not None:
+                try:
+                    log_file.write(formatted + "\n")
+                    log_file.flush()
+                except OSError:
+                    pass
             if sink is not None:
                 try:
                     sink(formatted)
                 except Exception:
                     pass
-            elif out_stream is not None and not getattr(out_stream, "closed", False):
+            elif install_output is None and out_stream is not None and not getattr(out_stream, "closed", False):
                 try:
                     out_stream.write(formatted + "\n")
                     out_stream.flush()
@@ -145,19 +176,26 @@ def run_logged_command(
             emit(item)
 
     creationflags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
-    process = subprocess.Popen(
-        cmd,
-        cwd=str(cwd) if cwd is not None else None,
-        env=dict(env) if env is not None else None,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        stdin=subprocess.DEVNULL,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        bufsize=1,
-        creationflags=creationflags,
-    )
+    activation = dict(os.environ if env is None else env)
+    activation.setdefault("PYTHONIOENCODING", "utf-8")
+    try:
+        process = subprocess.Popen(
+            cmd,
+            cwd=str(cwd) if cwd is not None else None,
+            env=activation,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            creationflags=creationflags,
+        )
+    except BaseException:
+        if log_file is not None:
+            log_file.close()
+        raise
 
     read_thread = threading.Thread(target=reader, args=(process.stdout,), daemon=True)
     write_thread = threading.Thread(target=consumer, daemon=True)

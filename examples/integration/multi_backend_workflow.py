@@ -128,12 +128,12 @@ def evaluate_model_on_dataset(
             class_stats[label]["fp"] += fp
             class_stats[label]["fn"] += fn
 
-            # Save annotated visualization preview with graphics.draw_bboxes
+            # Save an annotated preview for the selected class.
             if pred_boxes:
                 bboxes_coords = [b.box for b in pred_boxes]
                 bboxes_labels = [b.label for b in pred_boxes]
                 bboxes_scores = [b.score for b in pred_boxes]
-                vis_img = graphics.draw_bboxes(
+                vis_img = graphics.draw(
                     image,
                     bboxes=bboxes_coords,
                     labels=bboxes_labels,

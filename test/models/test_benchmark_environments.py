@@ -5,20 +5,105 @@ import importlib.util
 import io
 import os
 import sys
+import sysconfig
 import tempfile
 import unittest
-from unittest.mock import patch
+from contextlib import contextmanager
+from unittest.mock import Mock, patch
 import venv
 
 from PIL import Image
 
 from klygo import environments, files, models
 from klygo.environments._locking import active_leases
+from klygo.environments._registry import EnvironmentRegistry
 from klygo.models import _benchmark_subprocess as worker
 from klygo.models._benchmark_logging import _Progress
 from test.models.test_benchmark import BenchmarkDetector
 
 orchestrator = importlib.import_module("klygo.models.benchmark")
+
+
+class TestBenchmarkProvisioning(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = files.path(temporary.name)
+        registry = patch.dict(os.environ, {"KLYGO_HOME": str(self.root / "registry")})
+        registry.start()
+        self.addCleanup(registry.stop)
+        self.registry = EnvironmentRegistry()
+
+    def record(self, name):
+        return self.registry.upsert(name, {
+            "canonical_prefix": str(self.root / name), "ownership": True, "state": "READY",
+        })
+
+    def test_provisioning_deduplicates_profiles_and_dispatches_only_valid_jobs(self):
+        self.record("reused")
+        calls = []
+
+        def provision(name, **options):
+            calls.append(name)
+            progress, _, on_created = environments._benchmark_install.get()
+            if name == "missing":
+                on_created(name, self.record(name))
+            elif name == "failed":
+                raise RuntimeError("Installation incomplete")
+            progress.event("USE", f"Environment selected | {name}")
+            return Mock(name=name, python=sys.executable, _registry=self.registry)
+
+        @contextmanager
+        def snapshot(target, folder):
+            yield target.python, {}, {"fingerprint": "verified"}
+
+        entries = [
+            {"model_id": model, "environment_profile": profile}
+            for model, profile in (
+                ("first", "missing"), ("second", "missing"),
+                ("third", "reused"), ("fourth", "failed"),
+            )
+        ]
+        source = Image.new("RGB", (16, 16))
+        run_dir = self.root / "run"
+        with (
+            patch.object(environments, "install", side_effect=provision),
+            patch.object(environments, "remove", return_value={"results": [{"action": "removed"}]}) as remove,
+            patch.object(orchestrator, "_target_snapshot", side_effect=snapshot),
+            patch.object(orchestrator, "_run_external", return_value={"status": "PASS"}) as worker,
+            patch.object(orchestrator, "_isolated") as local,
+        ):
+            report = models.benchmark(entries, source=source, preset=None, verbose=False,
+                                      keep_env=False, save=run_dir)
+        self.assertEqual(calls, ["missing", "reused", "failed"])
+        self.assertEqual(worker.call_count, 3)
+        self.assertTrue(worker.call_args.args[3]["options"]["source"].endswith("input.png"))
+        local.assert_not_called()
+        remove.assert_called_once_with("missing")
+        self.assertEqual(report["counts"], {"PASS": 3, "SKIPPED_ENVIRONMENT": 1})
+        log = files.load(run_dir / "benchmark.log", verbose=False)
+        self.assertLess(log.index("All benchmark jobs completed"), log.index("Environment removed"))
+        self.assertLess(log.index("Environment removed"), log.index("Total=4"))
+        self.assertEqual(log.count("Environments retained"), 1)
+        self.assertEqual(report["environment_cleanup"], [{"name": "missing", "action": "removed"}])
+
+    def test_cleanup_flag_matrix_and_failures(self):
+        for keep_env, remove_existing, expected in (
+            (True, False, []), (True, True, []),
+            (False, False, ["created"]), (False, True, ["created", "used"]),
+        ):
+            with self.subTest(keep_env=keep_env, remove_existing=remove_existing):
+                progress = Mock()
+                lifecycle = orchestrator._BenchmarkEnvironments(progress, keep_env, remove_existing, True)
+                lifecycle.created["created"] = self.record("created")
+                lifecycle.used["used"] = self.record("used")
+                with patch.object(environments, "remove", side_effect=RuntimeError("active lease")) as remove:
+                    outcomes = lifecycle.close()
+                    self.assertIs(lifecycle.close(), outcomes)
+                self.assertEqual([call.args[0] for call in remove.call_args_list], expected)
+                self.assertEqual([item["action"] for item in outcomes], ["failed"] * len(expected))
+                tags = [call.args[0] for call in progress.event.call_args_list]
+                self.assertEqual(tags, ["WARN"] * len(expected) + ["KEEP"])
 
 
 class ExternalDetector(BenchmarkDetector):
@@ -34,6 +119,7 @@ class TestExternalBenchmark(unittest.TestCase):
         cls.addClassCleanup(temporary.cleanup)
         cls.root = files.path(temporary.name)
         source_root = str(files.path(__file__).resolve().parents[2])
+        dependency_paths = sorted({sysconfig.get_path("purelib"), sysconfig.get_path("platlib")})
         cls.targets = []
         for name in ("first", "second", "third"):
             prefix = cls.root / f"{name} français"
@@ -44,7 +130,7 @@ class TestExternalBenchmark(unittest.TestCase):
             site = prefix / ("Lib/site-packages" if os.name == "nt" else
                              f"lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages")
             (site / "benchmark_checkout.pth").write_text(
-                f"import sys; sys.path.insert(0, {source_root!r})\n", encoding="utf-8"
+                f"import sys; sys.path[:0] = {[source_root, *dependency_paths]!r}\n", encoding="utf-8"
             )
             cls.targets.append(target)
         cls.source = cls.root / "image français.png"
@@ -110,11 +196,11 @@ class TestExternalBenchmark(unittest.TestCase):
         )
         self.assertFalse(files.exists(kwargs["save"] / "benchmark.log"))
 
-    def test_selects_multiple_profiles_and_falls_back_to_local(self):
+    def test_selects_multiple_profiles_and_runs_unprofiled_model_locally(self):
         first, second = self.targets[:2]
         entries = [
             {**self.metadata(profile), "model_id": f"model-{profile}"}
-            for profile in (first.name, second.name, "unregistered")
+            for profile in (first.name, second.name, None)
         ]
         options = dict(
             source=self.source, preset=None, iterations=1, warmup=0,
@@ -139,7 +225,7 @@ class TestExternalBenchmark(unittest.TestCase):
         ):
             report = models.benchmark(entries, **options)
             local.assert_called_once()
-            self.assertEqual(local.call_args.args[0]["model_id"], "model-unregistered")
+            self.assertEqual(local.call_args.args[0]["model_id"], "model-None")
         self.assertEqual(report["counts"], {"PASS": 3}, report["cases"])
         self.assertEqual(
             [job["target_environment"] for job in report["manifest"]["jobs"]],

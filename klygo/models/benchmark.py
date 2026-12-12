@@ -27,7 +27,7 @@ from ._benchmark import (
 )
 
 from ._benchmark_logging import _Progress, _capture, _event_sink, _validate_logging
-from ._benchmark_subprocess import _probe, _run_external, _transport
+from ._benchmark_subprocess import _external_source, _probe, _run_external, _transport
 from ._benchmark_vram import PLACEMENT_FILE, _gpu_memory, _save_vram_devices, _vram_lines
 
 __all__ = ["benchmark"]
@@ -132,14 +132,9 @@ def _model_metadata(source):
     return _resolve(source) or {}
 
 
-def _registered_targets(named_models):
-    from klygo import environments
-    from klygo.environments._resources import layout_paths
+def _required_profiles(named_models):
     from ._environment import resolve_environment_profile
 
-    if not files.is_file(layout_paths()["registry"]):
-        return {}
-    by_profile = {}
     targets = {}
     for name, model in named_models:
         try:
@@ -150,27 +145,116 @@ def _registered_targets(named_models):
         if not isinstance(metadata, Mapping):
             continue
         profile = resolve_environment_profile(metadata, source_id=model)
-        if profile is None:
-            continue
-        if profile not in by_profile:
-            try:
-                by_profile[profile] = environments.get(profile)
-            except KeyError:
-                by_profile[profile] = None
-        target = by_profile[profile]
-        if target is not None:
-            targets[name] = target
+        if profile is not None:
+            targets[name] = profile
     return targets
 
 
 @contextmanager
 def _target_snapshot(target, folder):
     from klygo import environments
+    from ._environment import _validate_profile_dependencies
 
     with target.lease():
         current = environments.get(target.name)
+        record = current._registry.get_record(current.name)
+        if record["state"] != "READY":
+            raise ValueError(f"Environment {current.name!r} is in state {record['state']!r}")
         activation = current.environ
-        yield current.python, activation, _probe(current, activation, folder)
+        identity = _probe(current, activation, folder)
+        _validate_profile_dependencies(
+            current.name, current, python_version=identity.get("python"),
+            versions=identity.get("versions"),
+        )
+        yield current.python, activation, identity
+
+
+class _BenchmarkEnvironments:
+    def __init__(self, progress, keep_env, remove_existing, save_logs):
+        self.progress = progress
+        self.keep_env = keep_env
+        self.remove_existing = remove_existing
+        self.save_logs = save_logs
+        self.created = {}
+        self.used = {}
+        self.outcomes = None
+
+    def provision(self, profiles, workspace):
+        import klygo
+        from klygo import environments
+        from klygo.environments._security import redact_text
+
+        checkout = files.path(__file__).resolve().parents[2]
+        package = str(checkout) if files.is_file(checkout / "pyproject.toml") else f"klygo=={klygo.__version__}"
+        unique = tuple(dict.fromkeys(profiles.values()))
+        targets, identities, unavailable = {}, {}, {}
+        token = environments._benchmark_install.set(
+            environments._BenchmarkInstall(self.progress, package, self.created.__setitem__)
+        )
+        try:
+            for index, profile in enumerate(unique, start=1):
+                started = time.monotonic()
+                self.progress.event(
+                    "ENV", f"Preparing environment | {profile}", progress=f"{index}/{len(unique)}", scope=profile,
+                )
+                try:
+                    target = environments.install(profile, save_logs=self.save_logs)
+                    check_started = time.monotonic()
+                    with files.temp_dir(dir=workspace, prefix="probe-") as folder:
+                        with _target_snapshot(target, files.path(folder)) as (_, _, identity):
+                            identities[profile] = identity
+                    self.progress.event(
+                        "CHK", f"Environment validated | {profile}", seconds=time.monotonic() - check_started, scope=profile,
+                    )
+                    new = profile in self.created
+                    description = "Environment ready" if new else "Reusing environment"
+                    self.progress.event(
+                        "DONE" if new else "USE", f"{description} | {profile}",
+                        seconds=time.monotonic() - started, scope=profile,
+                    )
+                    targets[profile] = target
+                except Exception as error:
+                    unavailable[profile] = redact_text(str(error)) or type(error).__name__
+                    identities[profile] = {"name": profile, "unavailable": True}
+                    self.progress.event("WARN", f"Environment unavailable | {profile} | {unavailable[profile]}", scope=profile)
+        finally:
+            environments._benchmark_install.reset(token)
+        return targets, identities, unavailable
+
+    def close(self):
+        if self.outcomes is not None:
+            return self.outcomes
+        from klygo import environments
+        from klygo.environments._configuration import expect_removal_record
+        from klygo.environments._locking import file_lock
+        from klygo.environments._resources import layout_paths
+        from klygo.environments._security import redact_text
+
+        self.outcomes = []
+        records = {**self.created, **self.used}
+        retained = 0
+        for name, original in records.items():
+            if self.keep_env or (name not in self.created and not self.remove_existing):
+                retained += 1
+                continue
+            started = time.monotonic()
+            try:
+                lock = layout_paths()["locks"] / f"profile-{name}.lock"
+                with file_lock(lock), expect_removal_record(original):
+                    result = environments.remove(name)["results"][0]
+                if result["action"] == "removed":
+                    self.outcomes.append({"name": name, "action": "removed"})
+                    self.progress.event("DEL", f"Environment removed | {name}", seconds=time.monotonic() - started)
+                else:
+                    self.outcomes.append(result)
+                    retained += 1
+            except Exception as error:
+                reason = redact_text(str(error)) or type(error).__name__
+                self.outcomes.append({"name": name, "action": "failed", "reason": reason})
+                self.progress.event("WARN", f"Environment removal failed | {name} | {reason}")
+                retained += 1
+        self.progress.event("KEEP", f"Environments retained | total={retained}")
+        return self.outcomes
 
 
 def _run(
@@ -427,6 +511,8 @@ def benchmark(
     seed=_UNSET,
     save=None,
     resume=False,
+    keep_env=True,
+    remove_existing=False,
     load_options=None,
     device=_UNSET,
     dtype=_UNSET,
@@ -473,6 +559,10 @@ def benchmark(
         Run directory containing JSON checkpoints and completion timestamps.
     resume : bool, default=False
         Resume matching checkpoints; successful jobs are reused.
+    keep_env : bool, default=True
+        Retain provisioned environments after all workers finish.
+    remove_existing : bool, default=False
+        When keep_env is False, also remove owned environments used by this run.
     load_options : mapping, optional
         Per-load-name keyword mappings passed only to models.load.
     device, dtype, device_map : object or list, optional
@@ -524,14 +614,16 @@ def benchmark(
 
     Notes
     -----
-    Reloadable models use the registered environment matching their profile,
-    or the current interpreter when no environment is registered. Use paths or
+    Required environments are provisioned automatically and reused when compatible.
+    Jobs without a profile use the current interpreter. Use paths or
     JSON-compatible inputs and options for external jobs. In a Python script,
     call this function under an if __name__ == "__main__" guard. The level-3
     application preset is reserved for future implementation.
     """
     if "env" in kwargs:
         raise TypeError("models.benchmark() does not accept env; it selects environments by model profile")
+    validators.validate_type(keep_env, bool, "keep_env")
+    validators.validate_type(remove_existing, bool, "remove_existing")
 
     cfg = _resolve_benchmark_config(
         {
@@ -660,7 +752,7 @@ def benchmark(
         raise ValueError("load_options keys must identify selected models")
     if any(isinstance(config, Mapping) and "env" in config for config in loading.values()):
         raise TypeError("benchmark load_options do not accept env; use the model's environment profile")
-    targets = _registered_targets(zip(names, selected))
+    required_profiles = _required_profiles(zip(names, selected))
     if preset == "compatibility":
         for model_name, model_load in loading.items():
             if isinstance(model_load, Mapping):
@@ -681,7 +773,7 @@ def benchmark(
     jobs = []
     for name, item in zip(names, selected):
         profiles = _profiles(loading.get(name, {}), common)
-        if name in targets:
+        if name in required_profiles:
             _transport(item)
             for _, load_kwargs in profiles:
                 _transport(load_kwargs)
@@ -732,19 +824,21 @@ def benchmark(
         workspace = files.path(temporary)
         root = files.path(save if save is not None else temporary)
         log_path = root / "benchmark.log" if save_logs and save is not None else None
-        progress = None
-        defer_log = False
+        has_checkpoint = files.is_file(root / "checkpoint.json")
+        if has_checkpoint and not resume:
+            raise FileExistsError("Benchmark checkpoint exists; use resume=True")
+        defer_log = has_checkpoint and log_path is not None
+        progress = _Progress(
+            verbose, max_log_lines, log_interval,
+            log_path=None if defer_log else log_path, log_timezone=log_timezone,
+            log_color=log_color, timeout=timeout, defer_log=defer_log,
+        )
+        cleanup.callback(progress.close)
+        lifecycle = _BenchmarkEnvironments(progress, keep_env, remove_existing, save_logs)
+        cleanup.callback(lifecycle.close)
+        progress.event("INFO", f"Benchmark configuration | models={len(names)} | jobs={len(jobs)} | preset={preset}")
+        progress.event("ENV", f"Cleanup policy | keep_env={keep_env} | remove_existing={remove_existing}")
         if preset == "compatibility":
-            has_checkpoint = files.is_file(root / "checkpoint.json")
-            if has_checkpoint and not resume:
-                raise FileExistsError("Benchmark checkpoint exists; use resume=True")
-            defer_log = has_checkpoint and log_path is not None
-            progress = _Progress(
-                verbose, max_log_lines, log_interval,
-                log_path=None if defer_log else log_path, log_timezone=log_timezone,
-                log_color=log_color, timeout=timeout, defer_log=defer_log,
-            )
-            cleanup.callback(progress.close)
             supplied_media = source is not None and video_source is not None
             started = time.monotonic()
             try:
@@ -800,31 +894,15 @@ def benchmark(
             "loaded_models": {},
             "allow_remote_code": allow_remote_code,
             "timeout": timeout,
-            "environment": _environment(probe_torch=len(targets) < len(names)),
+            "environment": _environment(probe_torch=len(required_profiles) < len(names)),
         }
-        if targets:
-            _transport(options)
+        if required_profiles:
+            external_options = {**options, "source": _external_source(options["source"], workspace)}
+            _transport(external_options)
             for job in manifest["jobs"]:
-                target = targets.get(job["model_id"])
-                job["target_environment"] = target.name if target is not None else None
-        identities = {}
-        unavailable = {}
-        for target in targets.values():
-            if target.name in identities:
-                continue
-            try:
-                with (
-                    files.temp_dir(dir=workspace, prefix="probe-") as probe_dir,
-                    _target_snapshot(target, files.path(probe_dir)) as (_, _, identity),
-                ):
-                    identities[target.name] = identity
-            except _TARGET_ERRORS as error:
-                unavailable[target.name] = str(error)
-                identities[target.name] = {
-                    "name": target.name, "python_executable": str(target.python),
-                    "unavailable": True,
-                }
-        if targets:
+                job["target_environment"] = required_profiles.get(job["model_id"])
+        targets, identities, unavailable = lifecycle.provision(required_profiles, workspace)
+        if required_profiles:
             manifest["target_environments"] = identities
         store = _Store(
             root,
@@ -890,7 +968,8 @@ def benchmark(
                 def job_progress(message):
                     store.progress.update(f"[{job_index}/{total_jobs}] {message}")
 
-                target = targets.get(name)
+                profile = required_profiles.get(name)
+                target = targets.get(profile)
                 with files.temp_dir(dir=workspace, prefix="job-") as job:
                     job_path = files.path(job)
                     placement_path = job_path / PLACEMENT_FILE
@@ -898,11 +977,11 @@ def benchmark(
                     device = str(runtime.get("device") or "").lower()
                     sample_gpu = (verbose or log_path is not None) and not device.startswith(("cpu", "mps", "xpu"))
                     try:
-                        if target is not None and target.name in unavailable:
+                        if profile in unavailable:
                             outcome = {
                                 "status": "SKIPPED_ENVIRONMENT",
                                 "phase": "startup",
-                                "reason": unavailable[target.name],
+                                "reason": unavailable[profile],
                             }
                         elif target is not None:
                             with ExitStack() as lease:
@@ -910,11 +989,12 @@ def benchmark(
                                     python, activation, identity = lease.enter_context(
                                         _target_snapshot(target, job_path)
                                     )
-                                    if identity != identities[target.name]:
+                                    if identity != identities[profile]:
                                         raise ValueError(
-                                            f"Environment {target.name!r} changed since benchmark preflight. "
+                                            f"Environment {profile!r} changed since benchmark preflight. "
                                             "Use a new run directory to benchmark the updated environment."
                                         )
+                                    lifecycle.used[profile] = target._registry.get_record(profile)
                                 except _TARGET_ERRORS as error:
                                     outcome = {
                                         "status": "SKIPPED_ENVIRONMENT",
@@ -929,7 +1009,7 @@ def benchmark(
                                             "id": job_id,
                                             "model_source": _transport(model_source),
                                             "loading": _transport(load_kwargs),
-                                            "options": _transport(call_options),
+                                            "options": _transport({**call_options, "source": external_options["source"]}),
                                             "allow_remote_code": allow_remote_code,
                                             "vram": bool(before),
                                         },
@@ -969,15 +1049,17 @@ def benchmark(
                 "runs": len(jobs),
                 "passed": store.report["counts"].get("PASS", 0),
             }
+            progress.event("COMP", "All benchmark jobs completed")
+            store.report["environment_cleanup"] = lifecycle.close()
             store.flush()
             files.save(
                 root / "summary.json", store.report, overwrite=True, verbose=False
             )
-            counts_str = "  ".join(
+            counts_str = " | ".join(
                 f"{k}={v}" for k, v in store.report.get("counts", {}).items()
             )
             summary_lines = [
-                f"SUM Total={len(store.report['cases'])}  {counts_str}".strip()
+                f"SUM Total={len(store.report['cases'])} | {counts_str}".rstrip(" |")
             ]
             for item in store.report["cases"]:
                 dur = f"{float(item.get('seconds') or 0.0):.2f}s"
@@ -996,9 +1078,12 @@ def benchmark(
             return store.report
         finally:
             try:
+                if lifecycle.outcomes is None:
+                    store.report["environment_cleanup"] = lifecycle.close()
+                    store.flush()
                 store.progress.publish_summary(summary_lines)
             finally:
-                store.close()
+                store.close(emit_completion=False)
 
 
 benchmark.config = benchmark_config

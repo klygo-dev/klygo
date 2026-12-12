@@ -51,6 +51,7 @@ class RepresentativeDetector(TorchTinyYOLOV2Detect):
             or {
                 "model_id": "representative-fixture",
                 "class": __name__ + ".RepresentativeDetector",
+                "environment_profile": None,
                 "details": {
                     "name": "Representative fixture",
                     "backend": "PyTorch",

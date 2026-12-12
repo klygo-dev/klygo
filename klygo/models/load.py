@@ -248,8 +248,9 @@ def load(
     Read other configuration formats with :mod:`klygo.config` first.
 
     Keyword arguments override parameter groups declared by the resolved
-    metadata. A local weights directory is resolved to its native best/last
-    checkpoint and accompanying training config before backend loading.
+    metadata. Pass a local checkpoint or run directory as ``weights`` with
+    its registry identifier. Supported run directories resolve to a native
+    best/last checkpoint and accompanying training configuration.
     Priority parameters keep their original names; all other
     parameters use ``<group>_<name>`` or an explicit group mapping.
 
@@ -269,11 +270,13 @@ def load(
     Raises
     ------
     TypeError
-        If ``model`` is a non-JSON configuration file path instead of loaded
-        metadata.
+        If ``env`` is passed or ``model`` is a non-JSON configuration file path
+        instead of loaded metadata.
     ValueError
         If the source cannot be resolved, its class is missing, or an override
         does not map to a declared parameter group.
+    RuntimeError
+        If the current interpreter lacks required profile dependencies.
     """
     if "env" in kwargs:
         raise TypeError("models.load() uses the current environment; env is no longer supported")

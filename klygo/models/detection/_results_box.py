@@ -115,13 +115,19 @@ def _names(value: Optional[Mapping[int, Any] | Sequence[Any]]) -> Names:
 
 
 def _source(source: Any, source_id: Optional[str]) -> tuple[str, Optional[str]]:
-    path = getattr(source, "path", None) or getattr(source, "filename", None)
-    source_path = str(path) if path else None
+    capture_id = getattr(source, "_capture_id", None)
+    if capture_id is None:
+        path = getattr(source, "path", None) or getattr(source, "filename", None)
+        source_path = str(path) if path else None
+    else:
+        source_path = source.url
     if source_id is not None:
         result = str(source_id).strip()
         if not result:
             raise ValueError("source_id must be a non-empty string")
         return result, source_path
+    if capture_id is not None:
+        return capture_id, source_path
     if source_path:
         return files.as_posix(files.resolve(source_path)), source_path
     return f"memory:{uuid.uuid4().hex}", None

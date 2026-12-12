@@ -94,7 +94,7 @@ class TestDisplayAndCLI(unittest.TestCase):
         joined = "\n".join(captured)
         self.assertIn("progress", joined)
         self.assertIn("tieng viet", joined)
-        self.assertTrue(any("[testenv] [unit]" in ln for ln in stream.lines))
+        self.assertTrue(any("INFO" in line and "testenv | unit | " in line for line in stream.lines))
 
     def test_cli_help_current_and_destructive_guard(self):
         with self.assertRaises(SystemExit) as ctx:
@@ -107,6 +107,29 @@ class TestDisplayAndCLI(unittest.TestCase):
 
 
 class TestEnvironmentsLifecycle(unittest.TestCase):
+    def test_failed_post_install_never_marks_profile_ready(self):
+        from klygo import files
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = files.path(folder)
+            profile = {"post_install": [["{python}", "-c", "pass"]]}
+            registry = EnvironmentRegistry(root)
+
+            def fail_post_install(**kwargs):
+                self.assertEqual(registry.get_record("fixture")["state"], "INSTALLING")
+                raise RuntimeError("Post-install step failed")
+
+            with (
+                patch.object(environments, "get_profile", return_value=profile),
+                patch.object(environments, "preflight_check"),
+                patch.object(environments, "run_post_install", side_effect=fail_post_install),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "Post-install step failed"):
+                    environments.install("fixture", backend="venv", root=root, verbose=False)
+                self.assertEqual(registry.get_record("fixture")["state"], "BROKEN")
+                with self.assertRaisesRegex(RuntimeError, "incomplete"):
+                    environments.install("fixture", backend="venv", root=root, verbose=False)
+
     def test_current_system_and_mutation_policies(self):
         sys_env = environments.current()
         self.assertEqual(sys_env.type, "system")

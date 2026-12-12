@@ -462,8 +462,22 @@ def resolve_images(
     image sequences without loading all frames into memory at once.
     """
     from klygo import media
+    from klygo.media._lazy_media import _is_capture_source
 
     step = max(1, int(step))
+    live = _is_capture_source(source)
+    if live:
+        if not stream:
+            raise ValueError("Video capture sources require stream=True")
+        return media.load(
+            source, stream=True, backend=pixel_backend, sample_rate=step,
+            max_frames=max_frames,
+        ), False
+    if isinstance(source, media.MediaFrames) and getattr(source, "_capture_source", None) is not None:
+        frames = source.sample(step) if step != 1 else source
+        if max_frames is not None:
+            frames = frames.limit(max_frames)
+        return frames, False
 
     # Streaming / generator path
     if stream:

@@ -19,6 +19,11 @@ Unified container for indexed lazy frames and bounded-memory sequential streamin
 
 Calling `MediaFrames(source, stream=False)` delegates to `media.load(source, stream=False)`. Calling it with `stream=True` creates the bounded-memory mode directly.
 
+For an OpenCV capture source, such as a camera index or a direct video stream
+URL, use `stream=True`. Capture streams are single-pass and have an unknown
+frame count. Dimensions become available after the first decoded frame when
+the capture backend does not report them at open time.
+
 ## Parameters
 
 - `source`: `str | os.PathLike[str]` — existing image, video, or image directory.

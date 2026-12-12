@@ -5,7 +5,7 @@ import sys
 sys.path.pop(0)
 
 import tempfile
-from klygo import environments, files, models
+from klygo import files, models
 from klygo.models.detection import results as outputs
 
 
@@ -37,8 +37,6 @@ def main(
     run_registered=False,
 ):
     if run_registered:
-        if not environments.exists("torch"):
-            raise RuntimeError("Prepare the registered 'torch' environment before running this example.")
         report = models.benchmark(
             ["torch/tiny-yolov2-voc"],
             source=source,
@@ -46,6 +44,7 @@ def main(
             modules=["loading"],
             load_options={"torch/tiny-yolov2-voc": {"model_image_size": 32}},
             device="cpu",
+            keep_env=False,
             save="artifacts/benchmarks/external-example",
         )
         print("Target environments:", list(report["manifest"].get("target_environments", {})))
