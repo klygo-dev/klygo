@@ -1,311 +1,227 @@
-"""Unified file, directory, repository, and archive download helpers."""
+"""Direct URL downloads with atomic publication and a verified cache."""
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 import hashlib
 import math
 import os
 from pathlib import Path
 import re
-import time
-from typing import Any, Dict, Optional
+import shutil
+from tempfile import TemporaryDirectory
+from typing import Mapping
+from urllib.parse import parse_qsl, urlsplit
 
+from klygo.utils.locking import file_lock
 from klygo.utils.progress import ProgressBar
 from klygo.validators import validate_type
 
-import shutil
-from urllib.parse import parse_qs, urlparse
-
-from klygo.utils.locking import file_lock
-
 from ._atomic import atomic_write_path
-from ._download import DownloadState, get_provider
-from ._download._integrity import extract_archive_safely, verify_downloaded_file
+from ._download._integrity import verify_downloaded_file
+from ._download._transfer import safe_filename, stream_url_to_file
 from ._typing import PathInput
 from .filesystem import mkdir
+from .io import load, save
+from .metadata import hash as file_hash
 from .paths import path as to_path
 
-_VALID_MODES = {"auto", "direct", "archive"}
+__all__ = ["download"]
+
+_SENSITIVE_QUERY = {
+    "access_token", "api_key", "auth", "authorization", "awsaccesskeyid",
+    "credential", "expires", "googleaccessid", "key", "password", "policy",
+    "sas", "se", "sig", "signature", "sp", "sv", "token",
+}
 
 
-def _cache_entry_path(
-    provider_name: str,
-    source: str,
-    *,
-    revision: Optional[str] = None,
-    cache_dir: Optional[PathInput] = None,
-) -> Path:
-    root = (
-        to_path(cache_dir)
-        if cache_dir is not None
-        else (Path.home() / ".klygo" / "resources" / "downloads" / provider_name)
-    )
-    key = hashlib.sha256(f"{provider_name}|{source}|{revision or ''}".encode("utf-8")).hexdigest()[:24]
+def _cache_entry(parsed, headers, cache_dir):
+    keys = {key.lower() for key, _ in parse_qsl(parsed.query, keep_blank_values=True)}
+    if headers or parsed.username is not None or parsed.password is not None or keys & _SENSITIVE_QUERY:
+        return None
+    if any(key.startswith(("x-amz-", "x-goog-")) or "token" in key for key in keys):
+        return None
+    root = to_path(cache_dir) if cache_dir is not None else Path.home() / ".klygo/resources/downloads/http"
+    key = hashlib.sha256(parsed._replace(fragment="").geturl().encode("utf-8")).hexdigest()
     return root / key
 
 
+def _cache_hit(entry, integrity):
+    try:
+        metadata = load(entry / "metadata.json", verbose=False)
+        name = safe_filename(metadata["name"])
+        if name is None or name != metadata["name"]:
+            return None
+        cached = entry / "files" / name
+        verify_downloaded_file(cached, checksum=metadata["sha256"], expected_size=metadata["size"])
+        if integrity["checksum"] is not None or integrity["expected_size"] is not None:
+            verify_downloaded_file(cached, **integrity)
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+    return cached
+
+
+def _publish(source, target, overwrite, *, staged=False):
+    if staged:
+        if overwrite:
+            os.replace(source, target)
+        else:
+            os.link(source, target)
+    else:
+        with atomic_write_path(target, overwrite=overwrite) as temporary:
+            shutil.copyfile(source, temporary)
+
+
 def download(
-    source: PathInput,
-    destination: Optional[PathInput] = None,
+    source: str,
+    destination: PathInput | None = None,
     overwrite: bool = False,
     verbose: bool = True,
     *,
-    output_dir: Optional[PathInput] = None,
-    backend: str = "auto",
-    mode: str = "auto",
-    recursive: bool = True,
-    extract: bool = False,
-    keep_archive: bool = False,
     resume: bool = True,
-    workers: int = 4,
     timeout: float = 60.0,
     retries: int = 0,
     chunk_size: int = 1024 * 1024,
-    headers: Optional[Dict[str, str]] = None,
-    auth: Any = None,
-    checksum: Optional[str] = None,
-    expected_sha256: Optional[str] = None,
+    headers: Mapping[str, str] | None = None,
+    checksum: str | None = None,
     algorithm: str = "sha256",
-    expected_size: Optional[int] = None,
+    expected_size: int | None = None,
     cache: bool = False,
-    cache_dir: Optional[PathInput] = None,
+    cache_dir: PathInput | None = None,
     return_path: bool = False,
-    **kwargs: Any,
-) -> Optional[Path]:
-    """Download a file, directory, archive, or repository from supported providers.
+) -> Path | None:
+    """Download a file from a direct HTTP, HTTPS, or FTP URL.
 
-    Supports HTTP/HTTPS/FTP, Google Drive (public and authenticated API),
-    GitHub repositories/subdirectories, Hugging Face Hub, and local/mounted
-    filesystems.
+    Parameters
+    ----------
+    source : str
+        Direct URL of the file.
+    destination : path-like, optional
+        Directory for the downloaded file. Defaults to the current directory.
+    overwrite : bool, default=False
+        Allow replacement of an existing file after verification.
+    verbose : bool, default=True
+        Show transfer progress.
+    resume : bool, default=True
+        Reuse partial bytes on retry when the server and resource support it.
+    timeout : float, default=60.0
+        Socket timeout in seconds.
+    retries : int, default=0
+        Number of additional attempts after a transfer fails.
+    chunk_size : int, default=1048576
+        Maximum bytes read per chunk.
+    headers : mapping of str to str, optional
+        HTTP request headers.
+    checksum : str, optional
+        Expected hexadecimal digest.
+    algorithm : str, default='sha256'
+        Digest algorithm for checksum.
+    expected_size : int, optional
+        Expected complete file length in bytes.
+    cache : bool, default=False
+        Share verified downloads across calls. Authenticated requests bypass it.
+    cache_dir : path-like, optional
+        Root directory for cached files.
+    return_path : bool, default=False
+        Return the published file path.
+
+    Returns
+    -------
+    pathlib.Path or None
+        Published file path when requested.
+
+    Raises
+    ------
+    TypeError
+        An argument has an invalid type.
+    ValueError
+        A URL, option, or checksum is invalid.
+    FileExistsError
+        An existing target cannot be replaced. A cache hit may reuse an
+        existing target when it passes the caller's integrity checks.
+    OSError
+        Transport or size verification failed.
     """
-    validate_type(source, (str, os.PathLike), "source")
-    validate_type(overwrite, bool, "overwrite")
-    validate_type(verbose, bool, "verbose")
-    validate_type(recursive, bool, "recursive")
-    validate_type(extract, bool, "extract")
-    validate_type(keep_archive, bool, "keep_archive")
-    validate_type(resume, bool, "resume")
-    validate_type(cache, bool, "cache")
-    validate_type(return_path, bool, "return_path")
-
-    if destination is not None and output_dir is not None:
-        raise ValueError("Specify either 'destination' or 'output_dir', not both.")
-    raw_dest = destination if destination is not None else (output_dir if output_dir is not None else ".")
-    validate_type(raw_dest, (str, os.PathLike), "destination")
-
-    if mode not in _VALID_MODES:
-        raise ValueError(f"Unsupported download mode {mode!r}. Expected one of {sorted(_VALID_MODES)}.")
-    if (
-        isinstance(timeout, bool)
-        or not isinstance(timeout, (int, float))
-        or not math.isfinite(timeout)
-        or timeout <= 0
+    validate_type(source, str, "source")
+    for name, value in (
+        ("overwrite", overwrite), ("verbose", verbose), ("resume", resume),
+        ("cache", cache), ("return_path", return_path),
     ):
+        validate_type(value, bool, name)
+    for name, value in (("destination", destination), ("cache_dir", cache_dir)):
+        if value is not None:
+            validate_type(value, (str, os.PathLike), name)
+
+    try:
+        parsed = urlsplit(source)
+        _ = parsed.port
+    except ValueError:
+        raise ValueError("Invalid download URL") from None
+    if parsed.scheme not in {"http", "https", "ftp"} or not parsed.hostname:
+        raise ValueError("source must be a direct HTTP, HTTPS, or FTP URL")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a positive number of seconds")
-    if isinstance(retries, bool) or not isinstance(retries, int) or retries < 0:
-        raise ValueError("retries must be a non-negative integer")
-    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
-        raise ValueError("workers must be a positive integer")
-    if isinstance(chunk_size, bool) or not isinstance(chunk_size, int) or chunk_size < 1:
-        raise ValueError("chunk_size must be a positive integer")
-
-    if expected_size is not None:
-        if isinstance(expected_size, bool) or not isinstance(expected_size, int) or expected_size < 0:
-            raise ValueError("expected_size must be a non-negative integer")
-
-    if expected_sha256 is not None:
-        if (
-            not isinstance(expected_sha256, str)
-            or re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256) is None
-        ):
-            raise ValueError("expected_sha256 must be a 64-character hexadecimal digest")
-        normalized_sha256 = expected_sha256.lower()
-        if checksum is not None:
-            if not isinstance(checksum, str) or checksum.strip().lower() != normalized_sha256:
-                raise ValueError("checksum and expected_sha256 conflict")
-        if algorithm is not None and algorithm.lower() != "sha256":
-            raise ValueError("expected_sha256 requires algorithm='sha256'")
-        checksum = normalized_sha256
-        algorithm = "sha256"
-
+    for name, value, minimum in (("retries", retries, 0), ("chunk_size", chunk_size, 1),
+                                ("expected_size", expected_size, 0)):
+        if name == "expected_size" and value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            raise ValueError(f"{name} must be an integer of at least {minimum}")
+    if headers is not None:
+        validate_type(headers, Mapping, "headers")
+        for name, value in headers.items():
+            validate_type(name, str, "header name")
+            validate_type(value, str, "header value")
+            if (not re.fullmatch(r"[!#$%&'*+.\-^_`|~0-9A-Za-z]+", name)
+                    or any(char in value for char in "\r\n\0")):
+                raise ValueError("Invalid HTTP header")
+            if name.lower() in {"range", "if-range", "proxy-authorization"}:
+                raise ValueError("Range, If-Range, and Proxy-Authorization cannot be supplied as request headers")
+            try:
+                value.encode("latin-1")
+            except UnicodeError:
+                raise ValueError("Invalid HTTP header encoding") from None
+        if headers and parsed.scheme == "ftp":
+            raise ValueError("headers are only supported for HTTP and HTTPS")
+    validate_type(algorithm, str, "algorithm")
+    try:
+        digest_size = hashlib.new(algorithm).digest_size
+    except ValueError:
+        raise ValueError("Unsupported checksum algorithm") from None
     if checksum is not None:
-        if not isinstance(checksum, str) or not checksum.strip():
-            raise ValueError("checksum must be a non-empty string")
-        try:
-            hashlib.new(algorithm)
-        except ValueError as exc:
-            raise ValueError(f"Unsupported hash algorithm: {algorithm!r}") from exc
+        validate_type(checksum, str, "checksum")
+        checksum = checksum.strip().lower()
+        if not digest_size or not re.fullmatch(rf"[0-9a-f]{{{2 * digest_size}}}", checksum):
+            raise ValueError(f"checksum must be a {2 * digest_size}-character hexadecimal digest")
 
-    source_text = os.fspath(source)
-    destination_dir = to_path(raw_dest)
-    mkdir(destination_dir, parents=True, exist_ok=True)
+    target_dir = to_path(destination if destination is not None else ".")
+    mkdir(target_dir)
+    integrity = dict(checksum=checksum, algorithm=algorithm, expected_size=expected_size)
+    entry = _cache_entry(parsed, headers, cache_dir) if cache else None
+    lock = file_lock(entry / ".cache.lock", timeout=max(600, timeout * (retries + 1))) if entry else nullcontext()
 
-    state = DownloadState.RESOLVING
-    provider = get_provider(source_text, backend=backend)
-    resource = provider.resolve(source_text, **kwargs)
-
-    allow_directory = (backend.lower() != "auto") or (mode != "auto")
-    effective_mode = mode
-    if effective_mode == "auto":
-        effective_mode = "archive" if (provider.name == "github" and resource.resource_type == "repository") else "direct"
-
-    if effective_mode == "archive" and "archive" not in provider.capabilities:
-        raise ValueError(f"Provider {provider.name!r} does not support archive mode.")
-
-    def _verify_if_requested(file_path: Path) -> None:
-        if expected_size is not None or checksum is not None:
-            verify_downloaded_file(
-                file_path,
-                expected_size=expected_size,
-                checksum=checksum,
-                algorithm=algorithm,
-            )
-
-    def _is_cache_eligible() -> bool:
-        if not cache or resource.resource_type != "file":
-            return False
-        if auth is not None or bool(headers):
-            return False
-        parsed = urlparse(source_text)
-        if parsed.username is not None or parsed.password is not None:
-            return False
-        signed_keys = {
-            "signature",
-            "x-amz-signature",
-            "x-goog-signature",
-            "sig",
-            "token",
-            "access_token",
-            "awsaccesskeyid",
-            "sv",
-            "se",
-            "expires",
-        }
-        query_keys = {k.lower() for k in parse_qs(parsed.query, keep_blank_values=True)}
-        if query_keys & signed_keys:
-            return False
-        auth_kwarg_keys = {
-            "token",
-            "credentials",
-            "creds",
-            "api_key",
-            "bearer",
-            "cookies",
-            "session",
-            "use_auth_token",
-        }
-        for key, value in kwargs.items():
-            if key.lower() in auth_kwarg_keys and value not in (None, False, ""):
-                return False
-        provider_env_auth = {
-            "huggingface": ("HF_TOKEN", "HUGGINGFACE_HUB_TOKEN"),
-            "github": ("GITHUB_TOKEN", "GH_TOKEN"),
-            "gdrive": ("GOOGLE_APPLICATION_CREDENTIALS",),
-        }
-        if any(os.environ.get(var) for var in provider_env_auth.get(provider.name, ())):
-            return False
-        return True
-
-    cache_eligible = _is_cache_eligible()
-    cached_dir = (
-        _cache_entry_path(
-            provider.name,
-            source_text,
-            revision=resource.revision,
-            cache_dir=cache_dir,
-        )
-        if cache_eligible
-        else None
-    )
-
-    if cache_eligible and cached_dir is not None:
-        with file_lock(cached_dir / ".cache.lock"):
-            if cached_dir.is_dir():
-                cached_files = [
-                    p
-                    for p in cached_dir.iterdir()
-                    if p.is_file() and not p.name.endswith((".lock", ".tmp"))
-                ]
-                if len(cached_files) == 1:
-                    cached_file = cached_files[0]
-                    try:
-                        _verify_if_requested(cached_file)
-                    except (OSError, ValueError):
-                        cached_file.unlink(missing_ok=True)
-                    else:
-                        target = destination_dir / cached_file.name
-                        if target.exists() and not overwrite:
-                            _verify_if_requested(target)
-                        else:
-                            with atomic_write_path(target, atomic=True, overwrite=True) as tmp_target:
-                                shutil.copyfile(cached_file, tmp_target)
-                            _verify_if_requested(target)
-                        if extract and target.is_file() and provider.name != "local":
-                            state = DownloadState.EXTRACTING
-                            target = extract_archive_safely(
-                                target,
-                                destination_dir,
-                                overwrite=overwrite,
-                                keep_archive=keep_archive,
-                            )
-                        return target if return_path else None
-
-    transfer_kwargs = {
-        "recursive": recursive,
-        "extract": extract,
-        "keep_archive": keep_archive,
-        "overwrite": overwrite,
-        "resume": resume,
-        "workers": workers,
-        "timeout": float(timeout),
-        "retries": retries,
-        "chunk_size": chunk_size,
-        "headers": headers,
-        "auth": auth,
-        "checksum": checksum,
-        "algorithm": algorithm,
-        "expected_size": expected_size,
-        "verbose": verbose,
-        "allow_directory": allow_directory,
-        "sleep_fn": time.sleep,
-        **kwargs,
-    }
-
-    def _run() -> Path:
-        nonlocal state
-        state = DownloadState.DOWNLOADING
-        if effective_mode == "archive":
-            result_path = provider.download_archive(resource, destination_dir, **transfer_kwargs)
+    with lock, ProgressBar(total=1, desc="Downloading", unit="file", verbose=verbose, colour="cyan") as bar:
+        cached = _cache_hit(entry, integrity) if entry is not None else None
+        if cached is not None:
+            target = target_dir / cached.name
+            if not overwrite and target.exists() and (checksum is not None or expected_size is not None):
+                verify_downloaded_file(target, **integrity)
+            else:
+                _publish(cached, target, overwrite)
         else:
-            result_path = provider.download_file(resource, destination_dir, **transfer_kwargs)
-
-        if result_path.is_file():
-            _verify_if_requested(result_path)
-
-        if cache_eligible and cached_dir is not None and result_path.is_file():
-            with file_lock(cached_dir / ".cache.lock"):
-                mkdir(cached_dir, parents=True, exist_ok=True)
-                cache_target = cached_dir / result_path.name
-                with atomic_write_path(cache_target, atomic=True, overwrite=True) as tmp_cache:
-                    shutil.copyfile(result_path, tmp_cache)
-
-        if extract and result_path.is_file() and provider.name != "local":
-            state = DownloadState.EXTRACTING
-            result_path = extract_archive_safely(
-                result_path,
-                destination_dir,
-                overwrite=overwrite,
-                keep_archive=keep_archive,
-            )
-
-        state = DownloadState.COMPLETED
-        return result_path
-
-    with ProgressBar(total=1, desc=f"Downloading ({provider.name})", unit="task", verbose=verbose, colour="cyan") as bar:
-        out_path = _run()
+            with TemporaryDirectory(prefix=".klygo-download-", dir=target_dir) as staging:
+                contents = to_path(staging) / "payload"
+                name = stream_url_to_file(
+                    source, contents, headers=headers, timeout=float(timeout),
+                    retries=retries, chunk_size=chunk_size, resume=resume, **integrity,
+                )
+                target = target_dir / name
+                if entry is not None:
+                    cached = entry / "files" / name
+                    _publish(contents, cached, True)
+                    save(entry / "metadata.json", {
+                        "name": name, "size": contents.stat().st_size, "sha256": file_hash(contents),
+                    }, overwrite=True, verbose=False)
+                _publish(contents, target, overwrite, staged=True)
         bar.update(1)
-
-    return out_path if return_path else None
-
-
-__all__ = ["download"]
+    return target if return_path else None

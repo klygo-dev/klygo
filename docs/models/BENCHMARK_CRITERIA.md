@@ -26,13 +26,12 @@ original backend payload without conversion to `Detections`. Ultralytics owns
 supported source decoding; other wrappers may accept in-memory images only.
 
 ```python
-results = detector.predict(video, native=True, verbose=False)
+results = detector.predict(video, mode="native", verbose=False)
 ```
 
 This path measures wrapper dispatch, option handling and lifecycle costs without
 managed output conversion. It does not isolate output-construction overhead.
-Klygo `stream=True` is invalid with `native=True`; a registered backend option
-such as `model_stream=True` is separate.
+Klygo owns streaming in managed and native modes. The adapter owns it in supported hybrid and raw modes.
 
 ### C. Klygo managed
 
@@ -227,7 +226,7 @@ also reporting its latency and memory cost.
 - D-FINE or RT-DETR: tests KerasHub integration.
 
 Only a backend with a genuinely separate native pipeline should claim a native
-speed comparison. When `native=True` follows the same Klygo pipeline, differences
+speed comparison. When `mode="native"` follows the same Klygo pipeline, differences
 must be treated as measurement noise.
 
 ### 4.5 Hardware

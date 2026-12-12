@@ -244,8 +244,8 @@ class TestWorldVocabulary(unittest.TestCase):
         a = m(
             [self.image] * 2,
             prompt="dog",
-            raw=True,
-            model_stream=True,
+            mode="raw",
+            stream=True,
             verbose=False,
         )
         self.assertIsInstance(a, Iterator)
@@ -275,13 +275,13 @@ class TestWorldVocabulary(unittest.TestCase):
         with patch.object(m.model, "predict", side_effect=predictions), patch.object(
             m, "output_hook", wraps=m.output_hook
         ) as hook:
-            stream = m.predict([self.image], raw=True, model_stream=True, prompt="dog", verbose=False)
-            hook.assert_called_once()
-            self.assertTrue(hook.call_args.kwargs["native"])
-            self.assertIs(stream, hook.call_args.args[1])
-            self.assertIs(stream, native_streams[0])
+            stream = m.predict([self.image], mode="raw", stream=True, prompt="dog", verbose=False)
+            hook.assert_not_called()
             self.assertEqual(emitted, [])
             self.assertIs(next(stream), sentinel)
+            hook.assert_called_once()
+            self.assertTrue(hook.call_args.kwargs["native"])
+            self.assertIs(hook.call_args.args[1], native_streams[0])
             stream.close()
         self.assertEqual(closed, [True])
 
@@ -299,7 +299,7 @@ class TestWorldVocabulary(unittest.TestCase):
             return generate()
 
         with patch.object(m.model, "predict", side_effect=predictions):
-            stream = m.predict([self.image] * 2, raw=True, model_stream=True, prompt="dog", verbose=False)
+            stream = m.predict([self.image] * 2, mode="raw", stream=True, prompt="dog", verbose=False)
             next(stream)
             with self.assertRaisesRegex(RuntimeError, "lazy backend failure"):
                 next(stream)
@@ -330,11 +330,11 @@ class TestWorldVocabulary(unittest.TestCase):
         ):
             model = models.load("ultralytics/yolov8s-worldv2")
         backend = model.model
-        stream = model.predict([self.image], raw=True, model_stream=True, prompt="dog", verbose=False)
-        self.assertIs(stream, backend.payload)
+        stream = model.predict([self.image], mode="raw", stream=True, prompt="dog", verbose=False)
+        self.assertIs(next(stream), sentinel)
         self.assertIs(backend.called_backends[0], backend)
         self.assertIs(backend.predictor, sentinel)
-        self.assertIs(next(stream), sentinel)
+        stream.close()
 
     def test_concurrent_calls_keep_their_prompt_and_native_ids(self):
         from concurrent.futures import ThreadPoolExecutor

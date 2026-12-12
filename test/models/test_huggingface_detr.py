@@ -71,7 +71,7 @@ class TestDETR(unittest.TestCase):
         )
         self.assertEqual(self.native.inputs[1].dtype, torch.int64)
         with patch.object(detector, "forward", wraps=detector.forward) as forward:
-            self.assertIs(detector.predict(images, raw=True, verbose=False), predictions)
+            self.assertIs(detector.predict(images, mode="raw", verbose=False), predictions)
         self.assertIs(forward.call_args.kwargs["images"], images)
         self.assertTrue(forward.call_args.kwargs["native"])
         self.assertFalse(self.native.training)

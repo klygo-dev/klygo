@@ -86,7 +86,7 @@ class Detectron2FasterRCNNDetect(Detector):
         """Run one model call and return native output or managed detection frames."""
 
         kwargs.pop("verbose", None)
-        self.prompt_hook(prompt, names=self.names)
+        self._class_prompt(prompt)
         records = self.transform_hook(images)
         inputs = self.input_hook(records, model=self.model)
 

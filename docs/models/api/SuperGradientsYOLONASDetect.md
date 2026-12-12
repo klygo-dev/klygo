@@ -15,7 +15,7 @@ Registered names: `super-gradients/yolo-nas-s`, `super-gradients/yolo-nas-m`, `s
 contains construction options, a device and optional weights. Class names come
 from the native model. `forward(images,
 prompt=None, native=False, **kwargs)` delegates preprocessing and postprocessing to
-the upstream predictor. `native=True` returns ImagesDetectionPrediction without copying or conversion.
+the upstream predictor. `mode="native"` returns ImagesDetectionPrediction without copying or conversion.
 Managed calls return Detection frames; public `predict()` collects them as Detections.
 
 `names` preserves the complete fixed native vocabulary and its original IDs.

@@ -614,9 +614,9 @@ class TestNativeFailFast(unittest.TestCase):
 
         det = SpyDetector()
         with self.assertRaisesRegex(
-            ValueError, "packed=True requires a materialized managed result"
+            NotImplementedError, "packed=True requires materialized"
         ):
-            det.predict("nonexistent_video.mp4", native=True, packed=True)
+            det.predict("nonexistent_video.mp4", mode="native", packed=True)
         self.assertFalse(det.called)
 
 

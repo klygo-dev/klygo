@@ -16,14 +16,16 @@ orchestrator = fixtures.orchestrator
 
 
 class ModelStreamDetector(models.Detector):
-    """Test detector declaring registered backend model_stream capability."""
+    """Test detector declaring backend streaming capability."""
+
+    _supports_backend_stream = True
 
     def __init__(self, *, empty_boxes=False, fail_stream=False):
         super().__init__(
             metadata={
                 "model_id": "model-stream-fixture",
                 "flags": {"model": False, "post": True},
-                "model": {"stream": False},
+                "model": {"fixture": None},
                 "post": {"threshold": 0.25},
                 "priority": {"post": ["threshold"]},
             },
@@ -36,7 +38,7 @@ class ModelStreamDetector(models.Detector):
         self.calls = []
 
     def forward(self, images, prompt=None, native=False, **kwargs):
-        model_stream = bool(self.metadata.get("model", {}).get("stream", False))
+        model_stream = kwargs.get("stream", False)
         self.calls.append((images, native, model_stream))
         if native and model_stream:
             detector = self
@@ -75,130 +77,59 @@ class ModelStreamDetector(models.Detector):
 class TestL1Compatibility(unittest.TestCase):
     setUp = fixtures.TestBenchmark.setUp
 
-    def test_all_16_flag_masks_generate_2_power_k_unique_matrix_cases(self):
-        for r, n, s, p in product((False, True), repeat=4):
-            k = sum((r, n, s, p))
-            with self.subTest(raw=r, native=n, stream=s, packed=p):
-                report = self.model.benchmark(
-                    self.images,
-                    video_source=self.video,
-                    preset="compatibility",
-                    modules=["modes"],
-                    raw=r,
-                    native=n,
-                    stream=s,
-                    packed=p,
-                    verbose=False,
-                )
-                self.assertTrue(report["passed"], report["cases"])
-                matrix_cases = [
-                    c
-                    for c in report["cases"]
-                    if c["id"].startswith("modes/r") and len(c["id"]) == len("modes/r0n0s0p0")
-                ]
-                self.assertEqual(len(matrix_cases), 2**k)
-                self.assertEqual(len({c["id"] for c in matrix_cases}), 2**k)
-                if k == 0:
-                    self.assertEqual(matrix_cases[0]["id"], "modes/r0n0s0p0")
-                    self.assertEqual(matrix_cases[0]["status"], "PASS")
-                self.assertEqual(
-                    report["coverage"]["enabled_axes"],
-                    {"raw": r, "native": n, "stream": s, "packed": p},
-                )
-                self.assertEqual(report["coverage"]["full_l1_coverage"], False)
+    def test_msp_candidates_have_explicit_axes_and_statuses(self):
+        for stream, packed in product((False, True), repeat=2):
+            report = self.model.benchmark(
+                self.images, video_source=self.video, preset="compatibility",
+                modules=["modes"], stream=stream, packed=packed, verbose=False,
+            )
+            self.assertTrue(report["passed"], report["cases"])
+            cases = report["cases"]
+            self.assertEqual(len(cases), 4 * (2 if stream else 1) * (2 if packed else 1))
+            self.assertEqual(len({case["id"] for case in cases}), len(cases))
+            self.assertEqual({case["mode"] for case in cases}, {"managed", "native", "hybrid", "raw"})
+            self.assertEqual({case["stream"] for case in cases}, {False, stream})
+            self.assertEqual({case["packed"] for case in cases}, {False, packed})
+            self.assertEqual(report["coverage"]["modes"]["hybrid"]["UNSUPPORTED"],
+                             (2 if stream else 1) * (2 if packed else 1))
+            self.assertTrue(all(case.get("reason") for case in cases if case["status"] == "UNSUPPORTED"))
 
-    def test_raw_only_and_native_only_execute_independently(self):
-        raw_only = self.model.benchmark(
-            self.images,
-            video_source=self.video,
-            preset="compatibility",
-            modules=["modes"],
-            raw=True,
-            native=False,
-            stream=False,
-            packed=False,
-            verbose=False,
+    def test_mode_selection_deduplicates_and_validates_reader_controls(self):
+        report = self.model.benchmark(
+            self.images, video_source=self.video, preset="compatibility",
+            modules=["modes", "state"], mode=["raw", "raw", "native"],
+            stream=False, packed=False, verbose=False,
         )
-        self.assertTrue(raw_only["passed"])
-        by_id = {c["id"]: c for c in raw_only["cases"]}
-        self.assertEqual(by_id["modes/r1n0s0p0"]["status"], "PASS")
-        self.assertEqual(by_id["modes/raw_execution_locks"]["status"], "PASS")
-
-        native_only = self.model.benchmark(
-            self.images,
-            video_source=self.video,
-            preset="compatibility",
-            modules=["modes"],
-            raw=False,
-            native=True,
-            stream=False,
-            packed=False,
-            verbose=False,
-        )
-        self.assertTrue(native_only["passed"])
-        by_id_nat = {c["id"]: c for c in native_only["cases"]}
-        self.assertEqual(by_id_nat["modes/r0n1s0p0"]["status"], "PASS")
-        self.assertTrue(by_id_nat["modes/raw_execution_locks"]["disabled"])
-        self.assertEqual(by_id_nat["modes/raw_execution_locks"]["status"], "SKIP")
+        self.assertTrue(report["passed"], report["cases"])
+        by_id = {case["id"]: case for case in report["cases"]}
+        self.assertEqual(by_id["modes/raw/s0p0"]["status"], "PASS")
+        self.assertEqual(by_id["modes/native/s0p0"]["status"], "PASS")
+        self.assertEqual(by_id["state/raw_reader_options"]["status"], "EXPECTED_ERROR")
+        self.assertEqual(report["manifest"]["compatibility_flags"]["mode"], ["raw", "native"])
 
     def test_disabled_features_never_run_in_unrelated_modules(self):
         report = self.model.benchmark(
-            self.images,
-            video_source=self.video,
-            preset="compatibility",
-            raw=False,
-            native=False,
-            stream=False,
-            packed=False,
-            verbose=False,
+            self.images, video_source=self.video, preset="compatibility",
+            mode="managed", stream=False, packed=False, verbose=False,
         )
         self.assertTrue(report["passed"], report["cases"])
-        by_id = {c["id"]: c for c in report["cases"]}
-        for disabled_id in (
-            "modes/raw_model_stream_off",
-            "modes/raw_model_stream_on",
-            "modes/raw_execution_locks",
-            "sources/lazy_stream",
-            "outputs/video_32",
-            "outputs/packed_parity",
-            "cleanup/early_stream_close",
-        ):
-            self.assertEqual(by_id[disabled_id]["status"], "SKIP", disabled_id)
-            self.assertTrue(by_id[disabled_id].get("disabled"), disabled_id)
-        self.assertGreater(report["coverage"]["disabled"], 0)
-        self.assertFalse(report["coverage"]["full_l1_coverage"])
+        by_id = {case["id"]: case for case in report["cases"]}
+        for key in ("sources/lazy_stream", "outputs/video_32", "outputs/packed_parity",
+                    "cleanup/early_stream_close"):
+            self.assertEqual(by_id[key]["status"], "SKIP", key)
+            self.assertTrue(by_id[key]["disabled"])
 
-    def test_backend_model_stream_belongs_to_raw_and_closes_on_completion_and_error(self):
-        det = ModelStreamDetector()
-        report = det.benchmark(
-            self.images,
-            video_source=self.video,
-            preset="compatibility",
-            modules=["modes"],
-            verbose=False,
-        )
-        self.assertTrue(report["passed"], report["cases"])
-        by_id = {c["id"]: c for c in report["cases"]}
-        self.assertEqual(by_id["modes/raw_model_stream_off"]["status"], "PASS")
-        self.assertEqual(by_id["modes/raw_model_stream_on"]["status"], "PASS")
-        self.assertEqual(by_id["modes/raw_model_stream_on"]["details"]["batches"], 2)
-        self.assertEqual(by_id["modes/native_model_stream_rejected"]["status"], "EXPECTED_ERROR")
-        self.assertEqual(det.stream_consumed, 2)
-        self.assertTrue(det.stream_closed)
-
-        # Verify generator is closed even when backend stream raises
-        failing = ModelStreamDetector(fail_stream=True)
-        fail_report = failing.benchmark(
-            self.images,
-            video_source=self.video,
-            preset="compatibility",
-            modules=["modes"],
-            verbose=False,
-        )
-        self.assertFalse(fail_report["passed"])
-        fail_by_id = {c["id"]: c for c in fail_report["cases"]}
-        self.assertEqual(fail_by_id["modes/raw_model_stream_on"]["status"], "FAIL")
-        self.assertTrue(failing.stream_closed)
+    def test_backend_stream_closes_and_unexpected_errors_fail(self):
+        for fail in (False, True):
+            detector = ModelStreamDetector(fail_stream=fail)
+            report = detector.benchmark(
+                self.images, video_source=self.video, preset="compatibility",
+                modules=["modes"], mode="raw", verbose=False,
+            )
+            by_id = {case["id"]: case for case in report["cases"]}
+            self.assertEqual(by_id["modes/raw/s0p0"]["status"], "PASS")
+            self.assertEqual(by_id["modes/raw/s1p0"]["status"], "FAIL" if fail else "PASS")
+            self.assertTrue(detector.stream_closed)
 
     def test_empty_valid_detections_pass_in_managed_mode(self):
         det = ModelStreamDetector(empty_boxes=True)
@@ -216,48 +147,24 @@ class TestL1Compatibility(unittest.TestCase):
         self.assertEqual(by_id["outputs/images_16"]["status"], "PASS")
         self.assertEqual(by_id["outputs/images_16"]["details"]["objects"], 0)
 
-    def test_reject_invalid_rnsp_flags_and_l1_sequences_before_loading(self):
-        for bad_flag in (None, [True], (False,), 1, "true"):
-            for key in ("raw", "native", "stream", "packed"):
-                with self.subTest(key=key, val=bad_flag):
-                    with self.assertRaises(TypeError):
-                        self.model.benchmark(
-                            self.images,
-                            video_source=self.video,
-                            preset="compatibility",
-                            verbose=False,
-                            **{key: bad_flag},
-                        )
-                    with self.assertRaises(TypeError):
-                        models.benchmark(
-                            "candidate",
-                            source=self.images,
-                            video_source=self.video,
-                            preset="compatibility",
-                            verbose=False,
-                            **{key: bad_flag},
-                        )
-
-        with patch.object(orchestrator, "_isolated") as run:
-            for bad_kwargs in (
-                {"seed": [7, 13]},
-                {"seed": None},
-                {"device": ["cpu", "cuda:0"]},
-                {"dtype": ["float32", "float16"]},
-                {"device_map": [None, "auto"]},
-                {"load_options": {"candidate": {"device": ["cpu", "cuda:0"]}}},
-            ):
-                with self.subTest(bad_kwargs=bad_kwargs):
+    def test_reject_invalid_msp_options_before_loading(self):
+        for key, value in (("mode", []), ("mode", ["managed", "unknown"]), ("mode", None),
+                           ("stream", [True]), ("packed", 1)):
+            with self.subTest(key=key, value=value), patch.object(orchestrator, "_isolated") as run:
+                for fn, call in ((self.model.benchmark, {}), (models.benchmark, {"model_ids": "candidate"})):
                     with self.assertRaises((TypeError, ValueError)):
-                        models.benchmark(
-                            "candidate",
-                            source=self.images,
-                            video_source=self.video,
-                            preset="compatibility",
-                            verbose=False,
-                            **bad_kwargs,
-                        )
-            run.assert_not_called()
+                        fn(source=self.images, video_source=self.video, preset="compatibility",
+                           verbose=False, **call, **{key: value})
+                run.assert_not_called()
+
+    def test_msp_expands_runtime_and_seed_axes(self):
+        with patch.object(orchestrator, "_isolated", return_value={"status": "PASS"}) as run:
+            report = models.benchmark(
+                "candidate", source=self.images, video_source=self.video, preset="compatibility",
+                device=["cpu", "cuda:0"], seed=[7, 13], mode="managed", verbose=False,
+            )
+        self.assertEqual(run.call_count, 4)
+        self.assertEqual({case["seed"] for case in report["cases"]}, {7, 13})
 
     def test_mapping_device_map_accepted_and_masks_device_in_l1(self):
         with patch.object(
@@ -288,8 +195,7 @@ class TestL1Compatibility(unittest.TestCase):
                 video_source=self.video,
                 preset="compatibility",
                 modules=["modes"],
-                raw=True,
-                native=True,
+                mode=["raw", "native"],
                 stream=False,
                 packed=True,
                 save=save,
@@ -297,7 +203,7 @@ class TestL1Compatibility(unittest.TestCase):
             )
             self.assertEqual(
                 first["manifest"]["compatibility_flags"],
-                {"raw": True, "native": True, "stream": False, "packed": True},
+                {"mode": ["raw", "native"], "stream": False, "packed": True},
             )
             calls = self.model.calls
             resumed = self.model.benchmark(
@@ -305,8 +211,7 @@ class TestL1Compatibility(unittest.TestCase):
                 video_source=self.video,
                 preset="compatibility",
                 modules=["modes"],
-                raw=True,
-                native=True,
+                mode=["raw", "native"],
                 stream=False,
                 packed=True,
                 save=save,
@@ -321,14 +226,18 @@ class TestL1Compatibility(unittest.TestCase):
                     video_source=self.video,
                     preset="compatibility",
                     modules=["modes"],
-                    raw=True,
-                    native=False,
+                    mode="raw",
                     stream=False,
                     packed=True,
                     save=save,
                     resume=True,
                     verbose=False,
                 )
+            checkpoint = files.load(save / "checkpoint.json", verbose=False)
+            checkpoint["manifest"]["compatibility_contract"] = "l1-rnsp-v2"
+            files.save(save / "checkpoint.json", checkpoint, overwrite=True, verbose=False)
+            with self.assertRaisesRegex(ValueError, "manifest.*MSP"):
+                self.model.benchmark(preset="compatibility", save=save, resume=True, verbose=False)
 
     def test_yolo_world_default_vocabulary_avoids_repeated_set_classes_in_l1(self):
         from klygo.models.detection.hooks import TextPrompt

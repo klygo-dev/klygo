@@ -20,11 +20,9 @@ Klygo does not override native predictor precision defaults or re-inject device
 and precision arguments during prediction. Ultralytics may choose a different
 inference dtype, including float32. `dtype=None` preserves native defaults.
 
-YOLO-World prepares the vocabulary, calls native set_classes when it changes,
-and calls the original model.predict directly. Raw model_stream returns the exact
-upstream iterator through the native output-hook passthrough. Klygo does not copy
-the model, reset its predictor or wrap that iterator to enable interleaved runs.
-Finish or close an upstream stream before starting another prediction or changing
-classes on the same instance. Predictor locking and stream execution retain the
-installed Ultralytics behavior. Native/Managed base streaming remains owned by
-Detector and does not turn on the backend's model_stream option.
+YOLO-World prepares the vocabulary once per prediction and calls native
+`set_classes` when the ordered classes change. Managed and native use the Klygo
+reader. Hybrid and raw use the Ultralytics reader and accept its streaming flag
+through `predict(stream=True)`. Hybrid decodes the original-pixel Results into
+Klygo detections. Finish or close any stream before changing classes or starting
+another prediction on the same instance.

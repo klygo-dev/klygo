@@ -84,7 +84,7 @@ class RFDETRDetect(Detector):
         """Call the original RF-DETR predictor, including its processor/postprocessor."""
 
         kwargs.pop("verbose", None)
-        self.prompt_hook(prompt, names=self.names)
+        self._class_prompt(prompt)
         options = {**self.metadata["post"], **kwargs}
 
         predictions = self.model.predict(images, **options)

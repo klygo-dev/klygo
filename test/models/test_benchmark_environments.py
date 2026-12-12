@@ -45,7 +45,7 @@ class TestBenchmarkProvisioning(unittest.TestCase):
 
         def provision(name, **options):
             calls.append(name)
-            progress, _, on_created = environments._benchmark_install.get()
+            progress, on_created = environments._benchmark_install.get()
             if name == "missing":
                 on_created(name, self.record(name))
             elif name == "failed":

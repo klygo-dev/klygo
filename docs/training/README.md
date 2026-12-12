@@ -77,7 +77,7 @@ are common references.
 From the checkout root, the Torch example environment can start with:
 
 ```bash
-python -m pip install -e ".[torch,training-reports]"
+python -m pip install -e ".[torch]"
 ```
 
 Each guide lists its additional native dependencies. MMCV/Detectron2/TF OD/SG/

@@ -145,7 +145,7 @@ class TestLoadRuntime(unittest.TestCase):
             "torch/tiny-yolov2-voc", device="cpu", dtype="float64", image_size=32
         )
         image = Image.new("RGB", (16, 12))
-        raw = detector.predict(image, native=True, verbose=False)
+        raw = detector.predict(image, mode="native", verbose=False)
         self.assertEqual(raw.dtype, torch.float64)
         self.assertEqual(str(raw.device), "cpu")
         report = detector.benchmark(image, iterations=2, warmup=1)
@@ -158,7 +158,7 @@ class TestLoadRuntime(unittest.TestCase):
         detector.model.float()
         self.assertEqual(detector.metadata.get("model", {}).get("dtype"), "float64")
         self.assertEqual(
-            detector.predict(image, native=True, verbose=False).dtype, torch.float32
+            detector.predict(image, mode="native", verbose=False).dtype, torch.float32
         )
         with self.assertRaises(ValueError):
             models.load("torch/tiny-yolov2-voc", device_map="auto")
@@ -171,7 +171,7 @@ class TestLoadRuntime(unittest.TestCase):
                 "super-gradients/yolo-nas-s", device="cpu", dtype="float16"
             )
         self.assertEqual(next(native.parameters()).dtype, torch.float16)
-        raw = detector.predict(Image.new("RGB", (16, 12)), native=True, verbose=False)
+        raw = detector.predict(Image.new("RGB", (16, 12)), mode="native", verbose=False)
         self.assertIs(raw, native.last)
         self.assertFalse(native.options["fp16"])
         for requested in ("bfloat16", "float64"):
@@ -203,7 +203,7 @@ class TestLoadRuntime(unittest.TestCase):
         native.inference.assert_called_once_with(compile=False, dtype="float16")
         self.assertIs(detector.model, predictor)
         self.assertFalse(hasattr(detector, "predictor"))
-        raw = detector.predict(Image.new("RGB", (16, 12)), native=True, verbose=False)
+        raw = detector.predict(Image.new("RGB", (16, 12)), mode="native", verbose=False)
         self.assertIs(raw, predictor.last)
 
     def test_rf_source_weights_are_released_after_precision_snapshot(self):
@@ -249,7 +249,7 @@ class TestLoadRuntime(unittest.TestCase):
 
         image = Image.new("RGB", (64, 64))
         with patch.object(native, "predict", side_effect=predict):
-            raw = detector.predict(image, native=True, threshold=1, verbose=False)
+            raw = detector.predict(image, mode="native", threshold=1, verbose=False)
             self.assertIs(raw, outputs[-1])
             predictor = native.predictor
             managed = detector.predict(image, threshold=1, verbose=False)
@@ -328,7 +328,7 @@ class TestLoadRuntime(unittest.TestCase):
         self.assertEqual(
             {variable.dtype for variable in detector.model.weights}, {"float64"}
         )
-        raw = detector.predict(Image.new("RGB", (16, 12)), native=True, verbose=False)
+        raw = detector.predict(Image.new("RGB", (16, 12)), mode="native", verbose=False)
         self.assertEqual(keras.ops.dtype(raw), "float64")
         self.assertEqual(keras.config.dtype_policy().name, previous.name)
         report = detector.benchmark(Image.new("RGB", (16, 12)), iterations=2, warmup=1)

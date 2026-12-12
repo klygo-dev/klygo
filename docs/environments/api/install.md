@@ -18,6 +18,18 @@ Environments become ready after dependency and profile post-install steps
 finish. The return value is an `Environment` for one profile or a list in
 the requested order.
 
+Managed Venv and Conda installs synchronize Klygo and its Core requirements
+from the root interpreter, including installed `cupy`, `py7zr` and `rarfile`
+extras. A reused prefix is checked again before use. Keep `inherit=False`
+for managed virtual environments. The Core installer uses uv and its package
+cache. For index installations, it resolves the exact root version through
+the configured indices because installed metadata does not identify the
+original index.
+
+`mode="system"` runs profile post-install steps with the current interpreter
+after the initial dependencies. System mutation requires
+`allow_system_mutation=True` and still honors PEP 668 protections.
+
 `verbose` controls display, and `max_log_lines` and `log_interval`
 control the live display history and refresh interval. `log_timezone`
 accepts a numeric UTC hour offset, a `datetime.tzinfo`, or `None` for
@@ -33,7 +45,9 @@ import subprocess
 from klygo import environments
 
 env = environments.install("ultralytics")
-subprocess.run([str(env.python), "--version"], env=env.environ, check=True)
+with env.lease():
+    subprocess.run([str(env.python), "-I", "-c", "import klygo; print(klygo.__version__)"],
+                   env=env.environ, check=True)
 ```
 
 See the [standalone example](../../../examples/environments/install.py) and

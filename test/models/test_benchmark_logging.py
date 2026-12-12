@@ -39,7 +39,7 @@ class TestProgress(unittest.TestCase):
             lines = files.load(path, verbose=False).splitlines()
             self.assertEqual(len(lines), 5)
             for line in lines:
-                self.assertRegex(line, r"^\[\d{2}:\d{2}:\d{2}\] INST +1\.20s  Installing dependencies \| Env\d")
+                self.assertRegex(line, r"^\[\d{2}:\d{2}:\d{2}\] INST +1\.20  Installing dependencies \| Env\d")
                 self.assertNotIn("user:pass", line)
                 self.assertNotIn("private", line)
 
@@ -361,13 +361,13 @@ class TestWorkerProgress(unittest.TestCase):
             self.assertEqual(len(dl_lines), 1)
             self.assertIn("100%", dl_lines[0])
             self.assertEqual(len(prog_lines), 1)
-            self.assertIn("outputs/video_32 - 32/32 frames", prog_lines[0])
+            self.assertRegex(prog_lines[0], r"PROG\s+32/32\s+outputs/video_32 \| frames")
             self.assertTrue(any(" JOB " in l and "device='cuda:0'" in l and "seed=42" in l for l in lines))
             self.assertTrue(any(" JOB " in l and "device=None | dtype=None" in l for l in lines))
             self.assertTrue(any(" LOAD " in l and "ultralytics/yolov8n" in l for l in lines))
             self.assertEqual(sum(1 for l in lines if " JOB " in l and "1/2" in l), 1)
             self.assertTrue(any(" WARN " in l for l in lines))
-            self.assertTrue(any(" PASS    0.04s  state/latency_isolation" in l for l in lines))
+            self.assertTrue(any(" PASS     0.04  state/latency_isolation" in l for l in lines))
             self.assertTrue(any(" DONE      1/2  ultralytics/yolov8n" in l for l in lines))
             self.assertTrue(any(" DONE        -  PASS=1" in l for l in lines))
             self.assertTrue(any(" COMP        -  PASS=1" in l for l in lines))
@@ -398,7 +398,7 @@ class TestWorkerProgress(unittest.TestCase):
                 progress.update("DL (2.31s) inputs.zip - downloaded and verified")
                 progress.update("[1/2] VRAM cuda:0 | used before job: 0 MiB | used after worker exit: 0 MiB")
             lines = files.load(path, verbose=False).splitlines()
-        self.assertRegex(lines[0], r"DL\s+2.31s\s+inputs.zip - downloaded and verified$")
+        self.assertRegex(lines[0], r"DL\s+2\.31\s+inputs.zip - downloaded and verified$")
         self.assertRegex(lines[1], r"VRAM\s+1/2\s+cuda:0 \| used before job: 0 MiB")
 
     def test_aligned_counter_and_ansi_free_file_log(self):
@@ -415,7 +415,7 @@ class TestWorkerProgress(unittest.TestCase):
             lines = text.splitlines()
             self.assertEqual(len(lines), 2)
             for line in lines:
-                self.assertRegex(line, r"^\[\d{2}:\d{2}:\d{2}\]\s+(RUN|PASS)\s+-\s+YOLO-World")
+                self.assertRegex(line, r"^\[\d{2}:\d{2}:\d{2}\]\s+(RUN|PASS)\s+(1/16|-)\s+YOLO-World")
             self.assertEqual(lines[0].index("YOLO-World"), lines[1].index("YOLO-World"))
 
     def test_log_color_toggle_applies_ansi_only_to_display(self):
@@ -432,7 +432,7 @@ class TestWorkerProgress(unittest.TestCase):
                 p_color.update("FAIL (0.10s) prompts/clear - broken")
                 p_color.close()
                 p_plain = _Progress(True)
-                p_plain.update("[1/2] EXPECTED_ERROR modes/n0s1p1")
+                p_plain.update("[1/2] EXPECTED_ERROR state/raw_reader_options")
                 p_plain.update("[1/2] UNSUPPORTED device_map/auto")
                 p_plain.update("PASS (0.10s) outputs/images_16")
                 self.assertEqual(p_plain.job_counts["FAIL"], 0)

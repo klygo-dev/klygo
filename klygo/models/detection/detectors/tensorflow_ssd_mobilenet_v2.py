@@ -136,7 +136,7 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Call the exported signature without altering its native output dictionary."""
         kwargs.pop("verbose", None)
-        self.prompt_hook(prompt, names=self.names)
+        self._class_prompt(prompt)
         scope = (
             nullcontext()
             if self.metadata["model"]["device"] is None

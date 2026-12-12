@@ -242,7 +242,7 @@ class TestPredictionBackends(unittest.TestCase):
         self.assertEqual(detector.names, {0: "cat", 1: "dog"})
         self.assertEqual(result[0].labels, ["cat", "dog"])
         self.assertEqual(native.options, {"conf": 0.95, "iou": 0.2, "fp16": True})
-        raw = detector.predict(self.image, raw=True, verbose=False)
+        raw = detector.predict(self.image, mode="raw", verbose=False)
         self.assertIs(raw, native.last)
         self.assertIs(native.source, self.image)
         with self.assertRaises(ValueError):
@@ -259,7 +259,7 @@ class TestPredictionBackends(unittest.TestCase):
             detector = models.load('rfdetr/nano', weights="custom.pth")
         loader.assert_called_once_with(pretrain_weights="custom.pth")
         raw = detector.predict(
-            self.image, prompt="DOG", raw=True, threshold=0.8, verbose=False
+            self.image, prompt="DOG", mode="raw", threshold=0.8, verbose=False
         )
         self.assertIs(raw, native_result)
         self.assertEqual(detector.names, dict(COCO_CATEGORY_NAMES))
@@ -283,7 +283,7 @@ class TestPredictionBackends(unittest.TestCase):
         with patch.object(module,"RFDETRNano",return_value=native):
             detector=models.load("rfdetr/nano",dtype="float16")
         self.assertIs(detector.model,facade)
-        self.assertIs(detector.predict(self.image,raw=True,verbose=False),prediction)
+        self.assertIs(detector.predict(self.image,mode="raw",verbose=False),prediction)
         self.assertEqual(detector.predict(self.image,verbose=False)[0].class_ids,[0])
 
     def test_rf_nested_device_dtype_and_sequential_stream(self):
@@ -300,7 +300,7 @@ class TestPredictionBackends(unittest.TestCase):
         self.assertEqual([frame.metadata["prompt"] for frame in stream], [[1], [1]])
         detector.predict(self.image, prompt=0, verbose=False)
         self.assertEqual(detector.names, {0: "cat", 1: "dog"})
-        raw = detector.predict(self.image, raw=True, verbose=False)
+        raw = detector.predict(self.image, mode="raw", verbose=False)
         self.assertIs(raw, detector.model.last)
         self.assertFalse(isinstance(raw, list))
         detector.model.model.model.to(device="meta")
@@ -325,7 +325,7 @@ class TestPredictionBackends(unittest.TestCase):
                 model_num_classes=2,
                 model_resolution=32,
             )
-        raw = detector.predict(self.image, raw=True, threshold=1, verbose=False)
+        raw = detector.predict(self.image, mode="raw", threshold=1, verbose=False)
         import supervision as sv
 
         from rfdetr import RFDETRInference

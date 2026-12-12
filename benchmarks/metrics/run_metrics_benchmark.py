@@ -187,7 +187,6 @@ def _load_detector_for_metrics(
             dtype="float32",
             threshold=threshold,
             iou=0.65,
-            model_stream=False,
         )
         if model_key == "yolo-world" and prompt_classes:
             detector.model.set_classes(prompt_classes)
@@ -568,7 +567,7 @@ def _resolve_dataset(dataset: str, dataset_dir: str) -> tuple[Any, str, str]:
     if not files.is_dir(coco128_root / "images" / "train2017"):
         dl_dir = files.path("artifacts/datasets")
         files.mkdir(dl_dir)
-        zip_path = files.download("https://ultralytics.com/assets/coco128.zip", dl_dir, overwrite=True, verbose=False)
+        zip_path = files.download("https://ultralytics.com/assets/coco128.zip", dl_dir, overwrite=True, verbose=False, return_path=True)
         archive.extract(zip_path, dl_dir, overwrite=True, verbose=False)
     if not files.is_file(coco128_root / "data.yaml"):
         files.save(coco128_root / "data.yaml", {"names": COCO80_NAMES}, overwrite=True, verbose=False)

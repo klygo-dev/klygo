@@ -185,7 +185,7 @@ class TorchTinyYOLOV2Detect(Detector):
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run the raw nn.Module, then convert its output without postprocessing."""
         kwargs.pop("verbose", None)
-        self.prompt_hook(prompt, names=self.names)
+        self._class_prompt(prompt)
 
         batch = self.transform_hook(images)
         inputs = self.input_hook(batch, model=self.model)

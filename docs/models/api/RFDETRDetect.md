@@ -15,7 +15,7 @@ Registered names: `rfdetr/base`, `rfdetr/nano`, `rfdetr/small`, `rfdetr/medium`,
 contains construction options, a device and optional weights. Class names come
 from the native model. `forward(images,
 prompt=None, native=False, **kwargs)` delegates preprocessing and postprocessing to
-the upstream predictor. `native=True` returns supervision.Detections for a single image, or the original list for a batch without copying or conversion.
+the upstream predictor. `mode="native"` returns supervision.Detections for a single image, or the original list for a batch without copying or conversion.
 Managed calls return Detection frames; public `predict()` collects them as Detections.
 
 `names` preserves the complete fixed native vocabulary and its original IDs.

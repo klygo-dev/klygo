@@ -8,14 +8,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import zipfile
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
-from klygo import archive, environments, files
-from klygo.files._download._transfer import redact_url
+from klygo import environments, files
 
 
 class TestUnifiedFilesAPI(unittest.TestCase):
@@ -147,214 +146,7 @@ class TestUnifiedFilesAPI(unittest.TestCase):
                 s.write("ok")
             self.assertEqual((root / "opened.txt").read_text(encoding="utf-8"), "ok")
 
-    def test_download_local_dir_github_and_huggingface_mocked(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            root = Path(tmpdir)
-            src_dir = root / "dataset"
-            (src_dir / "images").mkdir(parents=True)
-            (src_dir / "images" / "a.txt").write_text("img", encoding="utf-8")
-
-            out_dir = root / "copied_ds"
-            res = files.download(
-                src_dir,
-                destination=out_dir,
-                backend="local",
-                mode="direct",
-                verbose=False,
-                return_path=True,
-            )
-            self.assertEqual(res, out_dir)
-            self.assertTrue((out_dir / "images" / "a.txt").is_file())
-
-            # Archive auto-extract test using local zip via HTTP mock
-            zip_file = root / "bundle.zip"
-            archive.compress(src_dir, zip_file, verbose=False)
-            zip_bytes = zip_file.read_bytes()
-
-            class ZipResponse(io.BytesIO):
-                headers = {"content-length": str(len(zip_bytes))}
-                status = 200
-
-                def __enter__(self):
-                    return self
-
-                def __exit__(self, *args):
-                    self.close()
-
-            extract_dir = root / "extracted"
-            with mock.patch("urllib.request.urlopen", return_value=ZipResponse(zip_bytes)):
-                files.download(
-                    "https://example.test/bundle.zip",
-                    destination=extract_dir,
-                    extract=True,
-                    keep_archive=False,
-                    verbose=False,
-                )
-            self.assertFalse((extract_dir / "bundle.zip").exists())
-            self.assertTrue((extract_dir / "images" / "a.txt").is_file() or (extract_dir / "dataset" / "images" / "a.txt").is_file())
-
-            # Hugging Face mocked provider
-            fake_hf = SimpleNamespace(
-                snapshot_download=mock.MagicMock(return_value=str(root / "hf_out")),
-                hf_hub_download=mock.MagicMock(return_value=str(root / "hf_out" / "config.json")),
-                HfApi=mock.MagicMock(),
-            )
-            with mock.patch.dict(sys.modules, {"huggingface_hub": fake_hf}):
-                hf_res = files.download(
-                    "https://huggingface.co/owner/model",
-                    destination=root / "hf_out",
-                    allow_patterns=["*.json"],
-                    verbose=False,
-                    return_path=True,
-                )
-                self.assertEqual(hf_res, root / "hf_out")
-                fake_hf.snapshot_download.assert_called_once()
-
-    def test_github_provider_direct_archive_and_slash_revision(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            root = Path(tmpdir)
-            tree_payload = json.dumps({
-                "tree": [
-                    {"type": "blob", "path": "klygo/files/a.py"},
-                    {"type": "blob", "path": "README.md"},
-                ]
-            }).encode("utf-8")
-
-            class _Resp(io.BytesIO):
-                headers = {}
-                status = 200
-
-                def __enter__(self):
-                    return self
-
-                def __exit__(self, *args):
-                    self.close()
-
-            def fake_urlopen(req, **kwargs):
-                url = req.full_url if hasattr(req, "full_url") else str(req)
-                if "api.github.com/repos/klygo-dev/klygo/git/trees/" in url:
-                    self.assertEqual(req.headers.get("Authorization"), "Bearer gh_tok")
-                    return _Resp(tree_payload)
-                if "raw.githubusercontent.com/" in url:
-                    return _Resp(b"print('ok')\n")
-                raise AssertionError(f"Unexpected URL: {url}")
-
-            direct_out = root / "gh_direct"
-            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
-                files.download(
-                    "https://github.com/klygo-dev/klygo/tree/feat/v2/klygo/files",
-                    destination=direct_out,
-                    mode="direct",
-                    revision="feat/v2",
-                    auth="gh_tok",
-                    verbose=False,
-                )
-            self.assertTrue((direct_out / "a.py").is_file())
-            self.assertFalse((direct_out / "README.md").exists())
-
-            # Archive mode
-            src = root / "repo_src"
-            src.mkdir()
-            (src / "main.py").write_text("x = 1\n", encoding="utf-8")
-            zip_file = root / "repo.zip"
-            archive.compress(src, zip_file, verbose=False)
-            zip_bytes = zip_file.read_bytes()
-
-            archive_out = root / "gh_archive"
-            with mock.patch("urllib.request.urlopen", return_value=_Resp(zip_bytes)):
-                files.download(
-                    "https://github.com/klygo-dev/klygo",
-                    destination=archive_out,
-                    mode="archive",
-                    extract=True,
-                    keep_archive=False,
-                    verbose=False,
-                )
-            self.assertTrue((archive_out / "main.py").is_file() or (archive_out / "repo_src" / "main.py").is_file())
-
-    def test_gdrive_authenticated_folder_shortcuts_and_export(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            root = Path(tmpdir)
-
-            class _Exec:
-                def __init__(self, data):
-                    self._data = data
-
-                def execute(self):
-                    return self._data
-
-            class _FakeFilesResource:
-                def list(self, **kwargs):
-                    self.last_list_kwargs = kwargs
-                    q = kwargs["q"]
-                    if "'root_fld'" in q:
-                        return _Exec({
-                            "files": [
-                                {"id": "sub_fld", "name": "images", "mimeType": "application/vnd.google-apps.folder"},
-                                {"id": "doc_1", "name": "notes", "mimeType": "application/vnd.google-apps.document"},
-                                {
-                                    "id": "sc_1",
-                                    "name": "loop",
-                                    "mimeType": "application/vnd.google-apps.shortcut",
-                                    "shortcutDetails": {"targetId": "root_fld", "targetMimeType": "application/vnd.google-apps.folder"},
-                                },
-                            ]
-                        })
-                    return _Exec({
-                        "files": [
-                            {"id": "img_1", "name": "cat.jpg", "mimeType": "image/jpeg"},
-                        ]
-                    })
-
-                def get(self, fileId, **kwargs):
-                    if fileId == "doc_1":
-                        return _Exec({"id": "doc_1", "name": "notes", "mimeType": "application/vnd.google-apps.document"})
-                    return _Exec({"id": "img_1", "name": "cat.jpg", "mimeType": "image/jpeg"})
-
-                def get_media(self, **kwargs):
-                    return b"jpegbytes"
-
-                def export_media(self, **kwargs):
-                    return b"docxbytes"
-
-            fake_files_res = _FakeFilesResource()
-            fake_service = SimpleNamespace(files=lambda: fake_files_res)
-            fake_discovery = SimpleNamespace(build=lambda *a, **kw: fake_service)
-
-            class _FakeDownloader:
-                def __init__(self, fh, req, chunksize=None):
-                    self._fh = fh
-                    self._req = req
-
-                def next_chunk(self):
-                    self._fh.write(self._req)
-                    return None, True
-
-            fake_http = SimpleNamespace(MediaIoBaseDownload=_FakeDownloader)
-            fake_apiclient = SimpleNamespace(discovery=fake_discovery, http=fake_http)
-
-            with mock.patch.dict(
-                sys.modules,
-                {
-                    "googleapiclient": fake_apiclient,
-                    "googleapiclient.discovery": fake_discovery,
-                    "googleapiclient.http": fake_http,
-                },
-            ):
-                out = root / "gdrive_out"
-                files.download(
-                    "https://drive.google.com/drive/folders/root_fld",
-                    destination=out,
-                    auth=object(),
-                    export_formats={"document": "docx"},
-                    workers=1,
-                    verbose=False,
-                )
-            self.assertTrue((out / "images" / "cat.jpg").is_file())
-            self.assertTrue((out / "notes.docx").is_file())
-
-    def test_http_cache_range_resume_and_secret_redaction(self):
-        self.assertEqual(redact_url("https://example.com/file?token=secret123"), "https://example.com/file?<redacted>")
+    def test_http_cache_hit(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             cache_dir = root / "cache"
@@ -492,14 +284,6 @@ class TestUnifiedFilesAPI(unittest.TestCase):
             with self.assertRaises(ValueError):
                 files.download(
                     "https://example.test/weights.bin",
-                    destination=root / "bad_args",
-                    checksum="deadbeef",
-                    expected_sha256=digest,
-                    verbose=False,
-                )
-            with self.assertRaises(ValueError):
-                files.download(
-                    "https://example.test/weights.bin",
                     destination=root / "bad_size",
                     expected_size=-1,
                     verbose=False,
@@ -519,12 +303,24 @@ class TestUnifiedFilesAPI(unittest.TestCase):
                     destination=root / "d1",
                     cache=True,
                     cache_dir=cache_dir,
-                    expected_sha256=digest,
+                    checksum=digest,
                     expected_size=len(payload),
                     return_path=True,
                     verbose=False,
                 )
                 self.assertEqual(out1.read_bytes(), payload)
+                self.assertEqual(call_count, 1)
+
+                with self.assertRaises(FileExistsError):
+                    files.download(
+                        "https://example.test/weights.bin", root / "d1",
+                        cache=True, cache_dir=cache_dir, verbose=False,
+                    )
+                reused = files.download(
+                    "https://example.test/weights.bin", root / "d1",
+                    cache=True, cache_dir=cache_dir, checksum=digest, return_path=True, verbose=False,
+                )
+                self.assertEqual(reused, out1)
                 self.assertEqual(call_count, 1)
 
                 # Cache hit with matching integrity
@@ -533,7 +329,7 @@ class TestUnifiedFilesAPI(unittest.TestCase):
                     destination=root / "d2",
                     cache=True,
                     cache_dir=cache_dir,
-                    expected_sha256=digest,
+                    checksum=digest,
                     expected_size=len(payload),
                     return_path=True,
                     verbose=False,
@@ -553,7 +349,7 @@ class TestUnifiedFilesAPI(unittest.TestCase):
                     destination=root / "d3",
                     cache=True,
                     cache_dir=cache_dir,
-                    expected_sha256=digest,
+                    checksum=digest,
                     expected_size=len(payload),
                     return_path=True,
                     verbose=False,
@@ -572,7 +368,7 @@ class TestUnifiedFilesAPI(unittest.TestCase):
                         destination=bad_dest,
                         cache=True,
                         cache_dir=cache_dir,
-                        expected_sha256=digest,
+                        checksum=digest,
                         expected_size=len(payload),
                         overwrite=False,
                         verbose=False,
@@ -586,199 +382,60 @@ class TestUnifiedFilesAPI(unittest.TestCase):
                         destination=root / "d5",
                         cache=True,
                         cache_dir=cache_dir,
-                        expected_sha256=digest,
+                        checksum=digest,
                         verbose=False,
                     )
                 self.assertEqual(list(cache_dir.rglob("fresh_fail.bin")), [])
 
-    def test_download_cache_bypass_for_auth_headers_signed_urls_and_env_tokens(self):
-        payload = b"secret-or-public"
+    def test_download_cache_bypasses_authenticated_requests(self):
+        cases = [
+            ("https://example.test/model.bin", {"Authorization": "Bearer private"}),
+            ("https://user:private@example.test/model.bin", None),
+            ("https://example.test/model.bin?X-Amz-Signature=private", None),
+            ("https://example.test/model.bin?sv=1&sig=private", None),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache = root / "cache"
+            for index, (url, headers) in enumerate(cases):
+                with self.subTest(index=index):
+                    responses = [io.BytesIO(b"a"), io.BytesIO(b"b")]
+                    for response in responses:
+                        response.headers = {"content-length": "1"}
+                    with mock.patch("urllib.request.urlopen", side_effect=responses) as opener:
+                        for attempt in range(2):
+                            target = files.download(
+                                url, root / f"{index}-{attempt}", headers=headers,
+                                cache=True, cache_dir=cache, return_path=True, verbose=False,
+                            )
+                            self.assertEqual(target.read_bytes(), bytes([97 + attempt]))
+                    self.assertEqual(opener.call_count, 2)
+            self.assertFalse(cache.exists())
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            root = Path(tmpdir)
-            cache_dir = root / "cache"
-            call_count = 0
+    def test_concurrent_cache_miss_downloads_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            barrier = threading.Barrier(4)
 
-            class _Resp(io.BytesIO):
-                status = 200
+            def open_response(*args, **kwargs):
+                response = io.BytesIO(b"shared")
+                response.headers = {"content-length": "6"}
+                time.sleep(0.05)
+                return response
 
-                def __init__(self, data: bytes):
-                    super().__init__(data)
-                    self.headers = {"content-length": str(len(data))}
-
-                def __enter__(self):
-                    return self
-
-                def __exit__(self, *args):
-                    self.close()
-
-            def fake_urlopen(req, **kwargs):
-                nonlocal call_count
-                call_count += 1
-                return _Resp(payload)
-
-            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
-                # Populate public cache first
-                files.download(
-                    "https://example.test/shared.bin",
-                    destination=root / "pub",
-                    cache=True,
-                    cache_dir=cache_dir,
-                    verbose=False,
+            def worker(index):
+                barrier.wait(timeout=5)
+                result = files.download(
+                    "https://example.test/shared.bin", root / f"dest-{index}",
+                    cache=True, cache_dir=root / "cache", return_path=True, verbose=False,
                 )
-                self.assertEqual(call_count, 1)
+                return result.read_bytes()
 
-                # Authenticated request must NOT reuse public cache
-                files.download(
-                    "https://example.test/shared.bin",
-                    destination=root / "auth_req",
-                    cache=True,
-                    cache_dir=cache_dir,
-                    auth=("user", "pass"),
-                    verbose=False,
-                )
-                self.assertEqual(call_count, 2)
-
-                # Custom headers (Authorization / Cookie) must bypass cache
-                files.download(
-                    "https://example.test/shared.bin",
-                    destination=root / "hdr_auth",
-                    cache=True,
-                    cache_dir=cache_dir,
-                    headers={"Authorization": "Bearer secret"},
-                    verbose=False,
-                )
-                files.download(
-                    "https://example.test/shared.bin",
-                    destination=root / "hdr_cookie",
-                    cache=True,
-                    cache_dir=cache_dir,
-                    headers={"Cookie": "sid=abc"},
-                    verbose=False,
-                )
-                self.assertEqual(call_count, 4)
-
-                # Signed URL must bypass cache and not populate it
-                files.download(
-                    "https://example.test/signed.bin?X-Amz-Signature=deadbeef",
-                    destination=root / "signed",
-                    cache=True,
-                    cache_dir=cache_dir,
-                    verbose=False,
-                )
-                self.assertEqual(call_count, 5)
-                self.assertEqual(list(cache_dir.rglob("signed.bin")), [])
-
-            # Implicit provider env token must bypass cache
-            hf_calls = 0
-
-            def fake_hf_download(self, resource, destination, **kwargs):
-                nonlocal hf_calls
-                hf_calls += 1
-                out = Path(destination) / "model.bin"
-                out.write_bytes(payload)
-                return out
-
-            with mock.patch.dict(os.environ, {"HF_TOKEN": "hf_secret_token"}):
-                with mock.patch("klygo.files._download.huggingface.HuggingFaceProvider.download_file", fake_hf_download):
-                    files.download(
-                        "hf://org/repo/model.bin",
-                        destination=root / "hf1",
-                        cache=True,
-                        cache_dir=cache_dir,
-                        verbose=False,
-                    )
-                    files.download(
-                        "hf://org/repo/model.bin",
-                        destination=root / "hf2",
-                        cache=True,
-                        cache_dir=cache_dir,
-                        verbose=False,
-                    )
-            self.assertEqual(hf_calls, 2)
-
-    def test_download_cache_extract_preserves_archive_and_concurrency(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            root = Path(tmpdir)
-            cache_dir = root / "cache"
-            zip_buf = io.BytesIO()
-            with zipfile.ZipFile(zip_buf, "w") as zf:
-                zf.writestr("inner/hello.txt", "hello from zip")
-            zip_bytes = zip_buf.getvalue()
-            zip_sha = hashlib.sha256(zip_bytes).hexdigest()
-            call_count = 0
-
-            class _Resp(io.BytesIO):
-                status = 200
-
-                def __init__(self, data: bytes):
-                    super().__init__(data)
-                    self.headers = {"content-length": str(len(data))}
-
-                def __enter__(self):
-                    return self
-
-                def __exit__(self, *args):
-                    self.close()
-
-            def fake_urlopen(req, **kwargs):
-                nonlocal call_count
-                call_count += 1
-                return _Resp(zip_bytes)
-
-            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
-                out1 = files.download(
-                    "https://example.test/bundle.zip",
-                    destination=root / "ex1",
-                    cache=True,
-                    cache_dir=cache_dir,
-                    extract=True,
-                    keep_archive=False,
-                    expected_sha256=zip_sha,
-                    return_path=True,
-                    verbose=False,
-                )
-                self.assertTrue((Path(out1) / "inner" / "hello.txt").is_file())
-                self.assertEqual(call_count, 1)
-
-                # Shared cached archive must still exist intact even though keep_archive=False
-                cached_zips = list(cache_dir.rglob("bundle.zip"))
-                self.assertEqual(len(cached_zips), 1)
-                self.assertEqual(cached_zips[0].read_bytes(), zip_bytes)
-
-                # Second call with extract=True uses cache hit and extracts cleanly
-                out2 = files.download(
-                    "https://example.test/bundle.zip",
-                    destination=root / "ex2",
-                    cache=True,
-                    cache_dir=cache_dir,
-                    extract=True,
-                    keep_archive=False,
-                    expected_sha256=zip_sha,
-                    return_path=True,
-                    verbose=False,
-                )
-                self.assertEqual((Path(out2) / "inner" / "hello.txt").read_text(encoding="utf-8"), "hello from zip")
-                self.assertEqual(call_count, 1)
-
-                # Concurrent cache access
-                def worker(idx: int) -> bytes:
-                    p = files.download(
-                        "https://example.test/concurrent.bin",
-                        destination=root / f"conc_{idx}",
-                        cache=True,
-                        cache_dir=cache_dir,
-                        expected_sha256=zip_sha,
-                        return_path=True,
-                        verbose=False,
-                    )
-                    return Path(p).read_bytes()
-
+            with mock.patch("urllib.request.urlopen", side_effect=open_response) as opener:
                 with ThreadPoolExecutor(max_workers=4) as pool:
-                    results = list(pool.map(worker, range(4)))
-                for data in results:
-                    self.assertEqual(data, zip_bytes)
-                self.assertEqual(list(cache_dir.rglob("*.tmp")), [])
+                    self.assertEqual(list(pool.map(worker, range(4))), [b"shared"] * 4)
+            self.assertEqual(opener.call_count, 1)
+            self.assertEqual(list((root / "cache").rglob("*.tmp")), [])
 
 
 if __name__ == "__main__":

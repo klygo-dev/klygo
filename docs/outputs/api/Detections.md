@@ -98,7 +98,7 @@ The collection owns one array storage profile shared by every frame. `cuda(devic
 moves annotation arrays to CuPy, `cpu()` moves them to NumPy, and `astype(16|32|64)`
 changes floating coordinate and score precision. Class IDs remain `int32`; stable box
 UIDs remain `int64`. All methods mutate in place and return the same collection for
-chaining. Install CUDA output support with `pip install "klygo[gpu-outputs]"`.
+chaining. Install CUDA output support with `pip install "klygo[cupy]"`.
 
 Materialized collections validate and prepare every frame before committing a
 conversion. Streams queue conversions and apply them lazily as frames are yielded.

@@ -89,7 +89,7 @@ class PaddlePPYOLOEDetect(Detector):
         """Call the Paddle Layer and pass its original bbox dictionary to the hook."""
 
         kwargs.pop("verbose", None)
-        self.prompt_hook(prompt, names=self.names)
+        self._class_prompt(prompt)
         batch = self.transform_hook(images)
         inputs = self.input_hook(batch, model=self.model)
 

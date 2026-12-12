@@ -19,7 +19,7 @@ Base Layer-2 object-detection engine providing unified batch/streaming inference
    - `self.metadata["model"]`: Stores requested `device`, `dtype` and, where supported, `device_map`. Defaults are `None`, preserving native model defaults. Wrappers read this group directly; native model changes do not rewrite it.
    - `self.names`: Complete fixed native vocabulary for closed models; `{}` for open/generated models. This mapping does not change during prediction. Managed result names contain only detected classes, retaining their IDs; generated labels are local to one predict invocation. See the [vocabulary contract](../execution/README.md#prompt-and-vocabulary-contract).
    - `self.predict_config`: Independent, defensive `deepcopy` snapshot of effective inference options (such as `prompt`, `threshold`, `iou`). External mutation of the returned dictionary does not mutate model state.
-   - Persistent settings: `predict()` automatically retains configured `prompt`, `threshold`, and `iou` across successive calls. Passing `prompt=None` clears the remembered prompt and restores default vocabulary for models that support it; models requiring a text prompt reject None. Execution controls (`batch`, `workers`, `prefetch`, `vid_stride`, `max_frames`, `stream`, `native`, `packed`, `verbose`) are never persisted.
+   - Persistent settings: `predict()` automatically retains configured `prompt`, `threshold`, and `iou` across successive calls. Passing `prompt=None` clears the remembered prompt and restores default vocabulary for models that support it; models requiring a text prompt reject None. Execution controls (`batch`, `workers`, `prefetch`, `sample_rate`, `indexed`, `max_frames`, `stream`, `mode`, `packed`, `verbose`) are never persisted.
 2. **Native Wrappers and Hooks**:
    - Concrete wrappers own preprocessing, input placement and native model calls; reuse the input/transform/output hooks from detection/hooks.py.
    - Built-in wrappers implement their framework-specific helpers directly. A new custom model can perform native preprocessing and inference inside `forward` and return frames from [`outputs.build_detections`](../../outputs/api/build_detections.md), through an output hook.
@@ -33,8 +33,8 @@ Base Layer-2 object-detection engine providing unified batch/streaming inference
    - Managed and Native accept camera indexes, video stream URLs and GStreamer pipelines with `stream=True`. OpenCV build and codec support apply. Raw passes the capture source to the backend's own reader.
    - Uses one decode worker and one prefetched batch by default. Preparation of upcoming batches overlaps inference; `prefetch` bounds the batches ahead of the current batch. Higher `workers` values decode independent images and preprocess decoded video frames concurrently; `workers=0` or `prefetch=0` disables background decoding. Video reads stay in source order, preventing worker scheduling from causing backward seeks on a shared reader. For plain OpenCV video sources, the default Ultralytics single-worker path prepares a whole batch on its source producer without a separate decode executor or per-frame Futures. Image inputs and sources with collection-level transforms or filters retain separate source and decode preparation so those stages can overlap. Known single-batch inputs with default workers avoid thread-pool startup. RGB image normalization keeps an independent copy without a second RGB conversion. Temporary decoded video pixels are not retained by output frames.
    - Managed Ultralytics inputs use contiguous BGR arrays, including PIL inputs and lazily transformed images, so compatible initialized predictors can reuse the prepared-input path. Native array outputs remain arrays during result packing; output ownership, validation, precision, coordinate restoration, and public signatures are unchanged.
-   - `native=True` shares Managed's Media, batching, workers, prefetch and streaming. One batch returns its unchanged forward payload, multiple batches return a list; streaming yields one payload per batch.
-   - `raw=True` passes the exact source to `forward(native=True)` without base preparation. Existing forward hooks still run. It rejects base streaming, packing and non-default batch/sampling/scheduling controls. See [input contracts and migration](../inference-modes.md).
+   - `mode="native"` shares Managed's Media, batching, workers, prefetch and streaming. One batch returns its unchanged forward payload, multiple batches return a list; streaming yields one payload per batch.
+   - `mode="raw"` passes the original source to the backend and preserves its output. `mode="hybrid"` uses the backend reader and decodes its results into Klygo detections. See [mode capabilities](../inference-modes.md).
    - `packed=True` returns materialized `Detections` using shared compact arrays and lazy frame facades. It cannot be combined with `stream=True`.
 4. **Lifecycle & Isolated Benchmarking**:
    - `warmup()`: Run a single 640Ã—640 dummy inference pass to initialize GPU kernels.
@@ -51,7 +51,7 @@ Base Layer-2 object-detection engine providing unified batch/streaming inference
 
 - `metadata["model"]`: Requested runtime configuration. Inspect `detector.model` through its native framework to obtain current device and dtype.
 - `predict_config`: Read-only defensive snapshot dictionary of remembered inference parameters.
-- `predict(source, prompt=None, batch=1, workers=1, prefetch=1, vid_stride=1, max_frames=None, stream=False, native=False, packed=False, verbose=True, **kwargs) -> Detections`: Run Klygo-managed or supported backend-native detection.
+- `predict(source, prompt, batch=1, workers=1, prefetch=1, vid_stride=1, max_frames=None, verbose=True, stream=False, *, mode="managed", packed=False, indexed=None, sample_rate=1, **kwargs) -> Detections | object`: Run Klygo-managed or supported backend-native detection.
 - `forward(images, prompt=None, native=False) -> Any`: Subclasses return original model output when `native=True`, or managed `Detection` frames otherwise.
 - `benchmark(source=None, iterations=20, warmup=5, **kwargs) -> dict[str, Any]`: Measure latency and FPS in isolation without mutating persistent model settings.
 - `warmup() -> None`: Warm up the accelerator pipeline on a 640Ã—640 image.
@@ -84,7 +84,7 @@ Returns a `Detector` wrapper instance in `"READY"` state.
 ## Errors and edge cases
 
 - Calling `forward()` on the base `Detector` without overriding it or attaching a callable `self.model` returns empty detections.
-- Passing an undeclared or locked parameter to `predict(**kwargs)` raises `ValueError`.
+- Passing an undeclared or locked parameter to `predict(**kwargs)` raises `ValueError`. An unavailable execution capability raises `NotImplementedError`.
 
 ## Example
 
@@ -110,7 +110,7 @@ results = detector.predict(source, workers=0)
 # Shared Media pipeline; yield original backend payloads per batch.
 results = detector.predict(
     "video.mp4",
-    native=True,
+    mode="native",
     stream=True,
     batch=8,
     threshold=0.35,
@@ -201,8 +201,8 @@ provide their own benchmark implementation.
 ### Modular compatibility checks
 
 `benchmark(preset="compatibility", source=images, video_source=video, modules=None,
-seed=42, save=None, resume=False, verbose=True)` requires 16 supplied real images
-and exactly 32 decoded video frames. It preserves the caller's prediction settings
+seed=42, save=None, resume=False, verbose=True)` accepts supplied real inputs with at least two images
+and five decoded video frames. Omit both sources to use the bundled benchmark workload. It preserves the caller's prediction settings
 and uses the existing load-time runtime configuration. For the complete module
 list, checkpoint/resume contract and bounded live logging, see
 [benchmark](benchmark.md).

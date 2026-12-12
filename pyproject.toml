@@ -53,11 +53,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-training-reports = [
-    "tensorboard>=2.18,<3.0",
-    "pycocotools>=2.0.10,<3.0",
-]
-
 rfdetr = [
     "rfdetr>=1.13,<1.14",
 ]
@@ -103,7 +98,7 @@ keras-cv = [
     "torch>=2.7,<3.0",
     "keras-cv>=0.9,<0.10",
 ]
-gpu-outputs = [
+cupy = [
     "cupy-cuda12x[ctk]>=14,<15",
 ]
 models = [
@@ -119,17 +114,6 @@ py7zr = [
 ]
 rarfile = [
     "rarfile",
-]
-download-gdrive = [
-    "gdown",
-]
-download-gdrive-auth = [
-    "google-api-python-client",
-    "google-auth",
-    "google-auth-oauthlib",
-]
-download-huggingface = [
-    "huggingface-hub",
 ]
 
 [project.scripts]

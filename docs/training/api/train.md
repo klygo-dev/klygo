@@ -182,7 +182,6 @@ artifacts/runs/classifier/
   args.yaml
   results.csv
   train.log
-  tensorboard/                  # optional, created when TensorBoard is installed
   weights/best.pth
   weights/last.pth
 ```
@@ -214,7 +213,7 @@ Checkpoint files are each atomically replaced using a same-directory temporary
 file. This is not a multi-file filesystem transaction or power-loss durability
 guarantee. Callback/write failures preserve the last published completed checkpoint;
 logging resources close in finally. Partial epochs are not marked complete.
-TensorBoard is optional; its absence does not disable CSV/train.log/native saves.
+The trainer writes CSV metrics, a text training log, and native checkpoints.
 Completed-epoch time includes train/validation work, excluding checkpoint I/O.
 
 ## Report and graphics

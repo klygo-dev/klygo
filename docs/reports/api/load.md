@@ -34,9 +34,9 @@ Detectron2 bbox/AP is divided by 100; fractional native AP is unchanged.
 | super_gradients / tensorflow | TensorBoard scalar/tensor events |
 | paddledet | VisualDL vdlrecords or results.csv |
 
-Install `klygo[training-reports]` for TensorBoard/reference COCO tools;
-VisualDL needs its own compatible optional installation. Native version changes
-may require new artifact mappings; an unreadable format raises an error.
+Install `tensorboard` or `visualdl` in the Python environment that calls
+`reports.load()` when reading the corresponding native event files.
+The readers load these packages on demand. An unreadable format raises an error.
 Training and resume acceptance for every backend is tracked separately from log
 parser fixture coverage.
 

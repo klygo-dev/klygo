@@ -101,7 +101,9 @@ def is_executable_python(python_exe: Path) -> bool:
         return False
 
 
-def query_interpreter(python_exe: Path, *, env: Optional[dict[str, str]] = None) -> dict[str, Any]:
+def query_interpreter(
+    python_exe: Path, *, env: Optional[dict[str, str]] = None, distribution_metadata: bool = False,
+) -> dict[str, Any]:
     """Inspect target interpreter version, sysconfig paths, PEP 668 marker, and packages."""
     script = (
         "import importlib.metadata, json, os, sys, sysconfig; "
@@ -118,8 +120,56 @@ def query_interpreter(python_exe: Path, *, env: Optional[dict[str, str]] = None)
         "'packages': [{'name': k, 'version': v} for k, v in pkgs]"
         "}))"
     )
+    flags = []
+    if distribution_metadata:
+        flags = ["-I"]
+        script = """
+import importlib.metadata as metadata
+import json
+import os
+import platform
+import site
+import sys
+import sysconfig
+
+distributions = []
+for dist in metadata.distributions():
+    name = dist.metadata.get("Name")
+    if name:
+        distributions.append({
+            "name": name,
+            "version": dist.version,
+            "requires": dist.requires or [],
+            "requires_python": dist.metadata.get("Requires-Python"),
+            "source": json.loads(dist.read_text("direct_url.json") or "null"),
+        })
+version = sys.implementation.version
+implementation = ".".join(map(str, version[:3]))
+if version.releaselevel != "final":
+    implementation += version.releaselevel[0] + str(version.serial)
+print(json.dumps({
+    "executable": sys.executable,
+    "prefix": sys.prefix,
+    "version": platform.python_version(),
+    "inherited_site_packages": sys.prefix != sys.base_prefix and sys.base_prefix in site.PREFIXES,
+    "packages": distributions,
+    "markers": {
+        "implementation_name": sys.implementation.name,
+        "implementation_version": implementation,
+        "os_name": os.name,
+        "platform_machine": platform.machine(),
+        "platform_release": platform.release(),
+        "platform_system": platform.system(),
+        "platform_version": platform.version(),
+        "platform_python_implementation": platform.python_implementation(),
+        "python_full_version": platform.python_version(),
+        "python_version": ".".join(platform.python_version_tuple()[:2]),
+        "sys_platform": sys.platform,
+    },
+}))
+"""
     proc = subprocess.run(
-        [str(python_exe), "-c", script],
+        [str(python_exe), *flags, "-c", script],
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

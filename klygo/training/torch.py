@@ -427,7 +427,7 @@ def train(
     FileExistsError
         A fresh run would overwrite an existing nonempty directory.
     ImportError
-        Torch is unavailable. TensorBoard is optional.
+        Torch is unavailable.
 
     Notes
     -----
@@ -646,13 +646,6 @@ def train(
         files.save(root / "results.csv", rows, overwrite=True, verbose=False)
     files.save(root / "args.yaml", config, overwrite=True, verbose=False)
     state = None  # Release checkpoint tensor copies before continuing optimization.
-    writer = None
-    try:
-        from torch.utils.tensorboard import SummaryWriter
-    except ImportError:
-        pass
-    else:
-        writer = SummaryWriter(str(root / "tensorboard"))
     original_training = model.training
     try:
         with (root / "train.log").open("a", encoding="utf-8") as log:
@@ -785,11 +778,6 @@ def train(
                 rows.append(row)
                 files.save(root / "results.csv", rows, overwrite=True, verbose=False)
                 files.save(root / "args.yaml", config, overwrite=True, verbose=False)
-                if writer:
-                    for key, value in row.items():
-                        if key not in {"epoch", "step"} and value is not None:
-                            writer.add_scalar(key, value, global_step)
-                    writer.flush()
                 message = f"epoch={epoch+1} step={global_step} {monitor}={score:.6g} time_s={duration:.3f}"
                 log.write(message + "\n")
                 log.flush()
@@ -797,6 +785,4 @@ def train(
                     print(message, flush=True)
     finally:
         model.train(original_training)
-        if writer:
-            writer.close()
     return reports.load(root, format="torch", best=monitor, mode=mode)

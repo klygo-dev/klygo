@@ -90,7 +90,7 @@ class TestDFine(unittest.TestCase):
         detector, native = self.detector()
         image = Image.new("RGB", (64, 64))
         with patch.object(native, "decode_predictions", side_effect=AssertionError("decoder called")):
-            result = detector.predict(image, native=True, verbose=False)
+            result = detector.predict(image, mode="native", verbose=False)
 
         self.assertIs(result, native.last_output)
 
@@ -98,7 +98,7 @@ class TestDFine(unittest.TestCase):
         detector, native = self.detector()
         del native.prediction_decoder
         with patch.object(native, "decode_predictions", side_effect=AssertionError("decoder called")):
-            raw = detector.predict(Image.new("RGB", (64, 64)), native=True, verbose=False)
+            raw = detector.predict(Image.new("RGB", (64, 64)), mode="native", verbose=False)
         self.assertIs(raw, native.last_output)
         self.assertEqual(native.stages, ["preprocess", "forward"])
 
@@ -106,7 +106,7 @@ class TestDFine(unittest.TestCase):
         detector, native = self.detector()
         images = [np.zeros((32, 40, 3)), np.zeros((40, 32, 3))]
 
-        result = detector.predict(images, raw=True, verbose=False)
+        result = detector.predict(images, mode="raw", verbose=False)
 
         self.assertEqual(len(result), 2)
         self.assertEqual(native.stages, ["preprocess", "forward"] * 2)

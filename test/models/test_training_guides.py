@@ -224,8 +224,8 @@ class TestTrainingGuides(unittest.TestCase):
         images = [Image.new("RGB", (12, 12))]
         output = detector.predict(images, prompt="red_object", verbose=False)
         self.assertEqual(output[0].labels, ["red_object"])
-        for options in ({"raw": True}, {"native": True}):
-            payload = detector.predict(images, verbose=False, **options)
+        for mode in ("raw", "native"):
+            payload = detector.predict(images, mode=mode, verbose=False)
             self.assertIs(payload, native.last)
 
     def test_inactive_detection_cli_exits_before_optional_imports(self):

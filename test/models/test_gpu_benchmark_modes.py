@@ -31,19 +31,23 @@ class Backend:
 
 
 class Harness(models.Detector):
-    def __init__(self, explicit_default=True):
+    _supports_backend_stream = True
+
+    def __init__(self):
         super().__init__(
             backend="Ultralytics",
             metadata={
                 "flags": {"model": False, "post": True},
-                "model": {"stream": False} if explicit_default else {},
+                "model": {},
                 "post": {"threshold": 0.25, "iou": 0.7},
             },
         )
         self.model = Backend()
 
-    def forward(self, images, prompt=None, native=False):
-        list(self.model(images, **dict(self.metadata["model"])))
+    def forward(self, images, prompt=None, native=False, stream=False, **kwargs):
+        result = self.model(images, stream=stream)
+        if native:
+            return result
         return [{"boxes": []} for _ in images]
 
 
@@ -64,8 +68,8 @@ class TestGpuBenchmarkModes(unittest.TestCase):
             if hasattr(result, "close"):
                 result.close()
         self.assertEqual(detector.model.calls, [False, False, False, False])
-        self.assertFalse(detector.metadata["model"]["stream"])
-        self.assertFalse(detector.predict_config["model_stream"])
+        self.assertNotIn("stream", detector.metadata["model"])
+        self.assertNotIn("stream", detector.predict_config)
 
     def test_measure_preserves_native_payload_batches_and_converts_after_timing(self):
         from benchmarks.gpu_suite.run import measure, parity
@@ -91,13 +95,13 @@ class TestGpuBenchmarkModes(unittest.TestCase):
             self.assertTrue(parity(reference, frames)["pass"])
 
     def test_frozen_model_group_does_not_remember_native_stream_override(self):
-        detector = Harness(explicit_default=False)
-        detector.predict(
-            [Image.new("RGB", (8, 8))], raw=True, model_stream=True, verbose=False
-        )
+        detector = Harness()
+        list(detector.predict(
+            [Image.new("RGB", (8, 8))], mode="raw", stream=True, verbose=False
+        ))
         detector.predict(Image.new("RGB", (8, 8)), verbose=False)
         self.assertEqual(detector.model.calls, [True, False])
-        with self.assertRaisesRegex(ValueError, "locked"):
+        with self.assertRaisesRegex(ValueError, "Use mode and stream"):
             detector.predict(
                 Image.new("RGB", (8, 8)), model_stream=False, verbose=False
             )

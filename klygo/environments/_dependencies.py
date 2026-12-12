@@ -84,6 +84,8 @@ def run_post_install(
     steps: Sequence[Sequence[str]],
     env: Optional[Mapping[str, str]] = None,
     log_path: Optional[Path] = None,
+    offline: bool = False,
+    system: bool = False,
 ) -> None:
     """Execute optional post-install commands inside a provisioned environment."""
     if not steps:
@@ -101,6 +103,11 @@ def run_post_install(
         ]
         if not argv:
             continue
+        if argv[:3] == [uv_exe, "pip", "install"]:
+            if offline:
+                argv.append("--offline")
+            if system:
+                argv.append("--system")
         rc, output = run_logged_command(argv, env=env, env_name=prefix.name, job_name="post_install", log_path=log_path)
         if rc != 0:
             tail = "\n".join(output[-10:])

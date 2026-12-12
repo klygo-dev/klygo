@@ -80,7 +80,6 @@ def build(key, args):
             dtype=req_dtype,
             threshold=0.25,
             iou=0.7,
-            model_stream=False,
         )
         prompt = ["person", "bus", "car"] if key == "yolo-world" else None
         if prompt:
@@ -297,25 +296,19 @@ class Telemetry:
 
 def execute(detector, key, prompt, mode, images, args, video=None):
     if mode.startswith("raw"):
-        kwargs = {}
-        if key in ("yolo", "yolo11", "yolo26", "yolo-world"):
-            kwargs["model_stream"] = (
-                mode.endswith("-stream") and mode != "raw-non-stream"
-            )
         return detector.predict(
-            video or images, prompt=prompt, raw=True, verbose=False, **kwargs
+            video or images, prompt=prompt, mode="raw", stream=mode == "raw-stream", verbose=False,
         )
     if mode.startswith("native"):
         streaming = mode == "native-stream"
         return detector.predict(
             video or images,
             prompt=prompt,
-            native=True,
+            mode="native",
             batch=args.batch,
             workers=getattr(args, "workers", 1),
             prefetch=getattr(args, "prefetch", 1),
             stream=streaming,
-            packed=bool(getattr(args, "packed", False) and not streaming),
             verbose=False,
         )
     is_stream = mode == "managed-stream"

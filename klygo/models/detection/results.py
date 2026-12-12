@@ -60,7 +60,7 @@ def _cupy() -> Any:
     except ImportError as error:
         raise ImportError(
             "CUDA detection storage requires CuPy. Install the matching CUDA build, "
-            "for example 'pip install \"klygo[gpu-outputs]\"'."
+            "for example 'pip install \"klygo[cupy]\"'."
         ) from error
     return cp
 

@@ -84,7 +84,7 @@ def _prepare_dataset(dataset: str, dataset_dir: str) -> tuple[Any | None, str, s
     if not files.is_dir(coco128_root / "images" / "train2017"):
         dl_dir = files.path("artifacts/datasets")
         files.mkdir(dl_dir)
-        zip_path = files.download("https://ultralytics.com/assets/coco128.zip", dl_dir, overwrite=True, verbose=False)
+        zip_path = files.download("https://ultralytics.com/assets/coco128.zip", dl_dir, overwrite=True, verbose=False, return_path=True)
         archive.extract(zip_path, dl_dir, overwrite=True, verbose=False)
     if not files.is_file(coco128_root / "data.yaml"):
         files.save(coco128_root / "data.yaml", {"names": {i: f"cls_{i}" for i in range(80)}}, overwrite=True, verbose=False)

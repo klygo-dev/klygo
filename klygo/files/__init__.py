@@ -11,7 +11,7 @@ Public API (43 functions):
           4. convert(...)              Convert between structured-data formats.
 
     Downloads (download.py):
-          5. download(...)             Download a URL or copy a local file.
+          5. download(...)             Download a file from an HTTP, HTTPS, or FTP URL.
 
     Filesystem (filesystem.py):
           6. exists(...)               Check whether a path exists.

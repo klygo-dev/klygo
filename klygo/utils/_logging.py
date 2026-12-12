@@ -74,6 +74,16 @@ def _validate_logging(max_log_lines, log_interval, log_timezone=None, log_color=
 _sink = ContextVar("benchmark_progress_sink", default=None)
 
 _TAG_ANSI = {
+    "JOB": "\x1b[36m",
+    "LOAD": "\x1b[34m",
+    "RUN": "\x1b[36m",
+    "PASS": "\x1b[32m",
+    "UNSP": "\x1b[33m",
+    "EXP": "\x1b[32m",
+    "SKIP": "\x1b[33m",
+    "DL": "\x1b[34m",
+    "PROG": "\x1b[36m",
+    "VRAM": "\x1b[36m",
     "ENV": "\x1b[36m",
     "INIT": "\x1b[36m",
     "INST": "\x1b[34m",
@@ -89,7 +99,7 @@ _TAG_ANSI = {
     "OOM": "\x1b[1;31m",
     "TIME": "\x1b[1;31m",
     "INT": "\x1b[1;31m",
-    "WARN": "\x1b[1;38;5;166m",
+    "WARN": "\x1b[1;33m",
 }
 
 
@@ -308,8 +318,8 @@ class _LogSession:
         description = redact_text(_ANSI.sub("", str(description))).strip()
         if not description:
             return None
-        description = " ".join(description.splitlines())
-        column = progress if progress is not None else (f"{seconds:.2f}s" if seconds is not None else "-")
+        description = " ".join(description.splitlines()).rstrip(".")
+        column = progress if progress is not None else (f"{seconds:.2f}" if seconds is not None else "-")
         with self.lock:
             entry = _format_event(self._stamp(), tag, column, description, self.time_width)
             if not self._closed:

@@ -122,6 +122,7 @@ class TestEnvironmentsLifecycle(unittest.TestCase):
             with (
                 patch.object(environments, "get_profile", return_value=profile),
                 patch.object(environments, "preflight_check"),
+                patch.object(environments, "synchronize", return_value=(sys.executable, {})),
                 patch.object(environments, "run_post_install", side_effect=fail_post_install),
             ):
                 with self.assertRaisesRegex(RuntimeError, "Post-install step failed"):
@@ -176,6 +177,8 @@ class TestEnvironmentsLifecycle(unittest.TestCase):
                 patch("klygo.environments._validation.query_interpreter", return_value=fake_info),
                 patch("klygo.environments.query_interpreter", return_value=fake_info),
                 patch("klygo.environments.base.query_interpreter", return_value=fake_info),
+                patch.object(environments, "synchronize", return_value=(sys.executable, fake_info)),
+                patch("klygo.environments._core_sync.synchronize", return_value=(sys.executable, fake_info)),
             ):
                 env = environments.venv("real-venv", backend="venv", root=root)
                 self.assertEqual(env.type, "venv")

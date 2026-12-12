@@ -14,6 +14,7 @@ from unittest.mock import Mock, call, patch
 from PIL import Image
 import numpy as np
 
+from klygo.models.detection._inference import UnsupportedInference
 from klygo import files, models
 from klygo.models.detection import results as outputs
 
@@ -193,10 +194,10 @@ class TestPredictionLifecycle(unittest.TestCase):
         self.assertTrue(result.is_packed)
         self.assertEqual(len(result), 4)
         self.assertEqual(result.total_objects, 4)
-        with self.assertRaisesRegex(ValueError, "packed=True requires a materialized managed result"):
+        with self.assertRaisesRegex(UnsupportedInference, "packed=True requires materialized"):
             self.model.predict(self.image, stream=True, packed=True)
-        with self.assertRaisesRegex(ValueError, "packed=True requires a materialized managed result"):
-            self.model.predict(self.image, native=True, packed=True)
+        with self.assertRaisesRegex(UnsupportedInference, "packed=True requires materialized"):
+            self.model.predict(self.image, mode="native", packed=True)
 
     def test_multi_image_source_is_not_mislabeled_as_video(self):
         result = self.model.predict([self.image, self.image], verbose=False)
@@ -423,12 +424,12 @@ class TestWrapperLifecycle(unittest.TestCase):
         model = self.wrapper(YOLODetect)
         model.settings["model"]["nms"] = True
         model.settings["post"]["extra_post_param"] = 999
-        with self.assertRaisesRegex(ValueError, "packed=True requires a materialized managed result"):
-            model.predict([self.image], raw=True, packed=True, verbose=False)
+        with self.assertRaisesRegex(UnsupportedInference, "packed=True requires materialized"):
+            model.predict([self.image], mode="raw", packed=True, verbose=False)
 
         result = model.predict(
             [self.image, self.image],
-            raw=True,
+            mode="raw",
             threshold=0.4,
             iou=0.6,
             verbose=False,
@@ -445,35 +446,28 @@ class TestWrapperLifecycle(unittest.TestCase):
         model = self.wrapper(YOLODetect)
         with tempfile.TemporaryDirectory() as temporary:
             folder = files.path(temporary)
-            result = model.predict(folder, raw=True, verbose=False)
+            result = model.predict(folder, mode="raw", verbose=False)
         self.assertIsInstance(result, list)
         self.assertEqual(model.model.sources[-1], folder)
 
-    def test_raw_yolo_validates_controls_and_rejects_stream(self):
+    def test_raw_yolo_routes_stream_and_batch_and_rejects_reader_controls(self):
         model = self.wrapper(YOLODetect)
-        with self.assertRaisesRegex(ValueError, "stream=True is unavailable in raw mode"):
-            model.predict(
-                [self.image, self.image],
-                raw=True,
-                stream=True,
-                verbose=False,
-            )
-
-        with self.assertRaisesRegex(ValueError, "workers and prefetch"):
-            model.predict([self.image], raw=True, workers=2)
+        list(model.predict([self.image], mode="raw", stream=True, batch=2, verbose=False))
+        self.assertTrue(model.model.options[-1]["stream"])
+        self.assertEqual(model.model.options[-1]["batch"], 2)
+        with self.assertRaisesRegex(ValueError, "workers.*unavailable in raw mode"):
+            model.predict([self.image], mode="raw", workers=2)
         with self.assertRaisesRegex(ValueError, "unavailable in raw mode"):
-            model.predict([self.image], raw=True, batch=2)
+            model.predict([self.image], mode="raw", vid_stride=2)
         with self.assertRaisesRegex(ValueError, "unavailable in raw mode"):
-            model.predict([self.image], raw=True, vid_stride=2)
-        with self.assertRaisesRegex(ValueError, "unavailable in raw mode"):
-            model.predict([self.image], raw=True, max_frames=2)
+            model.predict([self.image], mode="raw", max_frames=2)
         with self.assertRaisesRegex(ValueError, "neither a priority parameter"):
-            model.predict([self.image], raw=True, conf=0.4)
+            model.predict([self.image], mode="raw", conf=0.4)
         with self.assertRaisesRegex(ValueError, "neither a priority parameter"):
-            model.predict([self.image], raw=True, native_conf=0.4)
+            model.predict([self.image], mode="raw", native_conf=0.4)
         prompted = model.predict(
             [self.image],
-            raw=True,
+            mode="raw",
             prompt="car",
             verbose=False,
         )
@@ -482,7 +476,7 @@ class TestWrapperLifecycle(unittest.TestCase):
 
     def test_raw_is_supported_by_all_detector_subclasses(self):
         model = RecordingDetector()
-        result = model.predict([self.image], raw=True, verbose=False)
+        result = model.predict([self.image], mode="raw", verbose=False)
         self.assertIsInstance(result, list)
         self.assertEqual(len(result), 1)
 
@@ -492,7 +486,7 @@ class TestWrapperLifecycle(unittest.TestCase):
         with patch("klygo.models.detection.base.utils.resolve_images") as resolve_images:
             result = model.predict(
                 [self.image, self.image],
-                raw=True,
+                mode="raw",
                 verbose=False,
             )
 
@@ -504,10 +498,10 @@ class TestWrapperLifecycle(unittest.TestCase):
     def test_generic_raw_rejects_managed_sources_and_controls(self):
         model = RecordingDetector()
 
-        with self.assertRaisesRegex(ValueError, "workers and prefetch"):
-            model.predict([self.image], raw=True, workers=2, verbose=False)
-        with self.assertRaisesRegex(ValueError, "batch"):
-            model.predict([self.image], raw=True, batch=2, verbose=False)
+        with self.assertRaisesRegex(ValueError, "workers.*unavailable in raw mode"):
+            model.predict([self.image], mode="raw", workers=2, verbose=False)
+        with self.assertRaisesRegex(UnsupportedInference, "batch"):
+            model.predict([self.image], mode="raw", batch=2, verbose=False)
 
     def test_world_changes_only_once_and_restores_native_state(self):
         model = self.wrapper(YOLOWorldDetect)
@@ -551,14 +545,14 @@ class TestWrapperLifecycle(unittest.TestCase):
     def test_world_native_restores_new_vocabulary_per_call(self):
         model = self.wrapper(YOLOWorldDetect)
         stream = model.predict(
-            [self.image] * 2, prompt="dog", native=True,
+            [self.image] * 2, prompt="dog", mode="native",
             stream=True, verbose=False,
         )
         self.assertEqual(len(list(stream)), 2)
         result = model.predict(
             [self.image] * 2,
             prompt="dog",
-            native=True,
+            mode="native",
             batch=2,
             verbose=False,
         )

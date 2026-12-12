@@ -37,12 +37,17 @@ def _build_files_parser() -> argparse.ArgumentParser:
     p_conv.add_argument("--overwrite", action="store_true")
 
     p_dl = sub.add_parser("download")
-    p_dl.add_argument("source")
-    p_dl.add_argument("--destination", default=".")
-    p_dl.add_argument("--backend", default="auto")
-    p_dl.add_argument("--mode", default="auto")
-    p_dl.add_argument("--extract", action="store_true")
+    p_dl.add_argument("source", help="Direct HTTP, HTTPS, or FTP URL")
+    p_dl.add_argument("--destination", default=".", help="Output directory")
     p_dl.add_argument("--overwrite", action="store_true")
+    p_dl.add_argument("--no-resume", dest="resume", action="store_false")
+    p_dl.add_argument("--timeout", type=float, default=60.0)
+    p_dl.add_argument("--retries", type=int, default=0)
+    p_dl.add_argument("--checksum")
+    p_dl.add_argument("--algorithm", default="sha256")
+    p_dl.add_argument("--expected-size", type=int)
+    p_dl.add_argument("--cache", action="store_true")
+    p_dl.add_argument("--cache-dir")
 
     return parser
 
@@ -70,11 +75,16 @@ def handle_files(argv: Sequence[str]) -> int:
         out = files.download(
             args.source,
             destination=args.destination,
-            backend=args.backend,
-            mode=args.mode,
-            extract=args.extract,
             overwrite=args.overwrite,
             verbose=False,
+            resume=args.resume,
+            timeout=args.timeout,
+            retries=args.retries,
+            checksum=args.checksum,
+            algorithm=args.algorithm,
+            expected_size=args.expected_size,
+            cache=args.cache,
+            cache_dir=args.cache_dir,
             return_path=True,
         )
         _print_json({"downloaded": str(out)})

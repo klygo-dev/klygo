@@ -78,7 +78,7 @@ Composed metrics share IoU and matching caches. Reports are converted to ordinar
 Python data at the final report boundary; images and annotation devices are
 unchanged. Label strings and source identities remain host metadata.
 
-Install optional CUDA support with `pip install "klygo[gpu-outputs]"`. GPU does
+Install optional CUDA support with `pip install "klygo[cupy]"`. GPU does
 not guarantee lower latency for small workloads: transfer, kernel-launch, and
 report-conversion overhead may dominate. No device argument or new execution
 mode is added to metrics.

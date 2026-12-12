@@ -102,14 +102,15 @@ class TestLiveCapture(unittest.TestCase):
         capture = self.capture()
         uri = "rtsp://camera/live"
         with patch("cv2.VideoCapture", return_value=capture):
-            stream = detector.predict(uri, native=True, stream=True, workers=0, verbose=False)
+            stream = detector.predict(uri, mode="native", stream=True, workers=0, verbose=False)
             self.assertEqual(next(stream)[0].size, (8, 6))
             stream.close()
         capture.release.assert_called_once()
         with patch("cv2.VideoCapture") as open_capture:
-            self.assertEqual(detector.predict(uri, raw=True, verbose=False), uri)
+            with self.assertRaisesRegex(NotImplementedError, "cannot use this source"):
+                detector.predict(uri, mode="raw", verbose=False)
             with self.assertRaisesRegex(ValueError, "stream=True"):
                 detector.predict(uri, verbose=False)
-            with self.assertRaisesRegex(ValueError, "stream=True"):
-                detector.predict(uri, raw=True, stream=True, verbose=False)
+            with self.assertRaisesRegex(NotImplementedError, "backend streaming"):
+                detector.predict(uri, mode="raw", stream=True, verbose=False)
         open_capture.assert_not_called()

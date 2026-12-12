@@ -276,7 +276,7 @@ Install only the frameworks and capabilities your workflow needs:
 | **Florence-2** | `pip install "klygo[florence2]"` | `uv add "klygo[florence2]"` | `uv pip install "klygo[florence2]"` |
 | **Locate Anything** (pinned dependencies) | `pip install "klygo[locate-anything]"` | `uv add "klygo[locate-anything]"` | `uv pip install "klygo[locate-anything]"` |
 | **RF-DETR** (Roboflow detection variants) | `pip install "klygo[rfdetr]"` | `uv add "klygo[rfdetr]"` | `uv pip install "klygo[rfdetr]"` |
-| **CuPy CUDA Acceleration (Metrics / Outputs)** | `pip install "klygo[gpu-outputs]"` | `uv add "klygo[gpu-outputs]"` | `uv pip install "klygo[gpu-outputs]"` |
+| **CuPy CUDA Acceleration (Metrics / Outputs)** | `pip install "klygo[cupy]"` | `uv add "klygo[cupy]"` | `uv pip install "klygo[cupy]"` |
 | **7z Archive Support** | `pip install "klygo[py7zr]"` | `uv add "klygo[py7zr]"` | `uv pip install "klygo[py7zr]"` |
 | **RAR Archive Support** | `pip install "klygo[rarfile]"` | `uv add "klygo[rarfile]"` | `uv pip install "klygo[rarfile]"` |
 
@@ -390,8 +390,9 @@ assert yolo.names[2] == "car" and yolo.names[9] == "traffic light"
 # yolo.names retains the complete native class vocabulary.
 selected = results.copy().keep(["car"])
 
-native = yolo.predict("street.jpg", native=True)  # Shared Media pipeline, backend payload.
-raw = yolo.predict("street.jpg", raw=True)  # Exact source goes to forward; YOLO accepts paths.
+native = yolo.predict("street.jpg", mode="native")  # Shared Media pipeline, backend payload.
+hybrid = yolo.predict("street.jpg", mode="hybrid")  # Native reader and Klygo detections.
+raw = yolo.predict("street.jpg", mode="raw")  # Exact source goes to forward; YOLO accepts paths.
 
 dino = models.load("huggingface/grounding-dino-tiny")
 results = dino.predict("street.jpg", prompt=[" CAT . ", "cat", "DOG"])
@@ -405,8 +406,8 @@ prompt labels from zero. Labels discovered only in results do not update
 `model.names`. Omitted prompts reuse the previous selection; explicit None restores
 an optional default vocabulary, while models requiring a prompt reject None.
 
-`native=True` shares Managed's Media, batching and streaming pipeline, returning
-one untouched forward payload per batch. `raw=True` passes the exact source to
+`mode="native"` shares Managed's Media, batching and streaming pipeline, returning
+one untouched forward payload per batch. `mode="raw"` passes the exact source to
 `forward(native=True)` without base preparation; its input and output hooks still
 run. Supported Raw source types depend on the wrapper. Managed returns `Detections`.
 See [mode contracts and migration](docs/models/inference-modes.md).
@@ -755,5 +756,5 @@ benchmark seed behavior and validation status.
 `from klygo import training` exposes `training.torch.train(model, train_loader,
 optimizer, ...)` for single-optimizer supervised Torch workloads. Custom steps
 supply losses and full-loader metrics. It preserves native checkpoint/report
-formats and optional TensorBoard. See [the complete API](docs/training/api/train.md)
+formats. See [the complete API](docs/training/api/train.md)
 and [backend recipes](docs/training/README.md).

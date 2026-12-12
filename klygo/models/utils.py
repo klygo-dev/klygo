@@ -455,6 +455,7 @@ def resolve_images(
     stream: bool = False,
     pixel_backend: str = "pil",
     copy_pil: bool = True,
+    indexed: Optional[bool] = None,
 ) -> Tuple[Union[List[PIL.Image.Image], Any], bool]:
     """Resolve input media sources via :mod:`klygo.media`.
 
@@ -570,10 +571,12 @@ def resolve_images(
     # In-memory list path (standard RAM mode)
     if isinstance(source, (str, Path)):
         raw_list = media.load(
-            source, backend=pixel_backend, indexed=True, verbose=False
+            source, backend=pixel_backend, indexed=True if indexed is None else indexed, verbose=False
         )
         is_single = raw_list.source_type == "image"
     elif isinstance(source, media.MediaFrames):
+        if indexed is not None and indexed != source.is_indexed:
+            raise ValueError("indexed conflicts with the existing MediaFrames reader")
         raw_list = source
         is_single = source.source_type == "image"
     elif isinstance(source, media.LazyImage):

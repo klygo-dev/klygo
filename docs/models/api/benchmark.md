@@ -11,7 +11,8 @@ models.benchmark(
     modules=None, seed=42, save=None, resume=False, keep_env=True,
     remove_existing=False, load_options=None,
     device=None, dtype=None, device_map=None,
-    allow_remote_code=False, raw=True, native=True, stream=True, packed=True,
+    allow_remote_code=False, mode=("managed", "native", "hybrid", "raw"),
+    stream=True, packed=True,
     timeout=600, verbose=True,
     max_log_lines=25, log_interval=1, save_outputs=False, save_logs=True,
     log_timezone=None, log_color=False, cache=True, cache_dir=None, **kwargs,
@@ -119,17 +120,13 @@ when available. These numbers include any other processes using the same GPU.
 
 ## Runtime choices
 
-`device`, `dtype`, `device_map` and `seed` accept a single configuration per model in
-`preset="compatibility"` (L1): list/tuple runtime axes and seed sequences are
-rejected before loading or downloading inputs, and a mapping-valued `device_map`
-is treated as one configuration with effective `device=None`. Multi-runtime and
-multi-seed grids remain supported in `preset="representative"` (L2) and `preset=None`.
-In `preset="compatibility"`, strict boolean coverage flags `raw`, `native`,
-`stream` and `packed` (all `True` by default) generate the $2^k$ RNSP matrix
-and gate positive-mode coverage across all 12 modules. Note the distinction
-between `stream` (Klygo-managed streaming in Native and Managed) and
-`model_stream` (backend-owned streaming, which belongs strictly to `raw=True`
-via `modes/raw_model_stream_off` and `modes/raw_model_stream_on`).
+Compatibility expands device, dtype, device-map and seed choices into separate
+jobs. A mapping-valued `device_map` is one placement configuration and owns
+placement for that job.
+Use `mode="raw"` or `mode=["managed", "hybrid"]` to restrict compatibility.
+Omitting it selects all four modes. Duplicate modes are removed in input order.
+`stream=True` and `packed=True` each cover both states. `False` covers only the
+disabled state. These options can also be set in `models.benchmark.config`.
 
 ```python
 report = models.benchmark(
@@ -243,9 +240,9 @@ full COCO-class coverage.
 
 Each configuration records:
 
-- Raw: public `predict(raw=True)` on compatible decoded image batches. Only the
+- Raw: public `predict(mode="raw")` on compatible decoded image batches. Only the
   base Media pipeline is bypassed; forward and its hooks remain active.
-- Native: public `predict(native=True)` using the shared Media pipeline and
+- Native: public `predict(mode="native")` using the shared Media pipeline and
   returning original forward payloads per batch, including base streaming.
   Evaluation conversion is separate and leaves returned objects unchanged.
 - Managed: public prediction through Klygo batching/scheduling/materialization or
@@ -351,7 +348,7 @@ never generates synthetic benchmark inputs. Test fixtures may use generated medi
 | Module | Cases |
 | --- | --- |
 | `loading` | Effective model information |
-| `modes` | All eight native/stream/packed combinations |
+| `modes` | Up to 16 mode/stream/packed candidates |
 | `sources` | PIL, NumPy, path, directory, indexed and lazy media |
 | `batching` | Managed batch 2 smoke test |
 | `scheduling` | Workers 2 and prefetch 2 separately |
@@ -366,27 +363,23 @@ never generates synthetic benchmark inputs. Test fixtures may use generated medi
 The device-map reload temporarily coexists with the original loaded model. It
 needs sufficient memory and does not establish multi-GPU correctness on one GPU.
 
-### NSP contract
+### MSP compatibility matrix
 
-| native | stream | packed | Result |
-| --- | --- | --- | --- |
-| False | False | False | Managed materialized output |
-| False | False | True | Managed packed output |
-| False | True | False | Managed lazy stream |
-| False | True | True | Expected ValueError |
-| True | False | False | Original backend payload |
-| True | False | True | Expected ValueError |
-| True | True | False | Original forward payload per prepared batch |
-| True | True | True | Expected ValueError |
+Each selected mode is combined with the enabled stream and packed states, up to
+16 candidates per model/runtime/seed job. Each candidate records `mode`,
+`stream`, `packed`, status, and a reason when applicable.
 
-Native uses the same base streaming pipeline for every backend. A separate Raw
-case checks exact-source forward execution on compatible in-memory images.
-Raw rejects base streaming/packing. Backend-specific lazy payloads are fully
-consumed for benchmark timing.
+| Mode | S0 P0 | S0 P1 | S1 P0 | S1 P1 |
+|---|---|---|---|---|
+| Managed | Detections | Packed | Klygo stream | Unsupported |
+| Native | Native payload | Unsupported | Klygo batches | Unsupported |
+| Hybrid | Detections | Packed | Backend stream | Unsupported |
+| Raw | Native payload | Unsupported | Backend stream | Unsupported |
 
-In owned worker processes the suite scopes Python, NumPy and available Torch RNG state and prediction
-configuration. This is not a promise of bitwise determinism for every backend.
-It does not change model dtype, compare accuracy, or perform a precision sweep.
+Hybrid and backend streaming require declared adapter support.
+`UNSUPPORTED` records a capability gap. `EXPECTED_ERROR` verifies an invalid
+configuration rejected by the API. Unexpected execution errors produce `FAIL`.
+The MSP manifest prevents resuming earlier compatibility checkpoints.
 
 ## Optional visual outputs
 
@@ -524,14 +517,9 @@ failures are represented as job or case outcomes.
 
 ## Vocabulary and native stream coverage
 
-Compatibility preserves all eight native/stream/packed combinations, including
-expected rejection types/messages. When a wrapper registers native backend
-streaming (such as Ultralytics `model_stream=True`), `modes/n1s1p0` and
-`modes/n1s1p1` substitute `model_stream=True` for `stream=True` so `modes/n1s1p0`
-consumes the native iterator once and verifies its per-image result count; other
-wrappers verify the expected native-mode stream rejection. Managed outputs validate
-frame order, unique UIDs, geometry, class IDs against active frame names, empty input,
-and packed parity.
+Managed and hybrid MSP candidates verify frame order, pixel coordinates, class IDs
+and packed output. Native candidates verify payload delivery per Klygo batch.
+Raw streaming candidates consume native iterator items and close the iterator.
 
 `prompts/vocabulary_transitions` checks default, custom, omitted, same, different
 and None prompts. Required-prompt wrappers validate their documented reset error.

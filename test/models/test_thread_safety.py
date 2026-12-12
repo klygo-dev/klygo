@@ -58,7 +58,7 @@ class TestInstanceOwnership(unittest.TestCase):
                         output = detector.predict(
                             [image] * 3,
                             prompt=label,
-                            native=native,
+                            mode="native" if native else "managed",
                             stream=streaming,
                             batch=1,
                             verbose=False,
@@ -101,7 +101,7 @@ class TestInstanceOwnership(unittest.TestCase):
                 return original(*args, **kwargs)
 
             detector.forward = infer
-            output = detector.predict([Image.new("RGB", size)], prompt=label, raw=True)
+            output = detector.predict([Image.new("RGB", size)], prompt=label, mode="raw")
             self.assertIsInstance(output, list)
             self.assertEqual(output[0]["labels"], [label])
 

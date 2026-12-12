@@ -112,7 +112,7 @@ Inside Klygo modules, examples (`examples/`), tutorials (`tutorials/`), benchmar
 | `zipfile.ZipFile` / `tarfile.open` | `archive.compress(...)`, `archive.extract(...)`, `archive.list_files(...)` |
 | `PIL.Image.open` / `cv2.imread` / `cv2.VideoCapture` | `media.load(source)` / `media.to_pil(...)` |
 | Direct `YOLO(...)` / `AutoModel.from_pretrained(...)` / raw NMS | `models.load(...)`, `detector.predict(...)`, `postprocessing.*` |
-| `models.benchmark(..., preset="compatibility", raw=True, native=True, stream=True, packed=True, seed=42)` | `models.benchmark(...)` (omit parameters that match Klygo defaults) |
+| `models.benchmark(..., preset="compatibility", stream=True, packed=True, seed=42)` | `models.benchmark(...)` (omit parameters that match Klygo defaults) |
 | `{k: v for k, v in d.items() if k not in keys}` | `utils.exclude_keys(d, keys)` |
 | `{v: k for k, v in d.items()}` | `utils.invert(d)` |
 | `if not isinstance(x, T): raise TypeError(...)` | `validators.validate_type(x, T, "param_name")` |
@@ -290,7 +290,7 @@ Always run these commands from the repository root (`c:\Users\Mine\Downloads\kly
 
 Use `backend/model-name` registry IDs in examples. Raw preserves the source object
 at the forward boundary and returns its native payload while keeping forward hooks.
-Native uses the base media/batching pipeline; Managed builds Detections.
+Native uses the base media/batching pipeline. Managed and Hybrid build Detections.
 Each inference thread owns its instance; each instance has one active session.
 Follow [the ownership contract](docs/models/thread-safety.md).
 

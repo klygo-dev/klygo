@@ -10,10 +10,6 @@ from klygo.utils._logging import (
 
 _CASE_DESCRIPTIONS = {
     "loading/info": "verify model metadata, schema flags, and info() contract",
-    "modes/raw_model_stream_off": "verify raw mode with backend model_stream=False",
-    "modes/raw_model_stream_on": "verify raw mode with backend model_stream=True",
-    "modes/native_model_stream_rejected": "verify non-raw mode rejects model_stream=True",
-    "modes/raw_execution_locks": "verify raw mode rejects Klygo execution controls",
     "batching/incomplete_final_batch": "verify batching handles incomplete final batch",
     "outputs/images_16": "predict image batch into standard Detections frames",
     "outputs/video_32": "stream video frames into ordered Detections frames",
@@ -66,17 +62,16 @@ _ALL_OUTCOMES = {
 }
 
 
+def _case_label(subject):
+    match = re.fullmatch(r"modes/(managed|native|hybrid|raw)/s([01])p([01])", subject)
+    if match:
+        return f"{match[1].capitalize()} | S{match[2]} P{match[3]}"
+    return subject
+
+
 def _describe_case(subject):
     if subject in _CASE_DESCRIPTIONS:
         return _CASE_DESCRIPTIONS[subject]
-    if re.match(r"^modes/r[01]n[01]s[01]p[01]$", subject):
-        return (
-            f"run mode raw={subject[7]}, native={subject[9]}, stream={subject[11]}, packed={subject[13]}"
-        )
-    if re.match(r"^modes/n[01]s[01]p[01]$", subject):
-        return (
-            f"run mode native={subject[7]}, stream={subject[9]}, packed={subject[11]}"
-        )
     return ""
 
 
@@ -101,11 +96,6 @@ class _Progress(_LogSession):
         job = f" | {self.current_job}" if self.current_job else ""
         counts = f" | PASS={self.job_counts['PASS']} FAIL={self.job_counts['FAIL']}" if self.current_job else ""
         return f"Elapsed: {elapsed}{job} | {self.current_step} ({step_s}s){counts}"
-
-    def publish_summary(self, lines):
-        with self.lock:
-            if self._mode == "notebook" and len(lines) + 1 > self.lines.maxlen:
-                self._stream_write("".join(self._aligned(line) + "\n" for line in lines))
 
     @staticmethod
     def _is_download_bar(line):
@@ -176,7 +166,10 @@ class _Progress(_LogSession):
         formatted = self._format_message(line)
         parts = formatted.split(maxsplit=2)
         if len(parts) >= 3:
-            return formatted
+            tag, column, description = parts
+            if re.fullmatch(r"\d+\.\d{2}s", column):
+                column = column.removesuffix("s")
+            return f"{tag:<4}  {column:>{self.time_width}}  {description.rstrip('.')}"
         tag, column = parts
         description = {
             "LOAD": "Loading model", "RUN": "Running inference",
@@ -242,22 +235,22 @@ class _Progress(_LogSession):
             return f"VRAM  {job_num or '-':>{w}}  {subject} {rest}".rstrip()
         if status == "RUNNING":
             desc = _describe_case(subject)
-            full = f"{subject} {rest}".strip()
-            return (
-                f"RUN   {dash}  {full} - {desc}"
-                if desc and not rest
-                else f"RUN   {dash}  {full}"
-            )
+            full = f"{_case_label(subject)} {rest}".strip()
+            column = f"{job_num:>{w}}" if counter else dash
+            return f"RUN   {column}  {full} | {desc}" if desc and not rest else f"RUN   {column}  {full}"
         if status == "PROGRESS":
-            elapsed_s = f"{max(0.0, time.monotonic() - self._bar_started):.2f}s"
+            elapsed_s = f"{max(0.0, time.monotonic() - self._bar_started):.2f}"
             prog_text = f"{subject} {rest}".strip()
+            column = elapsed_s
+            if re.fullmatch(r"\d+/\d+", subject):
+                column, prog_text = subject, rest
             if self.current_case:
                 desc = _describe_case(self.current_case)
                 suffix = f" ({desc})" if desc else ""
                 return (
-                    f"PROG  {elapsed_s:>{w}}  {self.current_case} - {prog_text}{suffix}"
+                    f"PROG  {column:>{w}}  {_case_label(self.current_case)} | {prog_text}{suffix}"
                 )
-            return f"PROG  {elapsed_s:>{w}}  {prog_text}"
+            return f"PROG  {column:>{w}}  {prog_text}"
         if status == "COMPLETED":
             return f"COMP  {dash}  {subject or 'Benchmark completed'} {rest}".rstrip()
         if status == "SUM":
@@ -282,9 +275,9 @@ class _Progress(_LogSession):
                 base = f"{tag:<5} {job_num:>{w}}  {subject}".rstrip()
                 return f"{base} - {reason}" if reason else base
             desc = _describe_case(subject) if not reason else ""
-            base = f"{tag:<5} {time_col:>{w}}  {subject}".rstrip()
-            tail = reason or desc
-            return f"{base} - {tail}" if tail else base
+            base = f"{tag:<5} {time_col.removesuffix('s'):>{w}}  {_case_label(subject)}".rstrip()
+            tail = (reason or desc).rstrip(".")
+            return f"{base} | {tail}" if tail else base
         column = f"{job_num:>{w}}" if counter else dash
         if line.startswith(("WARNING:", "WARNING ")):
             return f"WARN  {column}  {line}"
@@ -300,10 +293,10 @@ class _Progress(_LogSession):
                     and not self._closed
                 ):
                     label = self.current_case or self.current_job or "Loading model"
-                    elapsed_s = f"{elapsed:.2f}s"
+                    elapsed_s = f"{elapsed:.2f}"
                     entry = (
                         f"[{self._stamp()}] PROG  {elapsed_s:>{self.time_width}}  "
-                        f"{label} - still running"
+                        f"{_case_label(label)} | Still running"
                     )
                     self._flush_pending_bar()
                     self.lines.append(entry[:2048])
@@ -351,7 +344,7 @@ class _Progress(_LogSession):
                         append_bar = False
                     if is_dl:
                         elapsed_s = (
-                            f"{max(0.0, time.monotonic() - self._bar_started):.2f}s"
+                            f"{max(0.0, time.monotonic() - self._bar_started):.2f}"
                         )
                         formatted = (
                             f"DL    {elapsed_s:>{self.time_width}}  {clean_line}"

@@ -1,5 +1,6 @@
 """Sequential orchestration of the single-model benchmark API."""
 
+from collections import Counter
 from collections.abc import Mapping
 from contextlib import ExitStack, contextmanager
 import gc
@@ -14,18 +15,21 @@ from .base import BaseModel
 from ._benchmark_profiles import _profiles, _choices
 from ._benchmark import (
     _Store,
+    _MSP_CONTRACT,
     _digest,
     _environment,
     _plain,
     _seeded,
     _seeds,
     _validate_compatibility,
+    _validate_msp_resume,
     _validate_output_saving,
     _images,
     _resolve_compatibility_inputs,
     _video,
 )
 
+from .detection._inference import MODES, select_modes
 from ._benchmark_logging import _Progress, _capture, _event_sink, _validate_logging
 from ._benchmark_subprocess import _external_source, _probe, _run_external, _transport
 from ._benchmark_vram import PLACEMENT_FILE, _gpu_memory, _save_vram_devices, _vram_lines
@@ -51,6 +55,9 @@ _BENCHMARK_DEFAULTS = {
     "log_color": False,
     "cache": True,
     "cache_dir": None,
+    "mode": MODES,
+    "stream": True,
+    "packed": True,
 }
 benchmark_config = {}
 
@@ -66,7 +73,7 @@ def _resolve_benchmark_config(
         )
     resolved = {}
     for key, default in _BENCHMARK_DEFAULTS.items():
-        value = overrides[key]
+        value = overrides.get(key, unset)
         if value is not unset:
             resolved[key] = value
         elif key in benchmark_config:
@@ -152,21 +159,19 @@ def _required_profiles(named_models):
 
 @contextmanager
 def _target_snapshot(target, folder):
-    from klygo import environments
     from ._environment import _validate_profile_dependencies
 
     with target.lease():
-        current = environments.get(target.name)
-        record = current._registry.get_record(current.name)
+        record = target._registry.get_record(target.name)
         if record["state"] != "READY":
-            raise ValueError(f"Environment {current.name!r} is in state {record['state']!r}")
-        activation = current.environ
-        identity = _probe(current, activation, folder)
+            raise ValueError(f"Environment {target.name!r} is in state {record['state']!r}")
+        activation = target._child_environ()
+        identity = _probe(target, activation, folder)
         _validate_profile_dependencies(
-            current.name, current, python_version=identity.get("python"),
+            target.name, target, python_version=identity.get("python"),
             versions=identity.get("versions"),
         )
-        yield current.python, activation, identity
+        yield target.python, activation, identity
 
 
 class _BenchmarkEnvironments:
@@ -178,18 +183,16 @@ class _BenchmarkEnvironments:
         self.created = {}
         self.used = {}
         self.outcomes = None
+        self.retained = 0
 
     def provision(self, profiles, workspace):
-        import klygo
         from klygo import environments
         from klygo.environments._security import redact_text
 
-        checkout = files.path(__file__).resolve().parents[2]
-        package = str(checkout) if files.is_file(checkout / "pyproject.toml") else f"klygo=={klygo.__version__}"
         unique = tuple(dict.fromkeys(profiles.values()))
         targets, identities, unavailable = {}, {}, {}
         token = environments._benchmark_install.set(
-            environments._BenchmarkInstall(self.progress, package, self.created.__setitem__)
+            environments._BenchmarkInstall(self.progress, self.created.__setitem__)
         )
         try:
             for index, profile in enumerate(unique, start=1):
@@ -248,11 +251,15 @@ class _BenchmarkEnvironments:
                 else:
                     self.outcomes.append(result)
                     retained += 1
+                    if result["action"] != "retained":
+                        reason = result.get("reason") or result["action"]
+                        self.progress.event("WARN", f"Environment removal skipped | {name} | {reason}")
             except Exception as error:
                 reason = redact_text(str(error)) or type(error).__name__
                 self.outcomes.append({"name": name, "action": "failed", "reason": reason})
                 self.progress.event("WARN", f"Environment removal failed | {name} | {reason}")
                 retained += 1
+        self.retained = retained
         self.progress.event("KEEP", f"Environments retained | total={retained}")
         return self.outcomes
 
@@ -518,8 +525,7 @@ def benchmark(
     dtype=_UNSET,
     device_map=_UNSET,
     allow_remote_code=_UNSET,
-    raw=_UNSET,
-    native=_UNSET,
+    mode=_UNSET,
     stream=_UNSET,
     packed=_UNSET,
     timeout=_UNSET,
@@ -571,6 +577,11 @@ def benchmark(
         load_options replace these axes.
     allow_remote_code : bool, default=False
         Explicitly opt into the pinned Locate Anything remote implementation.
+    mode : str or sequence of str, optional
+        Compatibility mode selection. Defaults to managed, native, hybrid and raw.
+    stream, packed : bool, default=True
+        Compatibility coverage switches. True tests both states, False tests only
+        the disabled state. Representative streaming retains its existing grid.
     timeout : float, default=600
         Hard deadline in seconds per string model job, including loading.
     verbose : bool, default=True
@@ -620,6 +631,9 @@ def benchmark(
     call this function under an if __name__ == "__main__" guard. The level-3
     application preset is reserved for future implementation.
     """
+    legacy = {"raw", "native", "model_stream"} & kwargs.keys()
+    if legacy:
+        raise ValueError(f"Use mode and stream instead of {sorted(legacy)}")
     if "env" in kwargs:
         raise TypeError("models.benchmark() does not accept env; it selects environments by model profile")
     validators.validate_type(keep_env, bool, "keep_env")
@@ -643,6 +657,9 @@ def benchmark(
             "log_color": log_color,
             "cache": cache,
             "cache_dir": cache_dir,
+            "mode": mode,
+            "stream": stream,
+            "packed": packed,
         },
         default_preset="compatibility",
     )
@@ -669,42 +686,14 @@ def benchmark(
         raise ValueError("Supported presets are None, compatibility and representative")
     compat_flags = {}
     if preset == "compatibility":
-        raw = True if raw is _UNSET else raw
-        native = True if native is _UNSET else native
-        stream = True if stream is _UNSET else stream
-        packed = True if packed is _UNSET else packed
-        for flag_name, flag_val in (
-            ("raw", raw),
-            ("native", native),
-            ("stream", stream),
-            ("packed", packed),
-        ):
-            validators.validate_type(flag_val, bool, flag_name)
         compat_flags = {
-            "raw": raw,
-            "native": native,
-            "stream": stream,
-            "packed": packed,
+            "mode": list(select_modes(cfg["mode"])),
+            "stream": cfg["stream"],
+            "packed": cfg["packed"],
         }
-        if isinstance(seed, (list, tuple)):
-            raise ValueError("Compatibility requires a single integer seed, not a sequence")
-        validators.validate_type(seed, int, "seed")
-        if isinstance(seed, bool) or not 0 <= seed < 2**32:
-            raise ValueError("seed must be an integer between 0 and 2**32-1")
-        for rt_key, rt_val in (
-            ("device", device),
-            ("dtype", dtype),
-            ("device_map", device_map),
-        ):
-            if isinstance(rt_val, (list, tuple)):
-                raise ValueError(
-                    f"Compatibility accepts a single {rt_key} configuration, not a sequence"
-                )
     else:
-        if raw is not _UNSET or native is not _UNSET or packed is not _UNSET:
-            raise ValueError(
-                "raw, native, and packed coverage flags require preset='compatibility'"
-            )
+        if mode is not _UNSET or packed is not _UNSET:
+            raise ValueError("mode and packed coverage require preset='compatibility'")
         if stream is not _UNSET:
             if preset == "representative":
                 kwargs = dict(kwargs, stream=stream)
@@ -726,6 +715,8 @@ def benchmark(
         validators.validate_type(value, bool, name)
     if resume and save is None:
         raise ValueError("resume requires a save directory")
+    if preset == "compatibility":
+        _validate_msp_resume(save, resume)
     if model_ids is None:
         model_ids = _representatives() if preset == "representative" else _candidates()
     if isinstance(model_ids, (str, BaseModel, Mapping)):
@@ -753,20 +744,6 @@ def benchmark(
     if any(isinstance(config, Mapping) and "env" in config for config in loading.values()):
         raise TypeError("benchmark load_options do not accept env; use the model's environment profile")
     required_profiles = _required_profiles(zip(names, selected))
-    if preset == "compatibility":
-        for model_name, model_load in loading.items():
-            if isinstance(model_load, Mapping):
-                group_cfg = model_load.get("model", {})
-                for rt_key in ("device", "dtype", "device_map"):
-                    for candidate in (
-                        model_load.get(rt_key),
-                        model_load.get(f"model_{rt_key}"),
-                        group_cfg.get(rt_key) if isinstance(group_cfg, Mapping) else None,
-                    ):
-                        if isinstance(candidate, (list, tuple)):
-                            raise ValueError(
-                                f"Compatibility accepts a single {rt_key} configuration in load_options[{model_name!r}], not a sequence"
-                            )
     common = dict(device=device, dtype=dtype, device_map=device_map)
     for key, value in common.items():
         _choices(value, key)
@@ -836,7 +813,8 @@ def benchmark(
         cleanup.callback(progress.close)
         lifecycle = _BenchmarkEnvironments(progress, keep_env, remove_existing, save_logs)
         cleanup.callback(lifecycle.close)
-        progress.event("INFO", f"Benchmark configuration | models={len(names)} | jobs={len(jobs)} | preset={preset}")
+        contract = " | MSP" if preset == "compatibility" else ""
+        progress.event("INFO", f"Benchmark configuration | models={len(names)} | jobs={len(jobs)} | preset={preset}{contract}")
         progress.event("ENV", f"Cleanup policy | keep_env={keep_env} | remove_existing={remove_existing}")
         if preset == "compatibility":
             supplied_media = source is not None and video_source is not None
@@ -856,7 +834,7 @@ def benchmark(
             options.update(source=source, video_source=video_source, cache=cache, cache_dir=None)
         manifest = {
             "inference_contract": (
-                "raw-forward-native-media-l1-v2"
+                "unified-inference-v1"
                 if preset == "compatibility"
                 else "raw-forward-native-media-v1"
             ),
@@ -864,8 +842,8 @@ def benchmark(
             "seed_policy": "apply only in isolated worker processes",
             **(
                 {
-                    "compatibility_contract": "l1-rnsp-v2",
-                    "runtime_policy": "single-runtime-per-model-v1",
+                    "compatibility_contract": _MSP_CONTRACT,
+                    "runtime_policy": "runtime-seed-grid-v1",
                     "compatibility_flags": compat_flags,
                 }
                 if preset == "compatibility"
@@ -966,10 +944,14 @@ def benchmark(
                 )
 
                 def job_progress(message):
-                    store.progress.update(f"[{job_index}/{total_jobs}] {message}")
+                    if message.startswith("[") or message.startswith("RUNNING "):
+                        store.progress.update(message)
+                    else:
+                        store.progress.update(f"[{job_index}/{total_jobs}] {message}")
 
                 profile = required_profiles.get(name)
                 target = targets.get(profile)
+                job_started = time.monotonic()
                 with files.temp_dir(dir=workspace, prefix="job-") as job:
                     job_path = files.path(job)
                     placement_path = job_path / PLACEMENT_FILE
@@ -1032,10 +1014,13 @@ def benchmark(
                         raise
                     finally:
                         store.flush()
-                        store.progress.update(
-                            f"[{job_index}/{total_jobs}] {record['status']} {name} "
-                            f"seed={run_seed} {_plain(runtime)} {record.get('reason', '')}",
-                            job_counts=store.report["counts"],
+                        status = record["status"]
+                        reason = record.get("reason")
+                        if status != "PASS":
+                            store.progress.update(f"{status} {name} {reason or ''}".rstrip())
+                        store.progress.event(
+                            "DONE", f"{name} | {job_index}/{total_jobs} | {status}",
+                            seconds=time.monotonic() - job_started,
                         )
                         if before:
                             for line in _vram_lines(before, placement_path):
@@ -1049,8 +1034,16 @@ def benchmark(
                 "runs": len(jobs),
                 "passed": store.report["counts"].get("PASS", 0),
             }
+            mode_counts = {}
+            for item in store.report["cases"]:
+                for selected_mode, statuses in item.get("report", {}).get("coverage", {}).get("modes", {}).items():
+                    totals = mode_counts.setdefault(selected_mode, Counter())
+                    totals.update(statuses)
+            if preset == "compatibility":
+                store.report["coverage"]["modes"] = {key: dict(value) for key, value in mode_counts.items()}
             progress.event("COMP", "All benchmark jobs completed")
             store.report["environment_cleanup"] = lifecycle.close()
+            store.report["environments_retained"] = lifecycle.retained
             store.flush()
             files.save(
                 root / "summary.json", store.report, overwrite=True, verbose=False
@@ -1061,18 +1054,15 @@ def benchmark(
             summary_lines = [
                 f"SUM Total={len(store.report['cases'])} | {counts_str}".rstrip(" |")
             ]
-            for item in store.report["cases"]:
-                dur = f"{float(item.get('seconds') or 0.0):.2f}s"
-                status = item.get("status", "FAIL")
-                reason = str(item.get("reason") or "").strip()
-                if status == "PASS":
-                    summary_lines.append(f"PASS {item.get('model_id', '')} ({dur})")
-                elif reason:
-                    summary_lines.append(
-                        f"{status} {item.get('model_id', '')} ({dur}) {reason}"
-                    )
-                else:
-                    summary_lines.append(f"{status} {item.get('model_id', '')} ({dur})")
+            if lifecycle.created or lifecycle.used:
+                cleanup_counts = Counter(item["action"] for item in lifecycle.outcomes)
+                summary_lines.append(
+                    f"SUM Environments | retained={lifecycle.retained} | "
+                    f"removed={cleanup_counts['removed']} | cleanup failures={cleanup_counts['failed']}"
+                )
+            for selected_mode, statuses in mode_counts.items():
+                counts_text = " | ".join(f"{key}={value}" for key, value in statuses.items())
+                summary_lines.append(f"SUM {selected_mode.capitalize()} | {counts_text}")
             for line in summary_lines:
                 store.progress.update(line)
             return store.report
@@ -1080,8 +1070,8 @@ def benchmark(
             try:
                 if lifecycle.outcomes is None:
                     store.report["environment_cleanup"] = lifecycle.close()
+                    store.report["environments_retained"] = lifecycle.retained
                     store.flush()
-                store.progress.publish_summary(summary_lines)
             finally:
                 store.close(emit_completion=False)
 

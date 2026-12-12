@@ -1,95 +1,62 @@
-# Raw, Native and Managed inference
+# Inference modes
 
-All three modes use the same detector instance, forward method, weights and load
-configuration. Only `raw` is new in the public predict signature, after `packed`.
+All four modes use the same detector, weights and load configuration.
 
-| Behavior | Raw | Native | Managed |
-|---|---|---|---|
-| Exact original source reaches forward | Yes | Prepared image batches | Prepared image batches |
-| Media resolution and materialization | Bypassed at base layer | Shared pipeline | Shared pipeline |
-| Existing forward input/prompt/output hooks | Active | Active | Active |
-| Forward native flag | True | True | False/default |
-| Base batch/workers/prefetch/sampling | Unavailable | Supported | Supported |
-| Base stream | Unavailable | Payload per batch | Detection per image |
-| Output conversion/packing at base layer | None | None | Detections |
-| Packed | Unavailable | Unavailable | Non-stream only |
-
-## Usage and payload containers
+| Mode | Source reader | Result ownership | Streaming unit | Packed |
+|---|---|---|---|---|
+| `managed` (default) | Klygo | Klygo `Detections` | One detection frame | Materialized only |
+| `native` | Klygo | Backend | Original payload per prepared batch | Unavailable |
+| `hybrid` | Backend | Klygo `Detections` | One detection frame | Materialized only |
+| `raw` | Backend | Backend | Native iterator items | Unavailable |
 
 ```python
-from PIL import Image
 from klygo import models
 
-model = models.load("torch/tiny-yolov2-voc")
-images = [Image.open("street.jpg").convert("RGB")]
-raw = model.predict(images, raw=True)  # images itself reaches forward.
-native = model.predict("street.jpg", native=True)
+model = models.load("ultralytics/yolov8n")
 managed = model.predict("street.jpg")
+native = model.predict("street.jpg", mode="native")
+hybrid = model.predict("street.jpg", mode="hybrid")
+raw = model.predict("street.jpg", mode="raw")
 
-stream = model.predict("video.mp4", native=True, stream=True, batch=4)
+stream = model.predict("video.mp4", mode="native", stream=True, batch=4)
 try:
     for payload in stream:
-        pass  # One untouched forward result per prepared batch.
+        print(type(payload))
 finally:
     stream.close()
 ```
 
-Native with zero prepared batches returns an empty list; one batch returns the
-exact forward payload; two or more batches return a list containing those exact
-payloads in order. A payload may itself be a list, dict, tensor or generator.
-The base layer does not flatten it, impose an image-count constraint on it, or
-consume a generator to normalize it. Streaming always yields one original payload
-per batch, including the last partial batch. Backend payload generators retain
-their own lifecycle; close them when abandoning their execution.
+Managed and native use the same input pipeline. They accept `batch`, `workers`,
+`prefetch`, `sample_rate`, and `max_frames`. `vid_stride` is an alias for
+`sample_rate`. Select `indexed` for eligible finite sources. Explicit
+`stream=False` conflicts with an existing streaming source and `indexed=True`
+conflicts with streaming. A live camera, URL or GStreamer capture needs
+`stream=True` unless the caller already provides streaming MediaFrames.
 
-Managed retains per-image result validation, names, frame indices, provenance,
-coordinate restoration and timing metadata. Raw and Native do not gain those
-Detection-specific guarantees.
+In native mode, one prepared batch returns its original payload. Multiple
+batches return a list of payloads, and an empty source returns an empty list.
+Each payload may itself be a tensor, mapping, list or backend iterator.
 
-Raw rejects native=True, packed=True, stream=True and non-default batch, workers,
-prefetch, vid_stride or max_frames. Native rejects packed=True. Any mode rejects
-stream=True together with packed=True. Existing type and range checks still apply.
-Raw verbosity is passed to a forward/session callable that accepts it; there is
-no base progress bar. Backend options retain existing priority/prefix routing.
-Execution flags are never persisted as inference configuration.
+Hybrid and raw pass the supplied source directly to the wrapper. Available
+source types, backend streaming and the backend batch option depend on the
+adapter. A list of decoded RGB PIL images is the common portable raw input.
+Ultralytics additionally accepts upstream sources and supports backend streaming.
+Its hybrid adapter supports local images, directories, videos and in-memory
+images. It uses original pixels, pixel-space boxes, source paths for file inputs,
+backend result order and class metadata from Ultralytics Results.
+Missing metadata fails the prediction. Hybrid never opens a second media reader.
 
-## Migration from the previous Native definition
+Raw returns the unchanged backend payload for non-streaming inference. For
+`stream=True`, its closeable iterator yields original backend items and closes
+the backend iterator when the session ends. Finish or close any streaming result
+before using the same model again. Adapter input and prompt hooks remain active
+at the native forward boundary.
 
-Old Native bypassed Media and could delegate file loading to Ultralytics. Use
-`raw=True` for that input path. `native=True` now resolves paths/videos/MediaFrames
-through the same pipeline as Managed and supports base batching and streaming.
-The compatibility `predict_native` method delegates to Raw. Custom detectors must
-implement forward; overriding predict_native alone does not implement Raw/Native.
-
-Raw means bypassing the base data pipeline, not calling a backend directly.
-Forward hooks still preprocess, transfer, prompt and postprocess as designed by
-the concrete wrapper. It is not a zero-overhead backend call.
-
-## Input contracts and verification
-
-A list of RGB PIL images is the common forward fixture for built-in wrappers.
-This is not a promise that all wrappers accept tensors, dicts, paths or a single
-image in Raw mode. Native/Managed resolve supported media sources first.
-
-| Wrapper families | Raw fixture and additional constraints |
-|---|---|
-| Torch Tiny YOLOv2, Torchvision | RGB PIL image list; configured torchvision processor remains active |
-| Keras Tiny YOLOv2, KerasHub D-FINE/RetinaNet, KerasCV YOLOv8 | RGB PIL image list; native converter/shape grouping remains active |
-| TensorFlow SavedModel | RGB PIL image list; native signature and configured resizing constrain batch shape |
-| Detectron2, MMDetection | RGB PIL image list; configured native transforms remain active |
-| PaddleDetection | RGB PIL image list; TestReader transforms remain active |
-| SuperGradients, RF-DETR | RGB PIL image list; upstream predict controls its accepted additional types |
-| Ultralytics YOLO/YOLO-World | RGB PIL image list or a native source accepted by upstream predict; World needs a vocabulary |
-| HF DETR | RGB PIL image list; processor and native object postprocessing remain active |
-| HF Grounding DINO | RGB PIL image list plus class prompt; native payload is unchanged by this refactor |
-| HF Florence-2 | RGB PIL image list plus task prompt; native generation payload is unchanged |
-| HF Locate Anything | RGB PIL image list plus label prompt; original per-image/query generation remains active |
-
-The exact source object is not validated or wrapped by Raw. Forward and its hooks
-report unsupported inputs themselves. See [benchmark scopes](api/benchmark.md)
-for measured comparisons; timings include the stated scope, not an assumed exact
-pipeline-overhead subtraction. MediaFrames supplied by callers retain their
-indexed choice; media.load defaults remain unchanged.
+An invalid configuration raises `ValueError` or `TypeError`. A declared
+capability gap raises `NotImplementedError`. Backend execution errors propagate
+with their original type. Keep loading and backend options in their registered
+metadata groups. Execution controls are never remembered. The compatibility
+method `predict_native()` delegates to `mode="raw"`.
 
 ## Native payload boundaries
 

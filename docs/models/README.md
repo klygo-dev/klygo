@@ -42,7 +42,7 @@ Focused guides:
 1. **Layer 1 â€” Abstract Contract ([`BaseModel`](api/BaseModel.md) in `base.py`)**:
    Manages lifecycle state (`LOADING`, `READY`), `metadata`, `details`, `flags`, call-local runtime parameter overrides (`_use_metadata`), Rich terminal inspection (`info()`).
 2. **Layer 2 â€” Task Engine ([`Detector`](api/Detector.md) in `detection/base.py`)**:
-   Implements the complete object-detection pipeline (`predict()`, unmodified upstream outputs via `native=True`, compact materialized results via `packed=True`, streaming via `stream=True`, coordinate restoration, benchmarking, persistence, and lifecycle controls) and delegates preprocessing and inference to the concrete wrapper and its hooks. Built-in wrappers own native inference and conversion; custom wrappers can implement `forward` directly.
+   Implements the complete object-detection pipeline (`predict()`, unmodified upstream outputs via `mode="native"`, compact materialized results via `packed=True`, streaming via `stream=True`, coordinate restoration, benchmarking, persistence, and lifecycle controls) and delegates preprocessing and inference to the concrete wrapper and its hooks. Built-in wrappers own native inference and conversion; custom wrappers can implement `forward` directly.
 3. **Layer 3 â€” Concrete & Application Wrappers (`detection/detectors/*.py` & custom subclasses)**:
    Before `forward()` runs, `predict()` resolves priority names and `<group>_` prefixes into `self.metadata`. Wrappers then read visible `model_config`, `processor_config`, and `post_config` dictionaries, call the native model explicitly, format its output, and call `outputs.build_detections()`. This keeps routing and model behavior editable in every backend.
 
@@ -99,7 +99,7 @@ useful predictions; their defaults build random weights. See the
 | **Inspect requested device and dtype** | [`Detector.metadata`](api/Detector.md) | `print(detector.metadata["model"])` |
 | **Stream large videos lazily without filling RAM** | [`Detector.predict()`](api/Detector.md) | `source = media.load("traffic.mp4", stream=True); results = detector.predict(source)` |
 | **Overlap parallel image decoding with inference** | [`Detector.predict()`](api/Detector.md) | `results = detector.predict(source, batch=8, workers=2, prefetch=2)` |
-| **Pass a source directly to forward** | [`Detector.predict()`](api/Detector.md) | `results = detector.predict("video.mp4", raw=True, threshold=0.35)` |
+| **Pass a source directly to forward** | [`Detector.predict()`](api/Detector.md) | `results = detector.predict("video.mp4", mode="raw", threshold=0.35)` |
 | **Pack large finite outputs into shared arrays** | [`Detector.predict()`](api/Detector.md) | `results = detector.predict("images/", packed=True)` |
 | **Measure model latency (ms) and throughput in isolation** | [`Detector.benchmark()`](api/Detector.md) | `stats = detector.benchmark("sample.jpg", iterations=10, warmup=3)` |
 | **Clear an optional remembered prompt** | [`Detector.predict()`](api/Detector.md) | `detector.predict(img, prompt=None)` |

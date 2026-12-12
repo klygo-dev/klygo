@@ -106,7 +106,7 @@ class SuperGradientsYOLONASDetect(Detector):
         """Return native ImagesDetectionPrediction or converted Detection frames."""
 
         kwargs.pop("verbose", None)
-        self.prompt_hook(prompt, names=self.names)
+        self._class_prompt(prompt)
         post = dict(self.metadata["post"])
         threshold = post.pop("threshold", 0.25)
         options = {**post, "conf": threshold, **kwargs}

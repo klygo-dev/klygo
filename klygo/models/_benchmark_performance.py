@@ -122,7 +122,7 @@ def _raw(model, adapter, images, prompt, batch, options, trace):
             model.predict(
                 part,
                 prompt=prompt,
-                raw=True,
+                mode="raw",
                 verbose=False,
                 **options,
             )
@@ -142,7 +142,7 @@ def _raw(model, adapter, images, prompt, batch, options, trace):
         ready.append((call_seconds + time.perf_counter() - conversion_start, len(part)))
         elapsed.append((call_seconds, len(part)))
         boundary = (
-            "predict(raw=True) on caller-provided decoded image batches; external image "
+            "predict(mode='raw') on caller-provided decoded image batches; external image "
             "preparation and evaluation-context setup excluded, forward hooks included"
         )
     return (
@@ -203,7 +203,7 @@ def _native(
             result = model.predict(
                 images,
                 prompt=prompt,
-                native=True,
+                mode="native",
                 batch=batch,
                 workers=workers,
                 prefetch=prefetch,

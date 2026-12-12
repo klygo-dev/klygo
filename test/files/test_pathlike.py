@@ -73,9 +73,6 @@ class TestPathLike(unittest.TestCase):
             self.assertIsNone(files.move(TextPath(copied), TextPath(moved)))
             renamed = root / "renamed.jsonl"
             self.assertIsNone(files.rename(TextPath(moved), TextPath("renamed.jsonl")))
-            self.assertIsNone(files.download(wrapped, TextPath(root / "downloads"), verbose=False))
-            downloaded = root / "downloads" / source.name
-            self.assertEqual(downloaded.read_bytes(), source.read_bytes())
             converted = root / "data.json"
             self.assertIsNone(files.convert(wrapped, TextPath(converted), verbose=False))
             self.assertTrue(converted.is_file())

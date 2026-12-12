@@ -42,11 +42,11 @@ finally:
     stream.close()
 ```
 
-For `predict(raw=True)`, the original native return object is preserved, including
-iterator identity. Use that backend's cleanup API when available. Raw is not
-wrapped to add scheduling or thread guarantees. Native and Managed preserve
-Klygo source cleanup, exception propagation and failed-call state rollback.
-Previous returned results retain independent metadata snapshots.
+Raw returns the original backend payload for materialized predictions. A raw
+stream yields original backend items and its close method releases the backend
+iterator. Native and managed close the Klygo reader when prediction ends. Hybrid
+uses the backend stream lifecycle and yields Klygo frames. Previously returned
+results retain independent metadata snapshots.
 
 CPU decode/prefetch workers only prepare independent inputs. They do not invoke
 or replicate the detector. `workers` and `prefetch` do not enable simultaneous

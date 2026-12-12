@@ -13,10 +13,11 @@ except ImportError as exc:
 
 from klygo import utils
 from klygo.models.detection.base import Detector
+from ._ultralytics_source import UltralyticsSource
 from klygo.models.detection.hooks import TextPrompt, UltralyticsDetectionOutput
 
 
-class YOLOWorldDetect(Detector):
+class YOLOWorldDetect(UltralyticsSource, Detector):
     """Run an Ultralytics YOLO-World model with prompt-defined classes."""
 
     input_format = "bgr"
@@ -51,8 +52,8 @@ class YOLOWorldDetect(Detector):
         model_options = self.metadata["model"]
         post_config = dict(self.metadata.get("post", {}))
 
-        names, classes = self.prompt_hook.prepare(
-            prompt, names=dict(enumerate(model_options["default_classes"]))
+        names, classes = self._text_vocabulary(
+            prompt, dict(enumerate(model_options["default_classes"]))
         )
 
         if not classes:

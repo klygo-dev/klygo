@@ -1,17 +1,25 @@
 """Raw source identity, native batch payloads and shared prediction lifecycle."""
 
 from contextlib import contextmanager
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
 
-from klygo import models
+from klygo import files, models
 from klygo.models.detection import results
+from klygo.models.detection.detectors._ultralytics_source import UltralyticsSource
+from klygo.models.detection.hooks import ClassPrompt, UltralyticsDetectionOutput
+from klygo.models.detection._inference import UnsupportedInference
 
 
 class PayloadDetector(models.Detector):
+    def _validate_backend_source(self, source, mode):
+        pass
+
     def __init__(self, payload=None):
         super().__init__(backend="Custom", model_id="mode-test")
         self.payload = payload
@@ -71,7 +79,7 @@ class TestInferenceModes(unittest.TestCase):
                     ) as materialize,
                 ):
                     self.assertIs(
-                        model.predict(source, raw=True, verbose=False), payload
+                        model.predict(source, mode="raw", verbose=False), payload
                     )
                 resolve.assert_not_called()
                 batches.assert_not_called()
@@ -90,7 +98,7 @@ class TestInferenceModes(unittest.TestCase):
 
         payload = generate()
         model = PayloadDetector(payload)
-        self.assertIs(model.predict(object(), raw=True, verbose=False), payload)
+        self.assertIs(model.predict(object(), mode="raw", verbose=False), payload)
         self.assertEqual(seen, [])
         self.assertEqual(list(payload), [123])
 
@@ -98,19 +106,19 @@ class TestInferenceModes(unittest.TestCase):
         for payload in ({"logits": object()}, np.zeros((7, 2)), [object()], None):
             model = PayloadDetector(payload)
             result = model.predict(
-                self.images, native=True, batch=2, workers=0, verbose=False
+                self.images, mode="native", batch=2, workers=0, verbose=False
             )
             self.assertEqual(len(result), 3)
             self.assertTrue(all(item is payload for item in result))
             self.assertEqual([len(call[0]) for call in model.calls], [2, 2, 1])
             self.assertTrue(all(call[2] for call in model.calls))
             self.assertEqual(model.events, ["open", "close"])
-            single = model.predict(self.images, native=True, batch=5, verbose=False)
+            single = model.predict(self.images, mode="native", batch=5, verbose=False)
             self.assertIs(single, payload)
 
     def test_native_empty_source_has_no_forward_call(self):
         model = PayloadDetector(object())
-        self.assertEqual(model.predict([], native=True, verbose=False), [])
+        self.assertEqual(model.predict([], mode="native", verbose=False), [])
         self.assertEqual(model.calls, [])
 
     def test_native_and_managed_use_same_prepared_inputs_and_order(self):
@@ -118,7 +126,7 @@ class TestInferenceModes(unittest.TestCase):
         for native in (True, False):
             result = model.predict(
                 self.images,
-                native=native,
+                mode="native" if native else "managed",
                 batch=2,
                 workers=2,
                 prefetch=2,
@@ -140,7 +148,7 @@ class TestInferenceModes(unittest.TestCase):
         payload = {"many_queries": np.zeros((27, 4))}
         model = PayloadDetector(payload)
         stream = model.predict(
-            self.images, native=True, stream=True, batch=2, workers=0, verbose=False
+            self.images, mode="native", stream=True, batch=2, workers=0, verbose=False
         )
         self.assertEqual(model.calls, [])
         self.assertIs(next(stream), payload)
@@ -159,7 +167,7 @@ class TestInferenceModes(unittest.TestCase):
 
         model = PayloadDetector(object())
         stream = model.predict(
-            source(), native=True, stream=True, workers=0, verbose=False
+            source(), mode="native", stream=True, workers=0, verbose=False
         )
         next(stream)
         stream.close()
@@ -170,7 +178,7 @@ class TestInferenceModes(unittest.TestCase):
 
         source = torch.ones((1, 3, 8, 8), dtype=torch.float64, requires_grad=True)
         model = PayloadDetector(source)
-        self.assertIs(model.predict(source, raw=True, verbose=False), source)
+        self.assertIs(model.predict(source, mode="raw", verbose=False), source)
         self.assertIs(model.calls[0][0], source)
         self.assertTrue(source.requires_grad)
         self.assertEqual(source.dtype, torch.float64)
@@ -178,7 +186,7 @@ class TestInferenceModes(unittest.TestCase):
     def test_native_stream_preserves_payload_generators(self):
         payload = iter([1, 2])
         model = PayloadDetector(payload)
-        stream = model.predict(self.images[:1], native=True, stream=True, verbose=False)
+        stream = model.predict(self.images[:1], mode="native", stream=True, verbose=False)
         self.assertIs(next(stream), payload)
         self.assertEqual(list(payload), [1, 2])
         self.assertEqual(list(stream), [])
@@ -186,8 +194,8 @@ class TestInferenceModes(unittest.TestCase):
 
     def test_successive_modes_never_leak_native_flag(self):
         model = PayloadDetector(object())
-        model.predict(self.images, raw=True, verbose=False)
-        model.predict(self.images[:1], native=True, verbose=False)
+        model.predict(self.images, mode="raw", verbose=False)
+        model.predict(self.images[:1], mode="native", verbose=False)
         managed = model.predict(self.images[:1], verbose=False)
         self.assertIsInstance(managed, results.Detections)
         self.assertEqual([call[2] for call in model.calls], [True, True, False])
@@ -196,9 +204,9 @@ class TestInferenceModes(unittest.TestCase):
 
     def test_errors_restore_state_and_close_session_in_every_mode(self):
         for controls in (
-            {"raw": True},
-            {"native": True},
-            {"native": True, "stream": True},
+            {"mode": "raw"},
+            {"mode": "native"},
+            {"mode": "native", "stream": True},
             {},
         ):
             with self.subTest(controls=controls):
@@ -216,27 +224,91 @@ class TestInferenceModes(unittest.TestCase):
 
     def test_rejects_invalid_mode_combinations_before_forward(self):
         model = PayloadDetector()
-        controls = [
-            dict(raw=True, native=True),
-            dict(raw=True, stream=True),
-            dict(raw=True, packed=True),
-            dict(native=True, packed=True),
-            dict(stream=True, packed=True),
+        invalid = [
+            dict(mode="unknown"), dict(mode="raw", workers=1),
+            dict(mode="hybrid", prefetch=1), dict(mode="raw", vid_stride=1),
+            dict(mode="raw", max_frames=None), dict(mode="raw", indexed=False),
+            dict(sample_rate=1, vid_stride=1), dict(stream=True, indexed=True),
+            dict(raw=True), dict(model_stream=False),
         ]
-        for name, value in [
-            ("batch", 2),
-            ("workers", 0),
-            ("prefetch", 0),
-            ("vid_stride", 2),
-            ("max_frames", 2),
-        ]:
-            controls.append(dict(raw=True, **{name: value}))
-        for options in controls:
+        unsupported = [
+            dict(mode="raw", stream=True), dict(mode="native", packed=True),
+            dict(stream=True, packed=True), dict(mode="raw", batch=1),
+            dict(mode="raw", packed=True), dict(mode="hybrid"),
+        ]
+        for options in invalid:
             with self.subTest(options=options), self.assertRaises(ValueError):
                 model.predict(self.images, verbose=False, **options)
-        with self.assertRaises(TypeError):
-            model.predict(self.images, raw=1)
+        for options in unsupported:
+            with self.subTest(options=options), self.assertRaises(UnsupportedInference):
+                model.predict(self.images, verbose=False, **options)
         self.assertEqual(model.calls, [])
+
+    def test_hybrid_decodes_original_results_without_opening_klygo_reader(self):
+        events = []
+
+        class BackendDetector(UltralyticsSource, models.Detector):
+            native_source = True
+
+            def forward(self, images, prompt=None, native=False, stream=False, **kwargs):
+                self._class_prompt(prompt)
+                if not native:
+                    records = [{"boxes": [[1, 1, 4, 5]], "class_ids": [3],
+                                "labels": ["dog"], "scores": [0.9]} for _ in images]
+                    return results.build_detections(images, records, names=self.names)
+                events.append(("backend", images))
+                row = SimpleNamespace(
+                    orig_img=np.zeros((8, 12, 3), dtype=np.uint8),
+                    orig_shape=(8, 12), path=str(images), names=self.names,
+                    boxes=SimpleNamespace(orig_shape=(8, 12)),
+                )
+                row.boxes = MockBoxes()
+
+                def emit():
+                    try:
+                        yield row
+                        yield row
+                    finally:
+                        events.append("closed")
+
+                return emit() if stream else [row]
+
+        class MockBoxes:
+            orig_shape = (8, 12)
+            data = np.asarray([[1, 1, 4, 5, 0.9, 3]])
+
+            def __len__(self):
+                return 1
+
+        model = BackendDetector(backend="Custom", model_id="hybrid-fixture")
+        model.names = {3: "dog"}
+        model.output_hook = UltralyticsDetectionOutput()
+        model.prompt_hook = ClassPrompt()
+        with TemporaryDirectory() as temporary:
+            path = files.path(temporary) / "image.png"
+            self.images[0].save(path)
+            implicit = model.predict(path, prompt="dog", verbose=False)
+            managed = model.predict(path, mode="managed", verbose=False)
+            with patch("klygo.models.detection.base.utils.resolve_images") as reader:
+                hybrid = model.predict(path, mode="hybrid", packed=True, verbose=False)
+                stream = model.predict(path, mode="hybrid", stream=True, verbose=False)
+                with patch.object(model.output_hook, "format", wraps=model.output_hook.format) as decoder:
+                    first = next(iter(stream))
+                    decoder.assert_called_once()
+                stream.close()
+                reader.assert_not_called()
+            self.assertTrue(hybrid.is_packed)
+            for actual in (implicit[0], hybrid[0], first):
+                self.assertEqual(actual.identity, managed[0].identity)
+                self.assertEqual(actual.image_size, (12, 8))
+                np.testing.assert_allclose(actual.boxes, managed[0].boxes)
+                self.assertEqual(actual.names, {3: "dog"})
+            self.assertIs(events[0][1], path)
+            self.assertEqual(events[-1], "closed")
+
+            with patch.object(model, "forward", return_value=[SimpleNamespace()]):
+                with self.assertRaisesRegex(ValueError, "lacks original pixels"):
+                    model.predict(path, mode="hybrid", verbose=False)
 
 
 if __name__ == "__main__":

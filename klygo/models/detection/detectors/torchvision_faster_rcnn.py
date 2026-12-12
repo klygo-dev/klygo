@@ -124,7 +124,7 @@ class FasterRCNNDetect(Detector):
         """Run Faster R-CNN and delegate output formatting/native passthrough to ``output_hook``."""
         kwargs.pop("verbose", None)
         post_config = dict(self.metadata.get("post", {}))
-        self.prompt_hook(prompt, names=self.names)
+        self._class_prompt(prompt)
 
         transformed = self.transform_hook(images)
         tensors = self.input_hook(transformed, model=self.model)

@@ -23,6 +23,7 @@ from klygo import archive, files, media, preprocessing, validators
 from . import utils
 from ._benchmark_logging import _Progress, _capture, _validate_logging
 from .detection.results import Detections
+from .detection._inference import BACKEND_OUTPUT, MODES, UnsupportedInference, select_modes
 
 MODULES = (
     "loading",
@@ -38,12 +39,33 @@ MODULES = (
     "device_map",
     "cleanup",
 )
-_REUSE = {"PASS", "EXPECTED_ERROR", "SKIP"}
+_REUSE = {"PASS", "EXPECTED_ERROR", "SKIP", "UNSUPPORTED"}
+_MSP_CONTRACT = "l1-msp-v1"
+
+
+def _mode_counts(cases):
+    counts = {}
+    for case in cases:
+        mode = case.get("mode")
+        if mode is not None:
+            by_status = counts.setdefault(mode, {})
+            status = case["status"]
+            by_status[status] = by_status.get(status, 0) + 1
+    return counts
 _COMPAT_DATA_URL = (
     "https://github.com/user-attachments/files/35941735/klygo-compatibility-inputs.zip"
 )
 _COMPAT_DATA_CACHE = "."
 _COMPAT_LAST_DIR = None
+
+
+def _validate_msp_resume(save, resume):
+    if save is not None and resume:
+        checkpoint = files.path(save) / "checkpoint.json"
+        if files.is_file(checkpoint):
+            report = files.load(checkpoint, verbose=False)
+            if report["manifest"].get("compatibility_contract") != _MSP_CONTRACT:
+                raise ValueError("Benchmark checkpoint manifest does not use the MSP compatibility contract")
 
 
 def _is_uuid4_name(name):
@@ -115,7 +137,6 @@ def _default_compatibility_inputs(*, cache=True, cache_dir=None, verbose=True, e
         files.download(
             _COMPAT_DATA_URL,
             download_dir,
-            backend="http",
             verbose=verbose if emit is None else False,
             retries=2,
         )
@@ -413,7 +434,8 @@ class _Store:
         self.root, self.verbose = files.path(root), verbose
         files.mkdir(self.root)
         self.path = self.root / "checkpoint.json"
-        self.report = {"schema_version": 1, "manifest": manifest, "cases": []}
+        self.report = {"schema_version": 2 if manifest.get("compatibility_contract") == _MSP_CONTRACT else 1,
+                       "manifest": manifest, "cases": []}
         if files.exists(self.path):
             if not resume:
                 raise FileExistsError("Benchmark checkpoint exists; use resume=True")
@@ -452,12 +474,13 @@ class _Store:
             timeout=timeout,
         )
 
-    def case(self, name, action, *, expected=None, skip=None):
+    def case(self, name, action, *, expected=None, skip=None, controls=None, position=None):
         previous = next((r for r in self.report["cases"] if r["id"] == name), None)
         if previous and previous["status"] in _REUSE:
             return
         record = {
             "id": name,
+            **(controls or {}),
             "status": "RUNNING",
             "started_at": datetime.now(timezone.utc).isoformat(),
         }
@@ -467,14 +490,15 @@ class _Store:
         ]
         self.flush()
         started = time.perf_counter()
-        self.progress.update(f"RUNNING {name}")
+        run_prefix = f"[{position[0]}/{position[1]}] " if position else ""
+        self.progress.update(f"{run_prefix}RUNNING {name}")
         try:
             if skip:
                 is_disabled = str(skip).startswith("Disabled by ")
                 record.update(
                     status=(
                         "SKIP"
-                        if is_disabled or name.startswith("modes/native_stream")
+                        if is_disabled
                         else "UNSUPPORTED"
                     ),
                     reason=skip,
@@ -494,6 +518,8 @@ class _Store:
                 and expected[1] in str(error)
             ):
                 status = "EXPECTED_ERROR"
+            elif isinstance(error, UnsupportedInference):
+                status = "UNSUPPORTED"
             elif name == "device_map/auto" and isinstance(error, ImportError):
                 status = "SKIPPED_ENVIRONMENT"
             elif (
@@ -589,7 +615,7 @@ def _consume(
     result = None
     try:
         result = model.predict(source, verbose=False, **options)
-        if options.get("native") or options.get("raw"):
+        if options.get("mode") in BACKEND_OUTPUT:
             from ._benchmark_adapters import complete_native
 
             if isinstance(result, Iterator):
@@ -597,6 +623,12 @@ def _consume(
                 for payload in result:
                     complete_native(payload)
                     consumed += 1
+                if (expected_count is not None and
+                        (options["mode"] == "native" or model.native_source)):
+                    batch = options.get("batch", 1) if options["mode"] == "native" else 1
+                    expected = (expected_count + batch - 1) // batch
+                    if consumed != expected:
+                        raise AssertionError(f"Expected {expected} native stream items, received {consumed}")
                 return {
                     "native_type": f"{type(result).__module__}.{type(result).__name__}",
                     "batches": consumed,
@@ -604,7 +636,7 @@ def _consume(
             complete_native(result)
             return {"native_type": f"{type(result).__module__}.{type(result).__name__}"}
         if not isinstance(result, Detections):
-            raise AssertionError("Managed prediction must return Detections")
+            raise AssertionError("Standardized prediction must return Detections")
         if bool(result.is_packed) != bool(options.get("packed", False)):
             raise AssertionError("Packed output flag does not match the requested mode")
         frames = []
@@ -692,8 +724,7 @@ def _cases(
     modules=None,
     save_outputs=False,
     video_count=32,
-    raw=True,
-    native=True,
+    mode=MODES,
     stream=True,
     packed=True,
 ):
@@ -702,115 +733,32 @@ def _cases(
     def predict(source, count=None, **controls):
         return _consume(model, source, count, **{**options, **controls})
 
-    def disabled_reason(flag_name):
-        return f"Disabled by {flag_name}=False"
+    def disabled_reason(flag):
+        return f"Disabled by {flag}=False"
 
     yield "loading/info", lambda: model.info(), None, None
-    axes = (raw, native, stream, packed)
-    for r, n, s, p in itertools.product(
-        *[(False, True) if enabled else (False,) for enabled in axes]
-    ):
-        expected = None
-        if r and n:
-            expected = (ValueError, "raw=True and native=True are mutually exclusive")
-        elif p and (r or n):
-            expected = (
-                ValueError,
-                "packed=True requires a materialized managed result",
-            )
-        elif r and s:
-            expected = (ValueError, "stream=True is unavailable in raw mode")
-        elif s and p:
-            expected = (
-                ValueError,
-                "packed=True requires a materialized managed result",
-            )
-        controls = dict(raw=r, native=n, stream=s, packed=p)
-        sample = images[:1]
+    stream_states = (False, True) if stream else (False,)
+    packed_states = (False, True) if packed else (False,)
+    for selected_mode, streaming, packing in itertools.product(mode, stream_states, packed_states):
+        controls = dict(mode=selected_mode, stream=streaming, packed=packing)
+        sample, count = (video, video_count) if streaming and (
+            selected_mode in {"managed", "native"} or model.native_source
+        ) else (images[:1], 1)
         yield (
-            f"modes/r{int(r)}n{int(n)}s{int(s)}p{int(p)}",
-            lambda c=controls, s_img=sample: predict(s_img, len(s_img), **c),
-            expected,
+            f"modes/{selected_mode}/s{int(streaming)}p{int(packing)}",
+            lambda sample=sample, count=count, controls=controls: predict(sample, count, **controls),
+            None,
             None,
         )
 
-    supports_model_stream = "stream" in model.metadata.get("model", {})
-    raw_ms_off_skip = (
-        disabled_reason("raw")
-        if not raw
-        else (None if supports_model_stream else "Backend does not register model_stream")
-    )
-    yield (
-        "modes/raw_model_stream_off",
-        lambda: predict(images[:1], 1, raw=True, model_stream=False),
-        None,
-        raw_ms_off_skip,
-    )
-    raw_ms_on_skip = (
-        disabled_reason("raw")
-        if not raw
-        else (
-            disabled_reason("stream")
-            if not stream
-            else (
-                None
-                if supports_model_stream
-                else "Backend does not register model_stream"
+    for invalid_mode in ("raw", "hybrid"):
+        if invalid_mode in mode:
+            yield (
+                f"state/{invalid_mode}_reader_options",
+                lambda invalid_mode=invalid_mode: predict(images[:1], mode=invalid_mode, workers=1),
+                (ValueError, f"unavailable in {invalid_mode} mode"),
+                None,
             )
-        )
-    )
-    yield (
-        "modes/raw_model_stream_on",
-        lambda: predict(images[:1], 1, raw=True, model_stream=True),
-        None,
-        raw_ms_on_skip,
-    )
-
-    locked_model_group = model.metadata.get("flags", {}).get("model") is False
-    if supports_model_stream:
-        non_raw_ms_skip = (
-            disabled_reason("native")
-            if not native
-            else (
-                None
-                if locked_model_group
-                else "Model group is mutable at prediction time"
-            )
-        )
-        yield (
-            "modes/native_model_stream_rejected",
-            lambda: predict(images[:1], 1, native=True, model_stream=True),
-            (ValueError, "locked at predict time")
-            if non_raw_ms_skip is None
-            else None,
-            non_raw_ms_skip,
-        )
-
-    def raw_execution_locks():
-        for label, bad_controls in (
-            ("batch", {"batch": 2}),
-            ("workers", {"workers": 2}),
-            ("prefetch", {"prefetch": 2}),
-            ("vid_stride", {"vid_stride": 2}),
-            ("max_frames", {"max_frames": 5}),
-        ):
-            try:
-                model.predict(images[:2], raw=True, verbose=False, **bad_controls)
-            except ValueError as err:
-                if "unavailable in raw mode" not in str(err):
-                    raise
-            else:
-                raise AssertionError(
-                    f"Raw mode unexpectedly accepted execution control {label}"
-                )
-        return {"raw_execution_locks": True}
-
-    yield (
-        "modes/raw_execution_locks",
-        raw_execution_locks,
-        None,
-        None if raw else disabled_reason("raw"),
-    )
 
     image_count = len(images)
 
@@ -1116,9 +1064,9 @@ def _cases(
             next(iter(result))
         finally:
             result.close()
-        if native:
+        if "native" in mode:
             nat_stream = model.predict(
-                images[:2], native=True, stream=True, verbose=False, **options
+                images[:2], mode="native", stream=True, verbose=False, **options
             )
             try:
                 next(iter(nat_stream))
@@ -1197,17 +1145,12 @@ def _validate_compatibility(
     modules,
     options,
     *,
-    raw=True,
-    native=True,
+    mode=MODES,
     stream=True,
     packed=True,
 ):
-    for name, value in (
-        ("raw", raw),
-        ("native", native),
-        ("stream", stream),
-        ("packed", packed),
-    ):
+    select_modes(mode)
+    for name, value in (("stream", stream), ("packed", packed)):
         validators.validate_type(value, bool, name)
     for name, value in (("iterations", iterations), ("warmup", warmup)):
         if value is not None:
@@ -1231,6 +1174,10 @@ def _validate_compatibility(
     forbidden = set(options) & {
         "raw",
         "native",
+        "mode",
+        "model_stream",
+        "indexed",
+        "sample_rate",
         "stream",
         "packed",
         "batch",
@@ -1277,8 +1224,7 @@ def compatibility(
     iterations,
     warmup,
     options,
-    raw=True,
-    native=True,
+    mode=MODES,
     stream=True,
     packed=True,
     max_log_lines=25,
@@ -1291,6 +1237,7 @@ def compatibility(
     cache_dir=None,
     timeout=600,
 ):
+    mode = select_modes(mode)
     _validate_logging(max_log_lines, log_interval, log_timezone, log_color)
     _validate_output_saving(save_outputs, preset, modules, save)
     if preset != "compatibility":
@@ -1303,8 +1250,7 @@ def compatibility(
         seed,
         modules,
         options,
-        raw=raw,
-        native=native,
+        mode=mode,
         stream=stream,
         packed=packed,
     )
@@ -1317,6 +1263,7 @@ def compatibility(
         validators.validate_type(value, bool, name)
     if resume and save is None:
         raise ValueError("resume requires a save directory")
+    _validate_msp_resume(save, resume)
     options = dict(options)
     if "prompt" not in options and model.predict_config.get("prompt") is None:
         if "GroundingDino" in model.class_name or (
@@ -1339,16 +1286,15 @@ def compatibility(
             raise FileExistsError("Benchmark checkpoint exists; use resume=True")
         video, video_count = _video(video_source, return_count=True)
         manifest = {
-            "inference_contract": "raw-forward-native-media-l1-v2",
-            "compatibility_contract": "l1-rnsp-v2",
+            "inference_contract": "unified-inference-v1",
+            "compatibility_contract": _MSP_CONTRACT,
             "concurrency_contract": "instance-isolated-v1",
-            "runtime_policy": "single-runtime-per-model-v1",
+            "runtime_policy": "runtime-seed-grid-v1",
             "preset": preset,
             "save_outputs": save_outputs,
             "modules": selected,
             "compatibility_flags": {
-                "raw": raw,
-                "native": native,
+                "mode": list(mode),
                 "stream": stream,
                 "packed": packed,
             },
@@ -1387,6 +1333,9 @@ def compatibility(
             timeout=timeout,
         )
         try:
+            store.progress.event("INFO", "Compatibility benchmark | MSP")
+            candidate = 0
+            total_candidates = len(mode) * (2 if stream else 1) * (2 if packed else 1)
             with model._isolated_prediction_state():
                 for name, action, expected, skip in _cases(
                     model,
@@ -1400,15 +1349,21 @@ def compatibility(
                     modules=selected,
                     save_outputs=save_outputs,
                     video_count=video_count,
-                    raw=raw,
-                    native=native,
+                    mode=mode,
                     stream=stream,
                     packed=packed,
                 ):
                     if name.split("/")[0] in selected:
                         # Every module starts from the caller's original state.
                         with model._isolated_prediction_state(), _seeded(seed):
-                            store.case(name, action, expected=expected, skip=skip)
+                            controls = position = None
+                            if name.startswith("modes/"):
+                                _, selected_mode, flags = name.split("/")
+                                controls = dict(mode=selected_mode, stream=flags[1] == "1", packed=flags[3] == "1")
+                                candidate += 1
+                                position = (candidate, total_candidates)
+                            store.case(name, action, expected=expected, skip=skip,
+                                       controls=controls, position=position)
             store.report["complete"] = True
             store.report["passed"] = not any(
                 r["status"] not in _REUSE | {"UNSUPPORTED", "SKIP"}
@@ -1424,8 +1379,7 @@ def compatibility(
             store.report["coverage"] = {
                 "modules": selected,
                 "enabled_axes": {
-                    "raw": raw,
-                    "native": native,
+                    "mode": list(mode),
                     "stream": stream,
                     "packed": packed,
                 },
@@ -1440,14 +1394,19 @@ def compatibility(
                     for r in cases
                     if r.get("status") not in _REUSE | {"UNSUPPORTED", "SKIP"}
                 ),
+                "modes": _mode_counts(cases),
                 "full_l1_coverage": (
-                    selected == list(MODULES) and raw and native and stream and packed
+                    set(selected) == set(MODULES) and set(mode) == set(MODES) and stream and packed
                 ),
             }
             store.flush()
             files.save(
                 root / "summary.json", store.report, overwrite=True, verbose=False
             )
+            store.progress.event("COMP", "Compatibility cases completed")
+            for selected_mode, counts_by_status in store.report["coverage"]["modes"].items():
+                counts_text = " | ".join(f"{key}={value}" for key, value in counts_by_status.items())
+                store.progress.event("SUM", f"{selected_mode.capitalize()} | {counts_text}")
             return store.report
         finally:
-            store.close()
+            store.close(emit_completion=False)

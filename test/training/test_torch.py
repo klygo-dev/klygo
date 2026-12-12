@@ -7,9 +7,8 @@ import math
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import numpy as np
 from klygo import files, training, reports, graphics
@@ -36,19 +35,14 @@ class TestTorchTraining(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = files.path(self.temporary.name)
-        self.writer_module = None
         original_import = builtins.__import__
 
-        def optional_import(name, *args, **kwargs):
+        def import_without_tensorboard(name, *args, **kwargs):
             if name == "torch.utils.tensorboard":
-                if self.writer_module is None:
-                    raise ImportError(
-                        "TensorBoard intentionally unavailable in this test"
-                    )
-                return self.writer_module
+                raise AssertionError("Torch training must not import TensorBoard")
             return original_import(name, *args, **kwargs)
 
-        self.import_patch = patch("builtins.__import__", side_effect=optional_import)
+        self.import_patch = patch("builtins.__import__", side_effect=import_without_tensorboard)
         self.import_patch.start()
         self.addCleanup(self.import_patch.stop)
 
@@ -108,6 +102,7 @@ class TestTorchTraining(unittest.TestCase):
         self.assertEqual(checkpoint["format_version"], 1)
         self.assertEqual(checkpoint["backend"], "torch")
         self.assertFalse(files.exists(self.root / "run/tensorboard"))
+        self.assertTrue(files.is_file(self.root / "run/results.csv"))
 
     def test_classification_and_segmentation_with_default_steps(self):
         for task in ("classification", "segmentation"):
@@ -609,21 +604,17 @@ class TestTorchTraining(unittest.TestCase):
             with self.subTest(options=index), self.assertRaises(ValueError):
                 self.run_training(output=self.root / f"metric{index}", **options)
 
-    def test_callback_failure_closes_writer_and_restores_model_mode(self):
+    def test_callback_failure_restores_model_mode(self):
         model, loader, optimizer = self.fixture()
         model.eval()
-        writer = Mock()
-        module = SimpleNamespace(SummaryWriter=Mock(return_value=writer))
 
         def fail(*args, **kwargs):
             raise RuntimeError("callback failure")
 
-        self.writer_module = module
         with self.assertRaisesRegex(RuntimeError, "callback failure"):
             training.torch.train(
                 model, loader, optimizer, train_step=fail, output=self.root / "failure"
             )
-        writer.close.assert_called_once()
         self.assertFalse(model.training)
 
     def test_metadata_serialization_collisions_and_wrong_optimizer(self):

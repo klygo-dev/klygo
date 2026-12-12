@@ -13,7 +13,7 @@ import time
 import unittest
 from pathlib import Path
 
-from klygo import environments, files
+from klygo import archive, environments, files
 
 
 ALL_PROFILES = [
@@ -74,67 +74,21 @@ def run_files_unittest() -> dict:
 
 
 def run_real_downloads(tmp_root: Path) -> dict:
+    sources = {
+        "github_direct": "https://raw.githubusercontent.com/klygo-dev/klygo/improvements_and_optimization/klygo/validators/__init__.py",
+        "github_archive": "https://github.com/klygo-dev/klygo/archive/refs/heads/improvements_and_optimization.zip",
+        "huggingface_direct": "https://huggingface.co/facebook/detr-resnet-50/resolve/main/config.json",
+    }
     results = {}
-
-    # 1. GitHub direct subdirectory + archive
-    try:
-        gh_dir = tmp_root / "gh_direct"
-        files.download(
-            "https://github.com/klygo-dev/klygo/tree/improvements_and_optimization/klygo/validators",
-            destination=gh_dir,
-            mode="direct",
-            revision="improvements_and_optimization",
-            verbose=False,
-        )
-        ok_direct = (gh_dir / "__init__.py").is_file()
-        results["github_direct"] = {"status": "PASS" if ok_direct else "FAIL"}
-    except Exception as exc:
-        results["github_direct"] = {"status": "FAIL", "error": f"{type(exc).__name__}: {exc}"}
-
-    try:
-        gh_arch = tmp_root / "gh_archive"
-        files.download(
-            "https://github.com/klygo-dev/klygo",
-            destination=gh_arch,
-            mode="archive",
-            revision="improvements_and_optimization",
-            extract=True,
-            keep_archive=False,
-            verbose=False,
-        )
-        results["github_archive"] = {"status": "PASS" if any(gh_arch.iterdir()) else "FAIL"}
-    except Exception as exc:
-        results["github_archive"] = {"status": "FAIL", "error": f"{type(exc).__name__}: {exc}"}
-
-    # 2. Hugging Face Hub (if huggingface_hub available)
-    try:
-        hf_out = tmp_root / "hf_model"
-        files.download(
-            "https://huggingface.co/facebook/detr-resnet-50",
-            destination=hf_out,
-            allow_patterns=["config.json"],
-            verbose=False,
-        )
-        results["huggingface_selective"] = {
-            "status": "PASS" if (hf_out / "config.json").is_file() else "FAIL"
-        }
-    except ImportError as exc:
-        results["huggingface_selective"] = {"status": "SKIP", "reason": str(exc)}
-    except Exception as exc:
-        results["huggingface_selective"] = {"status": "FAIL", "error": f"{type(exc).__name__}: {exc}"}
-
-    # 3. Google Drive public link (best effort)
-    try:
-        gd_out = tmp_root / "gdrive_pub"
-        files.download(
-            "https://drive.google.com/file/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs/view",
-            destination=gd_out,
-            verbose=False,
-        )
-        results["gdrive_public"] = {"status": "PASS" if any(gd_out.iterdir()) else "FAIL"}
-    except Exception as exc:
-        results["gdrive_public"] = {"status": "FAIL", "error": f"{type(exc).__name__}: {exc}"}
-
+    for name, url in sources.items():
+        destination = tmp_root / name
+        try:
+            downloaded = files.download(url, destination, verbose=False, return_path=True)
+            if name == "github_archive":
+                archive.extract(downloaded, destination, verbose=False)
+            results[name] = {"status": "PASS"}
+        except Exception as exc:
+            results[name] = {"status": "FAIL", "error": f"{type(exc).__name__}: {exc}"}
     return results
 
 
@@ -206,7 +160,7 @@ def provision_and_test_profiles(env_root: Path, profiles_to_test: list[str]) -> 
                     f"m = models.load({model_id!r}, device={dev_expr}{extra_load})\n"
                     "img = Image.new('RGB', (128, 128))\n"
                     f"out_m = m.predict(img{pred_args})\n"
-                    f"out_n = m.predict(img{pred_args}, native=True)\n"
+                    f"out_n = m.predict(img{pred_args}, mode='native')\n"
                     "print({'env': m.env, 'managed_n': len(out_m), 'native_ok': out_n is not None})\n"
                 )
                 proc = subprocess.run(

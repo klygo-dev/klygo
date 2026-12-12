@@ -10,7 +10,7 @@ No custom Dataset class or datasets.load() is needed. The older
 Install compatible Torch/Torchvision and pycocotools:
 
 ```bash
-python -m pip install -e ".[torchvision,training-reports]"
+python -m pip install -e ".[torchvision]"
 python -m pip install pycocotools
 ```
 
@@ -179,7 +179,6 @@ artifacts/runs/faster-rcnn/
   train.log
   weights/best.pth
   weights/last.pth
-  tensorboard/          # events only when TensorBoard is available
 ```
 
 ## Reload and reports

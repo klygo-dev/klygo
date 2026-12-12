@@ -91,7 +91,7 @@ class MMDetRTMDetDetect(Detector):
         """Run test_step, including the model-owned data_preprocessor, once."""
 
         kwargs.pop("verbose", None)
-        self.prompt_hook(prompt, names=self.names)
+        self._class_prompt(prompt)
         records = self.transform_hook(images)
         inputs = self.input_hook(records)
 

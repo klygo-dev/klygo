@@ -54,9 +54,9 @@ These small synthetic measurements cannot establish production throughput gains.
 
 | Case | Before median (ms) | After median (ms) | Before Python peak (bytes) | After Python peak (bytes) |
 | --- | ---: | ---: | ---: | ---: |
-| `native=True,stream=False` | 132.42 | 103.59 | 121174 | 120889 |
+| `mode="native",stream=False` | 132.42 | 103.59 | 121174 | 120889 |
 | `native=False,stream=True` | 144.86 | 125.56 | 265021 | 262990 |
-| `native=True,stream=True` | 122.24 | 109.30 | 114202 | 112625 |
+| `mode="native",stream=True` | 122.24 | 109.30 | 114202 | 112625 |
 | `native=False,stream=False` | 146.65 | 123.23 | 259094 | 259269 |
 
 The observed medians decreased by approximately 11–22% in this single local

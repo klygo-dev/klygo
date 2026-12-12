@@ -2,7 +2,7 @@
 
 These entries construct named model architectures and load official pretrained
 weights by default. All inherit `models.Detector`, use shared input/prompt/output
-hooks and preserve the backend forward output when `native=True`.
+hooks and preserve the backend forward output when `mode="native"`.
 
 | Model ID for models.load | Wrapper | Actual model |
 | --- | --- | --- |
@@ -215,7 +215,7 @@ and [KerasCV YOLOv8](https://keras.io/examples/vision/yolov8/).
 from PIL import Image
 
 image = Image.open("image.jpg").convert("RGB")
-raw = detector.predict(image, native=True, verbose=False)
+raw = detector.predict(image, mode="native", verbose=False)
 ```
 
 Native mode retains input preparation and skips Klygo output conversion and
@@ -309,7 +309,7 @@ from klygo import models
 
 detector = models.load("super-gradients/yolo-nas-s", device="cpu")
 results = detector.predict("image.jpg", threshold=0.3, iou=0.6, post_fp16=False)
-raw = detector.predict("image.jpg", native=True)
+raw = detector.predict("image.jpg", mode="native")
 ```
 
 Native returns the original ImagesDetectionPrediction. `threshold` maps to `conf`;
@@ -331,7 +331,7 @@ from klygo import models
 
 detector = models.load("rfdetr/nano", device="cpu")
 results = detector.predict("image.jpg", threshold=0.5, post_antialias=False)
-raw = detector.predict("image.jpg", native=True)
+raw = detector.predict("image.jpg", mode="native")
 ```
 
 The wrapper instantiates the named native RFDETR class. Native mode preserves

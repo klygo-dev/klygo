@@ -5,7 +5,9 @@ via media.load, batching loop, progress bar tracking, external timing, hardware 
 export, and benchmark workflows.
 """
 
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
+from contextvars import ContextVar
+import inspect
 from concurrent.futures import Future, ThreadPoolExecutor
 from copy import copy
 from collections import deque
@@ -19,6 +21,11 @@ import PIL.Image
 
 from klygo.models.base import BaseModel
 from klygo.models import utils
+from klygo.models.errors import InvalidConfigError
+from klygo.models.detection._inference import (
+    BACKEND_INPUT, UnsupportedInference, backend_source_supported,
+    select_modes, validate_capability, validate_execution,
+)
 from klygo.models.detection.results import Detection, Detections
 from klygo.models.detection.hooks import ClassPrompt, TextPrompt
 from klygo.utils.progress import ProgressBar
@@ -27,6 +34,7 @@ from klygo import validators
 __all__ = ["Detector"]
 
 _UNSET = object()
+_FORWARD_PROMPT = ContextVar("klygo_forward_prompt", default=None)
 _CACHED_MODULES: Optional[tuple[Any, Any, Any, Any]] = None
 
 
@@ -309,6 +317,9 @@ class Detector(BaseModel):
 
     input_format: str = "pil"
     native_source: bool = False
+    _supports_hybrid = False
+    _supports_backend_stream = False
+    _supports_backend_batch = False
     _supports_device_map = False
 
     def __init__(
@@ -351,67 +362,57 @@ class Detector(BaseModel):
         self,
         source: Any,
         prompt: Any = _UNSET,
-        batch: int = 1,
-        workers: int = 1,
-        prefetch: int = 1,
-        vid_stride: int = 1,
-        max_frames: Optional[int] = None,
+        batch: int = _UNSET,
+        workers: int = _UNSET,
+        prefetch: int = _UNSET,
+        vid_stride: int = _UNSET,
+        max_frames: Optional[int] = _UNSET,
         verbose: bool = True,
-        stream: bool = False,
-        native: bool = False,
-        packed: bool = False,
-        raw: bool = False,
+        stream: bool = _UNSET,
+        *,
+        mode: str = "managed",
+        packed: bool = _UNSET,
+        indexed: bool = _UNSET,
+        sample_rate: int = _UNSET,
         **kwargs,
     ) -> Any:
-        """Predict with remembered inference options and independent result metadata.
+        """Predict with independently selectable input and output ownership.
 
-        Omitted prompt reuses the previous prompt; explicit None clears it.
-        Execution controls are never remembered. Lazy streams capture their
-        configuration at invocation. Each instance supports one active session;
-        complete or close its stream before another operation on that instance.
+        Managed and native use the Klygo reader. Hybrid and raw pass the original
+        source to the backend. Managed and hybrid return Detections. Native
+        returns one unchanged payload per prepared batch, and raw returns the
+        backend payload directly when materialized.
 
-        Raw passes the original source to forward(native=True), bypassing only
-        the base media pipeline. Native shares Managed's prepared batches and
-        returns each forward payload unchanged: one batch is unwrapped, multiple
-        batches form a list, and streaming yields one payload per batch.
-        Camera indexes, video stream URLs, and GStreamer pipelines use the
-        shared media loader with stream=True in Managed and Native modes.
+        Omitted prompt reuses the previous prompt. Explicit None clears it.
+        Execution controls are never remembered. Exhaust or close the result
+        stream before another operation on the same instance.
         """
-        validators.validate_count(batch, "batch")
-        validators.validate_count(workers, "workers", minimum=0)
-        validators.validate_count(prefetch, "prefetch", minimum=0)
-        validators.validate_count(vid_stride, "vid_stride")
-        if max_frames is not None:
-            validators.validate_count(max_frames, "max_frames")
         validators.validate_type(verbose, bool, "verbose")
-        validators.validate_type(stream, bool, "stream")
-        validators.validate_type(native, bool, "native")
-        validators.validate_type(packed, bool, "packed")
-        validators.validate_type(raw, bool, "raw")
-        if raw and native:
-            raise ValueError("raw=True and native=True are mutually exclusive")
-        if packed and (raw or native):
-            raise ValueError("packed=True requires a materialized managed result")
-        if raw:
-            if stream:
-                raise ValueError("stream=True is unavailable in raw mode")
-            return self._predict_raw(
-                source,
-                prompt=prompt,
-                batch=batch,
-                workers=workers,
-                prefetch=prefetch,
-                vid_stride=vid_stride,
-                max_frames=max_frames,
-                verbose=verbose,
-                kwargs=kwargs,
+        if vid_stride is not _UNSET:
+            if sample_rate is not _UNSET:
+                raise InvalidConfigError("Pass only one of sample_rate and vid_stride")
+            sample_rate = vid_stride
+        supplied = dict(batch=batch, workers=workers, prefetch=prefetch,
+                        sample_rate=sample_rate, max_frames=max_frames,
+                        indexed=indexed, stream=stream, packed=packed)
+        execution = validate_execution(self, source, mode, supplied, kwargs, _UNSET)
+        stream, packed = execution["stream"], execution["packed"]
+        metadata, prompts = self._resolve_prediction(prompt, kwargs)
+        validate_capability(
+            self, source, mode, stream=stream, packed=packed, explicit_batch=batch is not _UNSET,
+        )
+        if mode in BACKEND_INPUT:
+            backend_options = {"stream": stream} if self._supports_backend_stream else {}
+            if batch is not _UNSET:
+                backend_options["batch"] = batch
+            return self._predict_backend(
+                source, metadata, prompts, mode=mode, stream=stream, packed=packed,
+                verbose=verbose, backend_options=backend_options,
             )
 
-        stream = stream or bool(getattr(source, "is_stream", False))
-        if stream and packed:
-            raise ValueError("packed=True requires a materialized managed result")
-
-        metadata, prompts = self._resolve_prediction(prompt, kwargs)
+        native = mode == "native"
+        batch, workers, prefetch = (execution[key] for key in ("batch", "workers", "prefetch"))
+        vid_stride, max_frames = execution["sample_rate"], execution["max_frames"]
         pixel_backend = "opencv" if self.input_format == "bgr" else "pil"
         images, is_single = utils.resolve_images(
             source,
@@ -420,49 +421,39 @@ class Detector(BaseModel):
             stream=stream,
             pixel_backend=pixel_backend,
             copy_pil=(self.input_format == "pil"),
+            indexed=execution["indexed"],
         )
         source_type = getattr(images, "source_type", "image" if is_single else "frames")
         previous = self._snapshot_prediction_state()
+        previous_config = self._predict_config
         try:
             with self._use_metadata(metadata):
-                names = self._prepare_prediction(prompts)
+                names, prepared_prompt = self._session_prompt(prompts)
             if not stream:
                 frames = []
                 prediction_snapshot = self._config_snapshot(metadata, prompts)
-                with self._prediction_session(metadata) as infer:
-                    with ProgressBar(
-                        total=len(images),
-                        desc="Predict",
-                        unit="frame",
-                        verbose=verbose,
-                        colour="cyan",
-                    ) as progress:
-                        offset = 0
-                        for part, prepared in _prepared_batches(
-                            images,
-                            batch,
-                            workers,
-                            prefetch,
-                            input_format=self.input_format,
-                        ):
-                            output = self._infer_batch(
-                                part,
-                                prompts,
-                                metadata,
-                                offset * vid_stride,
-                                vid_stride,
-                                prepared_images=prepared,
-                                prediction_snapshot=prediction_snapshot,
-                                inference=infer,
-                                vocabulary=names,
-                                native=native,
-                            )
-                            if native:
-                                frames.append(output)
-                            else:
-                                frames.extend(output)
-                            progress.update(len(part))
-                            offset += len(part)
+                with (
+                    self._prediction_session(metadata) as infer,
+                    closing(_prepared_batches(images, batch, workers, prefetch, self.input_format)) as batches,
+                    ProgressBar(
+                        total=len(images), desc="Predict", unit="frame",
+                        verbose=verbose, colour="cyan",
+                    ) as progress,
+                ):
+                    offset = 0
+                    for part, prepared in batches:
+                        output = self._infer_batch(
+                            part, prompts, metadata, offset * vid_stride, vid_stride,
+                            prepared_images=prepared, prediction_snapshot=prediction_snapshot,
+                            inference=infer, vocabulary=names, prepared_prompt=prepared_prompt,
+                            native=native,
+                        )
+                        if native:
+                            frames.append(output)
+                        else:
+                            frames.extend(output)
+                        progress.update(len(part))
+                        offset += len(part)
                 result = (
                     (frames[0] if len(frames) == 1 else frames)
                     if native
@@ -478,6 +469,11 @@ class Detector(BaseModel):
         except Exception:
             self._restore_prediction_state(previous)
             raise
+        finally:
+            if not stream:
+                reader = getattr(images, "reader", None)
+                if reader is not None:
+                    reader.close()
 
         self._remember_prediction(metadata, prompts)
         if not stream:
@@ -494,10 +490,11 @@ class Detector(BaseModel):
         def generate():
             offset = 0
             try:
-                with self._prediction_session(metadata) as session_infer:
-                    for part, prepared in _prepared_batches(
-                        images, batch, workers, prefetch, input_format=self.input_format
-                    ):
+                with (
+                    self._prediction_session(metadata) as session_infer,
+                    closing(_prepared_batches(images, batch, workers, prefetch, self.input_format)) as batches,
+                ):
+                    for part, prepared in batches:
                         if offset == 0 and stream_metadata is not None:
                             stream_metadata["fps"] = getattr(images, "fps", 30.0)
                         frames = self._infer_batch(
@@ -510,6 +507,7 @@ class Detector(BaseModel):
                             prediction_snapshot=prediction_snapshot,
                             inference=session_infer,
                             vocabulary=names,
+                            prepared_prompt=prepared_prompt,
                             native=native,
                         )
                         if native:
@@ -518,6 +516,7 @@ class Detector(BaseModel):
                             yield from frames
                         offset += len(part)
             except Exception:
+                self._predict_config = previous_config
                 self._restore_prediction_state(previous)
                 raise
             finally:
@@ -549,59 +548,82 @@ class Detector(BaseModel):
         verbose: bool = True,
         **kwargs,
     ) -> Any:
-        """Compatibility alias for predict(raw=True); no base media processing."""
+        """Compatibility alias for predict(source, mode="raw")."""
         del metadata
-        return self.predict(source, prompt=prompt, raw=True, verbose=verbose, **kwargs)
+        return self.predict(source, prompt=prompt, mode="raw", verbose=verbose, **kwargs)
 
-    def _predict_raw(
-        self,
-        source: Any,
-        *,
-        prompt: Any,
-        batch: int,
-        workers: int,
-        prefetch: int,
-        vid_stride: int,
-        max_frames: Optional[int],
-        verbose: bool,
-        kwargs: Dict[str, Any],
-    ) -> Any:
-        """Bypass base preparation while keeping forward, hooks and prediction state."""
-        if workers != 1 or prefetch != 1:
-            raise ValueError("workers and prefetch are unavailable in raw mode")
+    def _validate_backend_source(self, source, mode):
+        if not backend_source_supported(source, paths=self.native_source):
+            raise UnsupportedInference(f"{type(self).__name__} cannot use this source in {mode} mode")
 
-        locked = []
-        if batch != 1:
-            locked.append("batch")
-        if vid_stride != 1:
-            locked.append("vid_stride")
-        if max_frames is not None:
-            locked.append("max_frames")
-        if locked:
-            names = ", ".join(locked)
-            raise ValueError(
-                f"{names} are unavailable in raw mode; use registered model parameters"
-            )
+    def _decode_backend_frame(self, result, source, index, names):
+        raise UnsupportedInference(f"{type(self).__name__} does not declare hybrid metadata")
 
-        metadata, prompts = self._resolve_prediction(prompt, kwargs, runtime=False)
+    def _predict_backend(self, source, metadata, prompts, *, mode, stream, packed, verbose, backend_options):
+        """Dispatch to the backend once and optionally decode each native result."""
         previous = self._snapshot_prediction_state()
-        try:
-            with self._use_metadata(metadata):
-                self._prepare_prediction(prompts)
-                with self._prediction_session(metadata) as infer:
-                    import inspect
+        previous_config = self._predict_config
+        with self._use_metadata(metadata):
+            names, prepared_prompt = self._session_prompt(prompts)
+        snapshot = self._config_snapshot(metadata, prompts)
 
-                    call_options = {"native": True}
+        @contextmanager
+        def payload():
+            try:
+                with self._prediction_session(metadata) as infer:
                     parameters = inspect.signature(infer).parameters
+                    options = {**backend_options, "native": True}
                     if "verbose" in parameters or any(
-                        item.kind == inspect.Parameter.VAR_KEYWORD
-                        for item in parameters.values()
+                        item.kind == inspect.Parameter.VAR_KEYWORD for item in parameters.values()
                     ):
-                        call_options["verbose"] = verbose
-                    result = infer(images=source, prompt=prompts, **call_options)
-        except Exception:
-            self._restore_prediction_state(previous)
-            raise
+                        options["verbose"] = verbose
+                    with self._use_metadata(metadata), self._forward_prompt(prepared_prompt):
+                        result = infer(images=source, prompt=utils.clone_value(prompts), **options)
+                    try:
+                        yield result
+                    finally:
+                        close = getattr(result, "close", None)
+                        if (stream or mode == "hybrid") and callable(close):
+                            close()
+            except Exception:
+                self._predict_config = previous_config
+                self._restore_prediction_state(previous)
+                raise
+
+        def decode(result, index):
+            frame = self._decode_backend_frame(result, source, index, names)
+            self._bind_vocabulary(frame, names)
+            self._annotate_frame(frame, metadata, prompts, snapshot)
+            return frame
+
+        def generate():
+            with payload() as result:
+                iterator = iter(result)
+                try:
+                    index = 0
+                    while True:
+                        with self._use_metadata(metadata), self._forward_prompt(prepared_prompt):
+                            try:
+                                row = next(iterator)
+                            except StopIteration:
+                                return
+                        yield row if mode == "raw" else decode(row, index)
+                        index += 1
+                finally:
+                    close = getattr(iterator, "close", None)
+                    if iterator is not result and callable(close):
+                        close()
+
+        if stream:
+            result = generate()
+            if mode == "hybrid":
+                result = Detections(result, stream=True)
+        else:
+            with payload() as result:
+                if mode == "hybrid":
+                    result = Detections(
+                        [decode(row, index) for index, row in enumerate(result)], packed=packed,
+                    )
         self._remember_prediction(metadata, prompts)
         return result
 
@@ -682,8 +704,7 @@ class Detector(BaseModel):
         prefetch: Any = None,
         stream: Any = _UNSET,
         paths: Any = None,
-        raw: Any = _UNSET,
-        native: Any = _UNSET,
+        mode: Any = _UNSET,
         packed: Any = _UNSET,
         **kwargs,
     ) -> Dict[str, Any]:
@@ -692,7 +713,7 @@ class Detector(BaseModel):
         Parameters
         ----------
         source : object, optional
-            Finite image source. Compatibility requires exactly 16 supplied real images.
+            Finite image source. Compatibility requires at least two supplied images.
         prompt : object, optional
             Registered model prompt; omission retains the current prompt.
         iterations, warmup : int, optional
@@ -711,7 +732,8 @@ class Detector(BaseModel):
             prediction contracts through independently selectable modules. Representative
             compares raw/native/managed paths and mAP; source=None uses COCO128.
         video_source : path-like, optional
-            Compatibility video containing exactly 32 decoded frames. A real video must be supplied; no synthetic fallback is generated.
+            Compatibility video containing at least five decoded frames.
+            Omit both sources to use the default real-image and video workload.
         modules : sequence of str, optional
             Compatibility module names. See the benchmark reference for choices.
         seed : int or list of int, default=42
@@ -744,8 +766,12 @@ class Detector(BaseModel):
         batch, workers, prefetch : int or list of int, optional
             Representative batch/scheduling grid, defaulting to one each.
             Workers and prefetch may be zero. Native/Managed use scheduling; Raw uses external batches.
+        mode : str or sequence of str, optional
+            Compatibility mode selection. Defaults to all four inference modes.
         stream : bool or list of bool, optional
-            Representative managed modes; omission measures both False and True.
+            Compatibility True covers both states. Representative retains its streaming grid.
+        packed : bool, default=True
+            Compatibility True covers both states. False covers non-packed only.
         paths : sequence of str, optional
             Representative paths; defaults to raw, native and managed.
         **kwargs : object
@@ -792,6 +818,9 @@ class Detector(BaseModel):
                 "log_color": log_color,
                 "cache": cache,
                 "cache_dir": cache_dir,
+                "mode": mode,
+                "stream": stream,
+                "packed": packed,
             },
             default_preset=None,
             unset=_UNSET,
@@ -820,35 +849,16 @@ class Detector(BaseModel):
         compat_flags = {}
         if preset == "compatibility":
             compat_flags = {
-                "raw": True if raw is _UNSET else raw,
-                "native": True if native is _UNSET else native,
-                "stream": True if stream is _UNSET else stream,
-                "packed": True if packed is _UNSET else packed,
+                "mode": list(select_modes(cfg["mode"])),
+                "stream": cfg["stream"],
+                "packed": cfg["packed"],
             }
-            for flag_name, flag_val in compat_flags.items():
-                validators.validate_type(flag_val, bool, flag_name)
-            if isinstance(seed, (list, tuple)):
-                raise ValueError(
-                    "Compatibility requires a single integer seed, not a sequence"
-                )
-            validators.validate_type(seed, int, "seed")
-            if isinstance(seed, bool) or not 0 <= seed < 2**32:
-                raise ValueError("seed must be an integer between 0 and 2**32-1")
-            for rt_key, rt_val in (
-                ("device", device),
-                ("dtype", dtype),
-                ("device_map", device_map),
-            ):
-                if isinstance(rt_val, (list, tuple)):
-                    raise ValueError(
-                        f"Compatibility accepts a single {rt_key} configuration, not a sequence"
-                    )
+            for flag_name in ("stream", "packed"):
+                validators.validate_type(compat_flags[flag_name], bool, flag_name)
             rep_stream = None
         else:
-            if raw is not _UNSET or native is not _UNSET or packed is not _UNSET:
-                raise ValueError(
-                    "raw, native, and packed coverage flags require preset='compatibility'"
-                )
+            if mode is not _UNSET or packed is not _UNSET:
+                raise ValueError("mode and packed coverage require preset='compatibility'")
             rep_stream = None if stream is _UNSET else stream
         _seeds(seed)
         performance_controls = (target, batch, workers, prefetch, rep_stream, paths)
@@ -1118,6 +1128,7 @@ class Detector(BaseModel):
         prediction_snapshot: Optional[Dict[str, Any]] = None,
         inference: Any = None,
         vocabulary: Optional[Dict[int, str]] = None,
+        prepared_prompt: Any = _UNSET,
         native: bool = False,
     ) -> Any:
         with (
@@ -1128,9 +1139,9 @@ class Detector(BaseModel):
                 else self._prediction_session(metadata)
             ) as infer,
         ):
-            names = (
-                self._prepare_prediction(prompt) if vocabulary is None else vocabulary
-            )
+            if vocabulary is None:
+                vocabulary, prepared_prompt = self._session_prompt(prompt)
+            names = vocabulary
             start = time.perf_counter()
             prepared = (
                 prepared_images
@@ -1139,11 +1150,12 @@ class Detector(BaseModel):
             )
             if len(prepared) != len(images):
                 raise ValueError("prepared image count must match source image count")
-            if native:
-                return infer(
-                    images=prepared, prompt=utils.clone_value(prompt), native=True
-                )
-            raw = list(infer(images=prepared, prompt=utils.clone_value(prompt)))
+            with self._forward_prompt(prepared_prompt):
+                if native:
+                    return infer(
+                        images=prepared, prompt=utils.clone_value(prompt), native=True
+                    )
+                raw = list(infer(images=prepared, prompt=utils.clone_value(prompt)))
             elapsed = (time.perf_counter() - start) * 1000 / max(1, len(images))
             if len(raw) != len(images):
                 raise ValueError(
@@ -1153,7 +1165,6 @@ class Detector(BaseModel):
             frames = []
             lat_ms = round(elapsed, 2)
             fps_val = round(1000 / max(elapsed, 0.001), 1)
-            base_post = dict(metadata.get("post", {}))
             pred_snapshot = (
                 prediction_snapshot
                 if prediction_snapshot is not None
@@ -1165,19 +1176,20 @@ class Detector(BaseModel):
                     result, image, offset + index * frame_step, lat_ms, fps_val
                 )
                 self._bind_vocabulary(frame, names)
-                config = _clone_flat(base_post)
-                if frame.metadata:
-                    config.update(_clone_flat(frame.metadata))
-                config["prompt"] = _clone_flat(prompt)
-                config["predict_config"] = _clone_flat(pred_snapshot)
-                config["model_id"] = self.model_id
-                config["backend"] = self.backend
-                config["source_path"] = frame.source_path
-                config["frame_index"] = frame.frame_index
-                config["image_frame_index"] = frame.frame_index
-                frame.metadata = config
+                self._annotate_frame(frame, metadata, prompt, pred_snapshot)
                 frames.append(frame)
             return frames
+
+    def _annotate_frame(self, frame, metadata, prompt, snapshot):
+        config = _clone_flat(dict(metadata.get("post", {})))
+        if frame.metadata:
+            config.update(_clone_flat(frame.metadata))
+        config.update(
+            prompt=_clone_flat(prompt), predict_config=_clone_flat(snapshot),
+            model_id=self.model_id, backend=self.backend, source_path=frame.source_path,
+            frame_index=frame.frame_index, image_frame_index=frame.frame_index,
+        )
+        frame.metadata = config
 
     def _pack_detection(
         self, det: Any, image: Any, frame_index: int, lat_ms: float, fps_val: float
@@ -1367,6 +1379,12 @@ class Detector(BaseModel):
                 "raw",
                 "packed",
                 "output_path",
+                "mode",
+                "stream",
+                "sample_rate",
+                "indexed",
+                "prefetch",
+                "workers",
             ):
                 if name in values:
                     raise ValueError(
@@ -1405,18 +1423,38 @@ class Detector(BaseModel):
                     "Failed to restore backend inference state"
                 ) from error
 
-    def _prepare_prediction(self, prompt: Any) -> Dict[int, str]:
-        """Resolve local vocabulary without changing wrapper or backend names."""
+    def _session_prompt(self, prompt):
+        """Resolve class IDs or text vocabulary once for an inference session."""
         hook = getattr(self, "prompt_hook", None)
         if hook is None or not getattr(hook, "class_labels", True):
-            return dict(self.names)
+            return dict(self.names), _UNSET
         if isinstance(hook, ClassPrompt):
-            hook(prompt, names=self.names)
-            return self.names
+            return dict(self.names), hook(prompt, names=self.names)
         defaults = self.names
         if not defaults and "default_classes" in self.metadata.get("model", {}):
             defaults = dict(enumerate(self.metadata["model"]["default_classes"]))
-        return hook.prepare(prompt, names=defaults)[0]
+        names, labels = hook.prepare(prompt, names=defaults)
+        return names, (names, labels)
+
+    @contextmanager
+    def _forward_prompt(self, prepared):
+        token = _FORWARD_PROMPT.set((self, prepared))
+        try:
+            yield
+        finally:
+            _FORWARD_PROMPT.reset(token)
+
+    def _class_prompt(self, prompt):
+        state = _FORWARD_PROMPT.get()
+        if state is not None and state[0] is self and state[1] is not _UNSET:
+            return state[1]
+        return self.prompt_hook(prompt, names=self.names)
+
+    def _text_vocabulary(self, prompt, defaults):
+        state = _FORWARD_PROMPT.get()
+        if state is not None and state[0] is self and state[1] is not _UNSET:
+            return state[1]
+        return self.prompt_hook.prepare(prompt, names=defaults)
 
     def _bind_vocabulary(self, frame: Detection, names: Dict[int, str]) -> None:
         """Validate declared IDs or allocate generated labels in logical input order."""

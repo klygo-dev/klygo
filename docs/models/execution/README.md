@@ -82,11 +82,9 @@ set_classes only when they change. Native/Managed batches execute sequentially
 within their owning session; the instance supports one active session and has no
 Klygo prediction lock. Benchmark and
 warmup restore native state and remembered configuration at their boundary.
-Raw model_stream returns the original Ultralytics iterator without a guard,
-model copy or private predictor. Finish or close that upstream stream before
-another prediction or class change on the same instance. Upstream predictor
-locking remains native behavior; interleaved Raw streams are not an additional
-Klygo guarantee. Direct changes to the backend remain the caller's responsibility.
+An Ultralytics raw stream yields original upstream results in order. Close the
+stream before starting another prediction or changing classes on the same
+instance. The upstream predictor owns its locking and reuse.
 
 ## Responsibilities
 

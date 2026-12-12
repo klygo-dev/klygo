@@ -1,6 +1,6 @@
 """Base Environment contract for System, Venv, and Conda environments."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Optional, Sequence
@@ -11,7 +11,7 @@ from ._locking import acquire_lease, file_lock
 from ._native import query_interpreter
 from ._registry import EnvironmentRegistry
 from ._resources import layout_paths, resource_env_vars
-from ._security import validate_env_name
+from ._security import ValidationError, validate_env_name
 from ._validation import build_check_report
 
 
@@ -65,7 +65,7 @@ class Environment:
 
     @property
     def version(self) -> str:
-        return str(query_interpreter(self._python, env=self.environ)["version"])
+        return str(query_interpreter(self._python, env=self._child_environ())["version"])
 
     @property
     def variables(self) -> dict[str, str]:
@@ -77,16 +77,22 @@ class Environment:
 
     @property
     def dependencies(self) -> list[dict[str, str]]:
-        return list(query_interpreter(self._python, env=self.environ)["packages"])
+        return list(query_interpreter(self._python, env=self._child_environ())["packages"])
 
     @property
     def environ(self) -> dict[str, str]:
         """Complete child-process environment mapping without mutating parent os.environ."""
+        self._ensure_core()
+        return self._child_environ()
+
+    def _child_environ(self) -> dict[str, str]:
         merged = dict(os.environ)
         # Strip notebook-only matplotlib inline backend unless explicitly set on this env.
         if merged.get("MPLBACKEND", "").startswith("module://"):
             merged.pop("MPLBACKEND", None)
         merged.update(resource_env_vars(self._root))
+        if self._root is not None:
+            merged["KLYGO_HOME"] = str(layout_paths(self._root)["root"])
         merged.update(self._activation_environ())
         merged.update(self.variables)
         return merged
@@ -100,10 +106,51 @@ class Environment:
     def _log_path(self) -> Path:
         return layout_paths(self._root)["logs"] / f"{self._name}.log"
 
+    def _ensure_core(self, *, offline: bool = False) -> None:
+        if self.env_type not in {"venv", "conda"}:
+            return
+        from ._core_sync import is_managed, synchronize
+
+        with file_lock(self._lock_path(), timeout=600):
+            try:
+                record = self._registry.get_record(self._name)
+            except KeyError:
+                return
+            if Path(record["canonical_prefix"]).resolve() != self.path:
+                raise ValidationError(
+                    f"Environment {self.name!r} was registered at a different prefix.",
+                    code="ENV_CHANGED",
+                )
+            if not is_managed(record):
+                return
+            if record["state"] not in {"READY", "DIRTY"}:
+                raise ValidationError(
+                    f"Environment {self.name!r} is in state {record['state']!r}.",
+                    code="ENV_NOT_READY",
+                )
+            try:
+                origin, info = synchronize(
+                    self, record, self._child_environ(),
+                    offline=offline or record.get("core_offline", False),
+                )
+            except BaseException as error:
+                if getattr(error, "code", None) != "CORE_ENV_IN_USE":
+                    self._registry.set_state(self._name, "DIRTY", core_sync_failed=True)
+                raise
+            fingerprint = actual_fingerprint(
+                python_executable=info["executable"], python_version=info["version"], packages=info["packages"],
+            )
+            if (record["state"] != "READY" or record.get("core_origin") != origin
+                    or record.get("actual_fingerprint") != fingerprint or record.get("core_sync_failed")):
+                self._registry.set_state(
+                    self._name, "READY", core_origin=origin, actual_fingerprint=fingerprint,
+                    core_sync_failed=False,
+                )
+
     def _refresh_actual_fingerprint(self) -> None:
         if not self._registry.exists(self._name):
             return
-        info = query_interpreter(self._python, env=self.environ)
+        info = query_interpreter(self._python, env=self._child_environ())
         fp = actual_fingerprint(
             python_executable=info["executable"],
             python_version=info["version"],
@@ -132,7 +179,7 @@ class Environment:
                 channels=channels,
                 offline=offline,
                 allow_system_mutation=allow_system_mutation,
-                env=self.environ,
+                env=self._child_environ(),
                 log_path=self._log_path(),
             )
             self._refresh_actual_fingerprint()
@@ -155,7 +202,7 @@ class Environment:
                 packages=items,
                 source=source,
                 allow_system_mutation=allow_system_mutation,
-                env=self.environ,
+                env=self._child_environ(),
                 log_path=self._log_path(),
             )
             self._refresh_actual_fingerprint()
@@ -180,7 +227,7 @@ class Environment:
                 channels=channels,
                 offline=offline,
                 allow_system_mutation=allow_system_mutation,
-                env=self.environ,
+                env=self._child_environ(),
                 log_path=self._log_path(),
             )
             self._refresh_actual_fingerprint()
@@ -201,7 +248,7 @@ class Environment:
             expected_type=self.env_type,
             python_exe=self._python,
             expected_config_fp=expected_fp,
-            env=self.environ,
+            env=self._child_environ(),
         )
 
     def sync(
@@ -260,5 +307,10 @@ class Environment:
     def lease(self) -> Iterator[dict[str, Any]]:
         """Acquire a shared read lease protecting the environment during child execution."""
         locks_root = layout_paths(self._root)["locks"]
-        with acquire_lease(locks_root, self._name, exclusive_lock_path=self._lock_path()) as payload:
+        with ExitStack() as stack:
+            with file_lock(self._lock_path(), timeout=600):
+                self._ensure_core()
+                payload = stack.enter_context(acquire_lease(
+                    locks_root, self._name, exclusive_lock_path=self._lock_path(),
+                ))
             yield payload

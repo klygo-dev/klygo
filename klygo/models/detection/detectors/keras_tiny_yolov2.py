@@ -295,7 +295,7 @@ class KerasTinyYOLOV2Detect(Detector):
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run the raw keras.Model and convert its output without postprocessing."""
         kwargs.pop("verbose", None)
-        self.prompt_hook(prompt, names=self.names)
+        self._class_prompt(prompt)
 
         with self.input_hook.inference_context(self.model):
             batch = self.transform_hook(images)

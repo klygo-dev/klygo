@@ -1,8 +1,11 @@
 """Native artifact fixtures, missing metrics and coordinate-based aggregation."""
 
 import json
+import os
+import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from klygo import files, reports
 
 
@@ -30,6 +33,43 @@ class TestNativeTrainingLogs(unittest.TestCase):
         self.assertEqual(run["config"]["best_step"], 3)
         self.assertEqual(run["history"]["mAP50-95"], [None, .4, .3])
         self.assertEqual(run["history"]["val/loss"], [None, 2, None])
+
+    def tensorboard_writer(self):
+        try:
+            from torch.utils.tensorboard import SummaryWriter
+        except ImportError:
+            self.skipTest("Torch and TensorBoard are required to write this event fixture")
+        return SummaryWriter
+
+    def test_optional_event_reader_dependencies_are_reported(self):
+        for format, filename, module, dependency in (
+            ("tensorflow", "events.out.tfevents.fixture.txt",
+             "tensorboard.backend.event_processing.event_accumulator", "tensorboard"),
+            ("paddledet", "vdlrecords.fixture.txt", "visualdl", "visualdl"),
+        ):
+            with self.subTest(format=format):
+                root = self.root / format
+                files.mkdir(root)
+                files.save(root / filename, "Event fixture", verbose=False)
+                with patch.dict(sys.modules, {module: None}):
+                    with self.assertRaisesRegex(ImportError, f"requires {dependency}"):
+                        reports.load(root, format=format)
+
+    def test_native_visualdl_events(self):
+        expanduser = os.path.expanduser
+        with patch("os.path.expanduser", side_effect=lambda path: (
+            str(self.root) if path == "~" else expanduser(path)
+        )):
+            try:
+                from visualdl import LogWriter
+            except ImportError:
+                self.skipTest("VisualDL is required to write this event fixture")
+        with LogWriter(logdir=str(self.root)) as writer:
+            writer.add_scalar(tag="loss", step=1, value=3)
+            writer.add_scalar(tag="loss", step=2, value=2)
+        report = reports.load(self.root, format="paddledet", best="train/loss")
+        self.assertEqual(report["history"]["step"], [1, 2])
+        self.assertEqual(report["best_metrics"]["train/loss"], 2)
 
     def test_detectron_and_mmdet_scales_are_explicit(self):
         self.jsonl("metrics.json", [{"iteration": 10, "bbox/AP": 45, "bbox/AP50": 60}])
@@ -81,7 +121,7 @@ class TestNativeTrainingLogs(unittest.TestCase):
         self.assertEqual(run["best_epoch"],1)
 
     def test_native_sg_and_tf_metric_tags(self):
-        from torch.utils.tensorboard import SummaryWriter
+        SummaryWriter = self.tensorboard_writer()
         for format, values in (("super_gradients", {"valid_map@0.50":.4,"train_ppyoloeloss/loss":2.}),
                                ("tensorflow", {"Loss/total_loss":3.})):
             with SummaryWriter(str(self.root/format)) as writer:
@@ -91,7 +131,7 @@ class TestNativeTrainingLogs(unittest.TestCase):
             if format=="super_gradients": self.assertAlmostEqual(run["best_metrics"]["mAP50"],.4)
 
     def test_native_tensorboard_and_csv_formats(self):
-        from torch.utils.tensorboard import SummaryWriter
+        SummaryWriter = self.tensorboard_writer()
         for format,tag in (("super_gradients","mAP@0.50:0.95"),("tensorflow","DetectionBoxes_Precision/mAP")):
             root = self.root/format
             with SummaryWriter(str(root)) as writer:
@@ -103,6 +143,10 @@ class TestNativeTrainingLogs(unittest.TestCase):
             self.assertEqual(run["history"]["step"],[1,3])
             self.assertIsNone(run["best_epoch"])
             self.assertAlmostEqual(run["best_metrics"]["mAP50-95"],.5)
+        with SummaryWriter(str(self.root / "keras-events")) as writer:
+            writer.add_scalar("val_loss", .5, 1)
+        keras_events = reports.load(self.root / "keras-events", format="keras", best="val/loss")
+        self.assertEqual(keras_events["history"]["val/loss"], [.5])
         root = self.root/"keras"
         files.mkdir(root)
         files.save(root/"history.csv",[{"epoch":0,"val_loss":2},{"epoch":1,"val_loss":1}],verbose=False)

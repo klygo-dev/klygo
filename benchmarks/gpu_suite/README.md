@@ -8,7 +8,7 @@ repeat-level dispersion and paired overhead when the full bundle is available.
 
 ## Current inference contract
 
-The current runner uses predict(raw=True), predict(native=True) and Managed on
+The current runner uses predict(mode="raw"), predict(mode="native") and Managed on
 one detector instance. Raw bypasses only the base Media pipeline; forward hooks
 remain active. Native now uses the shared Media batching/streaming pipeline for
 all wrappers. Raw upstream source streaming remains specific to supported YOLO

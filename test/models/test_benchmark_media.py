@@ -331,9 +331,9 @@ class TestBenchmarkMedia(unittest.TestCase):
             self.assertTrue(report["passed"], report)
             cases = {c["id"]: c for c in report["cases"]}
             self.assertNotIn("modes/native_stream", cases)
-            self.assertEqual(cases["modes/r0n1s1p0"]["status"], "PASS")
-            self.assertEqual(cases["modes/r1n0s0p0"]["status"], "PASS")
-            self.assertEqual(cases["modes/r0n1s1p1"]["status"], "EXPECTED_ERROR")
+            self.assertEqual(cases["modes/native/s1p0"]["status"], "PASS")
+            self.assertEqual(cases["modes/raw/s0p0"]["status"], "PASS")
+            self.assertEqual(cases["modes/native/s1p1"]["status"], "UNSUPPORTED")
 
     def test_compatibility_uses_default_inputs_when_source_and_video_omitted(self):
         with tempfile.TemporaryDirectory() as root:
@@ -384,7 +384,8 @@ class TestBenchmarkMedia(unittest.TestCase):
                 self.assertIn("downloading benchmark inputs", events[0])
                 self.assertIn("downloaded and verified", events[1])
                 self.assertEqual(dl.call_count, 1)
-                self.assertEqual(dl.call_args.kwargs["backend"], "http")
+                self.assertEqual(dl.call_args.args[0], bm._COMPAT_DATA_URL)
+                self.assertNotIn("backend", dl.call_args.kwargs)
                 self.assertFalse(files.exists(cache_root / "benchmark_cache.json"))
                 # 2nd call reuses the exact cached folder without downloading
                 imgs2, vid2 = bm._default_compatibility_inputs(

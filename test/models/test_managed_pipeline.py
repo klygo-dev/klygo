@@ -428,7 +428,7 @@ class TestManagedPipeline(unittest.TestCase):
                 return opts
 
         detector = StubNativeDetector(metadata={"flags": {"model": True, "post": False}, "model": {"weights": "checkpoint.pt", "imgsz": 320}, "post": {}})
-        options = detector.predict([Image.new("RGB", (8, 8))], native=True, verbose=False)
+        options = detector.predict([Image.new("RGB", (8, 8))], mode="native", verbose=False)
         self.assertNotIn("weights", options)
         self.assertEqual(options["imgsz"], 320)
 
@@ -471,14 +471,15 @@ class TestManagedPipeline(unittest.TestCase):
                 return gen() if stream else list(gen())
 
         class NativeStreamDetector(models.Detector):
-            def forward(self, images, prompt=None, native=False, **kwargs):
-                stream = bool(self.metadata.get("model", {}).get("stream", False))
+            _supports_backend_stream = True
+
+            def forward(self, images, prompt=None, native=False, stream=False, **kwargs):
                 return self.model.predict(source=images, stream=stream)
 
         detector = NativeStreamDetector(metadata={"flags": {"model": True, "post": True}, "model": {}, "post": {"threshold": 0.25, "iou": 0.7}})
         detector.model = StreamBackend()
         detector.names = {0: "object"}
-        result = detector.predict([Image.new("RGB", (8, 8))] * 3, raw=True, model_stream=True, verbose=False)
+        result = detector.predict([Image.new("RGB", (8, 8))] * 3, mode="raw", stream=True, verbose=False)
         self.assertEqual(yielded, [])
         first = next(result)
         self.assertEqual(yielded, [0])
@@ -504,7 +505,7 @@ class TestManagedPipeline(unittest.TestCase):
         detector.names = {0: "object"}
         img = Image.new("RGB", (8, 8))
         with patch.object(media, "to_pil", side_effect=AssertionError("redundant to_pil")):
-            res = detector.predict([img], raw=True, verbose=False)
+            res = detector.predict([img], mode="raw", verbose=False)
         self.assertIsInstance(res, list)
         self.assertIs(res[0].orig_img, img)
 

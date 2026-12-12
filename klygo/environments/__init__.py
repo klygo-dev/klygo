@@ -3,6 +3,7 @@
 import builtins as _builtins
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
+import os
 from pathlib import Path
 import sys
 import time
@@ -20,7 +21,8 @@ from ._configuration import (
     load_configuration_spec,
     remove_environments,
 )
-from ._dependencies import install_packages, run_post_install
+from ._core_sync import is_managed, origin_python, synchronize
+from ._dependencies import _ensure_system_allowed, install_packages, run_post_install
 from ._display import installation_output
 from ._fingerprint import actual_fingerprint, config_fingerprint
 from ._locking import file_lock
@@ -39,7 +41,6 @@ from ._validation import preflight_check
 
 class _BenchmarkInstall(NamedTuple):
     session: _LogSession
-    package: str
     on_created: Callable[[str, dict[str, Any]], None]
 
 
@@ -52,28 +53,40 @@ _benchmark_install: ContextVar[Optional[_BenchmarkInstall]] = ContextVar("klygo_
 _profile_setup: ContextVar[Optional[_ProfileSetup]] = ContextVar("klygo_profile_setup", default=None)
 
 
+def _creation_origin(registry, prefix):
+    for record in registry.list_records():
+        if (not is_managed(record) and record.get("canonical_prefix")
+                and Path(record["canonical_prefix"]).resolve() == prefix):
+            raise ValidationError(
+                "The requested prefix belongs to an externally registered environment.",
+                code="ENV_EXTERNAL",
+            )
+    return origin_python(registry)
+
+
 def _finish_creation(env, log_path):
     setup = _profile_setup.get()
-    if setup is not None and setup.steps:
-        env._registry.set_state(env.name, "INSTALLING", python_executable=str(env.python))
+    record = env._registry.set_state(env.name, "INSTALLING", python_executable=str(env.python))
+    activation = env._child_environ()
+    offline = record.get("core_offline", False)
+    steps = setup.steps if setup else []
+    origin, info = synchronize(env, record, activation, offline=offline, check_graph=not steps)
+    if steps:
         setup.session.event("POST", f"Running post-install steps | {env.name}", scope=env.name)
         run_post_install(
-            prefix=env.path, python_exe=env.python, steps=setup.steps,
-            env=env.environ, log_path=log_path,
+            prefix=env.path, python_exe=env.python, steps=steps,
+            env=activation, log_path=log_path, offline=offline,
         )
-    started = time.monotonic()
-    info = query_interpreter(env.python)
+        origin, info = synchronize(env, record, activation, validate_only=True)
     if setup is not None:
-        setup.session.event(
-            "CHK", f"Interpreter checked | {env.name}",
-            seconds=time.monotonic() - started, scope=env.name,
-        )
+        setup.session.event("CHK", f"Core requirements verified | {env.name}", scope=env.name)
     fingerprint = actual_fingerprint(
         python_executable=info["executable"], python_version=info["version"],
         packages=info["packages"],
     )
     env._registry.set_state(
         env.name, "READY", python_executable=str(env.python),
+        core_origin=origin, core_sync_failed=False,
         actual_fingerprint=fingerprint, profile_post_install=setup.steps if setup else None,
     )
 
@@ -139,9 +152,11 @@ def exists(name: str, *, root: Optional[Path] = None) -> bool:
 
 
 def get(name: str, *, root: Optional[Path] = None) -> Environment:
-    """Look up a registered environment by name."""
+    """Look up a registered environment and verify managed Core dependencies."""
     rec = EnvironmentRegistry(root).get_record(name)
-    return _instantiate_from_record(rec, root=root)
+    env = _instantiate_from_record(rec, root=root)
+    env._ensure_core()
+    return env
 
 
 def list(*, root: Optional[Path] = None) -> _builtins.list[Environment]:
@@ -163,6 +178,8 @@ def venv(
 ) -> VenvEnvironment:
     """Create and register a VenvEnvironment using ``uv``, ``venv``, or ``virtualenv``."""
     validate_env_name(name)
+    if inherit:
+        raise ValueError("Managed virtual environments require inherit=False.")
     paths = ensure_layout(root)
     prefix = validate_safe_path(path) if path is not None else (paths["environments"] / name).resolve()
     reg = EnvironmentRegistry(root)
@@ -173,11 +190,16 @@ def venv(
     cfg_fp = config_fingerprint(mode="venv", python=python, backend=backend, requirements=reqs, inherit=inherit)
 
     with file_lock(lock_path):
+        origin = _creation_origin(reg, prefix)
         reg.upsert(
             name,
             {
                 "canonical_prefix": str(prefix),
                 "ownership": path is None,
+                "managed": True,
+                "core_origin": origin,
+                "core_offline": offline,
+                "core_sync_failed": False,
                 "type": "venv",
                 "creator": backend,
                 "manager": "uv pip",
@@ -195,12 +217,13 @@ def venv(
                 inherit=inherit,
                 seed=seed,
                 offline=offline,
-                env=resource_env_vars(root),
+                env={**os.environ, **resource_env_vars(root)},
                 log_path=paths["logs"] / f"{name}.log",
             )
             exe = resolve_python_executable(prefix, env_type="venv")
             if exe is None:
                 raise ValidationError(f"Venv created at {prefix} without a Python executable.", code="INTERPRETER_MISSING")
+            created = VenvEnvironment(name=name, path=prefix, backend=backend, python_exe=exe, root=root, registry=reg)
             if reqs:
                 setup = _profile_setup.get()
                 if setup is not None:
@@ -212,10 +235,9 @@ def venv(
                     python_exe=exe,
                     packages=reqs,
                     offline=offline,
-                    env=resource_env_vars(root),
+                    env=created._child_environ(),
                     log_path=paths["logs"] / f"{name}.log",
                 )
-            created = VenvEnvironment(name=name, path=prefix, backend=backend, python_exe=exe, root=root, registry=reg)
             _finish_creation(created, paths["logs"] / f"{name}.log")
         except BaseException:
             reg.set_state(name, "BROKEN")
@@ -253,11 +275,16 @@ def conda(
     )
 
     with file_lock(lock_path):
+        origin = _creation_origin(reg, prefix)
         reg.upsert(
             name,
             {
                 "canonical_prefix": str(prefix),
                 "ownership": path is None,
+                "managed": True,
+                "core_origin": origin,
+                "core_offline": offline,
+                "core_sync_failed": False,
                 "type": "conda",
                 "creator": backend,
                 "manager": "conda",
@@ -274,12 +301,13 @@ def conda(
                 python=python,
                 channels=chans,
                 offline=offline,
-                env=resource_env_vars(root),
+                env={**os.environ, **resource_env_vars(root)},
                 log_path=paths["logs"] / f"{name}.log",
             )
             exe = resolve_python_executable(prefix, env_type="conda")
             if exe is None:
                 raise ValidationError(f"Conda prefix at {prefix} has no Python interpreter.", code="INTERPRETER_MISSING")
+            created = CondaEnvironment(name=name, path=prefix, backend=backend, python_exe=exe, root=root, registry=reg)
             if reqs:
                 setup = _profile_setup.get()
                 if setup is not None:
@@ -292,10 +320,9 @@ def conda(
                     packages=reqs,
                     channels=chans,
                     offline=offline,
-                    env=resource_env_vars(root),
+                    env=created._child_environ(),
                     log_path=paths["logs"] / f"{name}.log",
                 )
-            created = CondaEnvironment(name=name, path=prefix, backend=backend, python_exe=exe, root=root, registry=reg)
             _finish_creation(created, paths["logs"] / f"{name}.log")
         except BaseException:
             reg.set_state(name, "BROKEN")
@@ -329,6 +356,7 @@ def register(name: str, path: str | Path, *, root: Optional[Path] = None) -> Env
             {
                 "canonical_prefix": str(prefix),
                 "ownership": False,
+                "managed": False,
                 "type": detected,
                 "creator": detected,
                 "manager": "uv pip" if detected == "venv" else "conda",
@@ -393,8 +421,8 @@ def install(
     validators.validate_type(verbose, bool, "verbose")
     validators.validate_type(save_logs, bool, "save_logs")
     names = list_profiles() if profile == "all" else [profile] if isinstance(profile, str) else _builtins.list(profile)
-    if mode == "conda" and inherit:
-        raise ValueError("Conda has no equivalent to --inherit / system-site-packages.")
+    if mode in {"conda", "venv"} and inherit:
+        raise ValueError("Managed environments require inherit=False.")
     if mode not in {"venv", "conda", "system"}:
         raise ValueError(f"Unsupported environment mode {mode!r}; expected 'venv', 'conda', or 'system'.")
     if policy not in {"reuse", "repair", "recreate"}:
@@ -424,27 +452,42 @@ def install(
                     code="PYTHON_MISMATCH",
                     remediation="Use mode='venv' or mode='conda' instead of mode='system'.",
                 )
-            session.event("INST", f"Installing dependencies | {name}", scope=name)
-            env.install(deps, offline=offline, allow_system_mutation=allow_system_mutation)
+            with file_lock(env._lock_path(), timeout=600):
+                session.event("INST", f"Installing dependencies | {name}", scope=name)
+                if steps:
+                    _ensure_system_allowed("system", allow_system_mutation, pep668=False)
+                    activation = env.environ
+                    info = query_interpreter(env.python, env=activation)
+                    _ensure_system_allowed("system", allow_system_mutation, bool(info.get("pep668")))
+                env.install(deps, offline=offline, allow_system_mutation=allow_system_mutation)
+                if steps:
+                    session.event("POST", f"Running post-install steps | {name}", scope=name)
+                    run_post_install(
+                        prefix=env.path, python_exe=env.python, steps=steps,
+                        env=activation, log_path=env._log_path(), offline=offline,
+                        system=info["prefix"] == info["base_prefix"],
+                    )
             session.event("DONE", f"Environment ready | {name}", seconds=time.monotonic() - started, scope=name)
             return env
 
         if record is not None:
             state = record.get("state")
             if policy == "reuse":
-                if state != "READY" or (steps and record.get("profile_post_install") != steps):
+                if (state != "READY" and not (state == "DIRTY" and record.get("core_sync_failed"))) or (
+                    steps and record.get("profile_post_install") != steps
+                ):
                     raise EnvironmentError(
                         f"Existing environment {name!r} is incomplete (state={state!r}); use policy='repair'.",
                         code="ENV_NOT_READY",
                     )
+                env = _instantiate_from_record(record, root=root)
+                env._ensure_core(offline=offline)
                 if benchmark is None:
                     session.event("USE", f"Reusing environment | {name}", seconds=time.monotonic() - started, scope=name)
-                return _instantiate_from_record(record, root=root)
+                return env
             if policy == "recreate":
                 remove(name, root=root)
 
-        if benchmark is not None:
-            deps.append(benchmark.package)
         python_label = f" | Python {python}" if python else ""
         session.event("INIT", f"Creating environment | {name}{python_label}", scope=name)
         token = _profile_setup.set(_ProfileSetup(steps, session))

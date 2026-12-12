@@ -18,10 +18,11 @@ except ImportError as exc:
 
 from klygo import utils
 from klygo.models.detection.base import Detector
+from ._ultralytics_source import UltralyticsSource
 from klygo.models.detection.hooks import ClassPrompt, UltralyticsDetectionOutput
 
 
-class YOLODetect(Detector):
+class YOLODetect(UltralyticsSource, Detector):
     """Run a fixed-vocabulary Ultralytics YOLO detector."""
 
     input_format = "bgr"
@@ -59,7 +60,7 @@ class YOLODetect(Detector):
         post_config = dict(self.metadata.get("post", {}))
 
         configured_classes = model_options.get("classes")
-        classes = self.prompt_hook(prompt, names=self.names)
+        classes = self._class_prompt(prompt)
         if classes is None:
             classes = configured_classes
 

@@ -9,7 +9,7 @@ remains inactive and is retained only as reference.
 Install a compatible Torch/Torchvision build and pycocotools:
 
 ```bash
-python -m pip install -e ".[torch,training-reports]"
+python -m pip install -e ".[torch]"
 python -m pip install pycocotools
 ```
 
@@ -209,7 +209,6 @@ artifacts/runs/torch/
   train.log
   weights/best.pth
   weights/last.pth
-  tensorboard/          # events only when TensorBoard is available
 ```
 
 ## Reload and reports

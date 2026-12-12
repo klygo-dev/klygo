@@ -1,4 +1,4 @@
-"""Prepare a registered profile and inspect its Python interpreter."""
+"""Prepare a managed profile and verify its Klygo installation."""
 
 import argparse
 import subprocess
@@ -11,4 +11,8 @@ if __name__ == "__main__":
     parser.add_argument("profile", help="Registered profile to install")
     args = parser.parse_args()
     environment = environments.install(args.profile)
-    subprocess.run([str(environment.python), "--version"], env=environment.environ, check=True)
+    with environment.lease():
+        subprocess.run(
+            [str(environment.python), "-I", "-c", "import klygo; print(klygo.__version__)"],
+            env=environment.environ, check=True,
+        )

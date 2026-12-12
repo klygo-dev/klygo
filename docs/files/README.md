@@ -66,7 +66,7 @@ check in `save()`.
 | **Read text file as lines (no `\n`)** | [`load()`](api/load.md) | `lines = files.load("labels.txt", as_lines=True)` |
 | **Save data automatically by file extension** | [`save()`](api/save.md) | `files.save("data.yaml", payload, overwrite=True)` |
 | **Convert between data formats directly** | [`convert()`](api/convert.md) | `files.convert("config.yaml", "config.json")` |
-| **Download from URL / Colab / local with progress** | [`download()`](api/download.md) | `files.download(url, output_dir="weights", overwrite=True)` |
+| **Download from a direct HTTP, HTTPS or FTP URL** | [`download()`](api/download.md) | `files.download(url, destination="weights", overwrite=True)` |
 | **Check if path exists** | [`exists()`](api/exists.md) | `if files.exists("runs/detect"): ...` |
 | **Check if regular file or directory** | [`is_file()`](api/is_file.md) / [`is_dir()`](api/is_dir.md) | `files.is_file(p)`, `files.is_dir(p)` |
 | **List both files & subfolders (sorted)** | [`list_entries()`](api/list_entries.md) | `files.list_entries("dataset", pattern="*.json")` |
@@ -109,7 +109,7 @@ check in `save()`.
 <details>
 <summary><b>Downloads — <code>download.py</code> (1 function)</b> <i>(Click to expand)</i></summary>
 
-- [`download(source, output_dir, ...)`](api/download.md): Download URL, Colab, or local file with progress bar.
+- [`download(source, destination, ...)`](api/download.md): Download a file from a direct HTTP, HTTPS, or FTP URL.
 
 </details>
 
