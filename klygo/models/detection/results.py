@@ -1356,7 +1356,7 @@ class Detection:
         )
         return graphics.draw(
             self._resolve_source(), self.boxes, labels=labels, scores=self.scores,
-            line_width=line_width, font_size=font_size,
+            class_ids=self.class_ids, line_width=line_width, font_size=font_size,
             show_labels=show_labels, show_scores=show_scores,
         )
 

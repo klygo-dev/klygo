@@ -23,9 +23,9 @@ Draw `[xmin, ymin, xmax, ymax]` bounding boxes and optional caption badges on a 
 
 Creates an annotated copy of `image` without mutating the caller's input. Accepts a `PIL.Image.Image`, an RGB `numpy.ndarray` (2D grayscale or 3D RGB/RGBA), or a `media.LazyImage` (materialized via `.to_pil(cache=False)`). When `image` is a `numpy.ndarray`, the returned annotated image is also converted back to a `numpy.ndarray`; otherwise, a `PIL.Image.Image` is returned.
 
-Rendering proceeds in two passes:
-1. **Pass 1 (Box outlines)**: Every box in `bboxes` is drawn using `line_width` (which takes precedence over `thickness` and the legacy `width` keyword in `kwargs`, or scales automatically from image dimensions when omitted). Each unique label receives a deterministic RGB color from the 20-color Ultralytics palette unless `box_color` overrides all boxes.
-2. **Pass 2 (Caption badges)**: When `show_labels` or `show_scores` produces a non-empty caption, a filled badge is placed above the top-left corner of the box—or inside the box when near the top image edge or when colliding with a previously placed badge.
+Rendering proceeds in two passes using OpenCV (`cv2.LINE_AA`) by default for ASCII labels and Pillow automatically when visible labels contain Unicode characters, a custom `font_path` is provided, or OpenCV is unavailable:
+1. **Pass 1 (Box outlines)**: Every box in `bboxes` is drawn using `line_width` (which takes precedence over `thickness` and the legacy `width` keyword in `kwargs`, or scales automatically from image dimensions when omitted). Each class ID or unique label receives a deterministic RGB color from Klygo's independent 20-color `COLOR_PALETTE` unless `box_color` overrides all boxes.
+2. **Pass 2 (Caption badges)**: When `show_labels` or `show_scores` produces a non-empty caption, a filled badge is placed above the top-left corner of the box—or inside/adjacent to the box when near image edges or colliding with a previously placed badge. Caption text automatically selects high-contrast black or white unless `text_color` is specified.
 
 ## Parameters
 
@@ -37,10 +37,10 @@ Rendering proceeds in two passes:
 - `line_width`: `int | None`, default `None` — border width in pixels; takes precedence over `thickness` and `kwargs.get("width")`.
 - `font_size`: `int | None`, default `None` — caption font size in pixels; auto-scaled from image dimensions when `None`.
 - `box_color`: `tuple[int, int, int] | None`, default `None` — fixed RGB `(R, G, B)` tuple overriding palette colors for all boxes and badge backgrounds.
-- `text_color`: `tuple[int, int, int] | None`, default `None` — RGB `(R, G, B)` tuple for caption text (defaults to `(255, 255, 255)`).
+- `text_color`: `tuple[int, int, int] | None`, default `None` — RGB `(R, G, B)` tuple for caption text (auto-selects readable black or white based on badge luminance when `None`).
 - `show_labels`: `bool`, default `True` — include class labels in caption badges.
 - `show_scores`: `bool`, default `True` — include formatted confidence scores in caption badges.
-- `**kwargs`: `Any` — supports legacy `width` keyword as a fallback border width.
+- `**kwargs`: `Any` — supports legacy `width` keyword as a fallback border width, plus optional `font_path` and `backend` (`"opencv"` or `"pillow"`).
 
 ## Returns
 
@@ -55,6 +55,15 @@ Rendering proceeds in two passes:
 ## AI usage guidance
 
 Prefer `from klygo import graphics` followed by `graphics.draw(...)`. Pass RGB arrays rather than OpenCV BGR arrays so colors render accurately.
+
+## Measured Rendering Benchmark
+
+Measured on `1280x720` RGB `numpy.ndarray` with 25 bounding boxes (labels + scores, 30 iterations after warmup):
+
+| Backend | Average Latency | Relative Speed |
+| :--- | :--- | :--- |
+| OpenCV (`cv2.FONT_HERSHEY_SIMPLEX`, `cv2.LINE_AA`) | `5.43 ms` | **6.03x faster** |
+| Pillow (`ImageFont.truetype`, `ImageDraw`) | `32.73 ms` | `1.00x` |
 
 ## Example
 

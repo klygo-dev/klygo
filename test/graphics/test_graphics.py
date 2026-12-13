@@ -1,6 +1,7 @@
 """Behavioral tests for public visualization helpers."""
 
 import importlib
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -103,3 +104,108 @@ class TestVisual(unittest.TestCase):
         self.assertTrue(plt.fignum_exists(fig2.number))
         graphics.close()
         self.assertFalse(plt.fignum_exists(fig2.number))
+
+    def test_draw_independent_of_ultralytics_and_palette_deterministic(self):
+        draw_mod = importlib.import_module("klygo.graphics.draw_bboxes")
+        self.assertFalse(hasattr(draw_mod, "ULTRALYTICS_HEX"))
+        self.assertFalse(hasattr(draw_mod, "ULTRALYTICS_PALETTE"))
+        self.assertFalse(hasattr(draw_mod, "_get_yolo_colors"))
+        self.assertEqual(len(draw_mod.COLOR_PALETTE), 20)
+        self.assertEqual(len(set(draw_mod.COLOR_PALETTE)), 20)
+
+        legacy_hex = {
+            "042AFF", "0BDBEB", "FF9500", "00DFB7", "3B82F6",
+            "FF6FDD", "FF444F", "CCED00", "00F344", "BD00FF",
+            "00B4FF", "DD00BA", "00FFFF", "26C000", "01FFB3",
+            "7D24FF", "E02424", "FF1B6C", "FC6D2F", "A2FF0B",
+        }
+        palette_hex = {f"{r:02X}{g:02X}{b:02X}" for r, g, b in draw_mod.COLOR_PALETTE}
+        self.assertTrue(palette_hex.isdisjoint(legacy_hex))
+
+        img = np.full((120, 160, 3), 240, dtype=np.uint8)
+        with patch.dict(sys.modules, {"ultralytics": None, "ultralytics.utils.plotting": None}):
+            out1 = graphics.draw(img, [[10, 10, 50, 50]], labels=["person"], scores=[0.91])
+            out2 = graphics.draw(img, [[10, 10, 50, 50]], labels=["person"], scores=[0.91])
+        self.assertTrue(np.array_equal(out1, out2))
+
+    def test_draw_opencv_default_and_pillow_unicode_routing(self):
+        draw_mod = importlib.import_module("klygo.graphics.draw_bboxes")
+        img = np.full((120, 160, 3), 255, dtype=np.uint8)
+
+        with patch.object(draw_mod, "_render_opencv", wraps=draw_mod._render_opencv) as cv_spy, \
+             patch.object(draw_mod, "_render_pillow", wraps=draw_mod._render_pillow) as pil_spy:
+            out_ascii = graphics.draw(img, [[15, 20, 90, 90]], labels=["car"], scores=[0.85])
+            self.assertEqual(cv_spy.call_count, 1)
+            self.assertEqual(pil_spy.call_count, 0)
+            self.assertFalse(np.array_equal(out_ascii, img))
+
+        with patch.object(draw_mod, "_render_opencv", wraps=draw_mod._render_opencv) as cv_spy, \
+             patch.object(draw_mod, "_render_pillow", wraps=draw_mod._render_pillow) as pil_spy:
+            out_uni = graphics.draw(img, [[15, 20, 90, 90]], labels=["người"], scores=[0.85])
+            self.assertEqual(cv_spy.call_count, 0)
+            self.assertEqual(pil_spy.call_count, 1)
+            self.assertFalse(np.array_equal(out_uni, img))
+
+    def test_draw_rgb_bgr_consistency_alpha_grayscale_and_lazy_image(self):
+        # Canonical RGB ordering: pure red box_color=(255, 0, 0) must write R=255, B=0
+        rgb_arr = np.zeros((80, 80, 3), dtype=np.uint8)
+        for backend in ("opencv", "pillow"):
+            out = graphics.draw(
+                rgb_arr,
+                [[10, 10, 60, 60]],
+                show_labels=False,
+                show_scores=False,
+                box_color=(255, 0, 0),
+                line_width=2,
+                backend=backend,
+            )
+            self.assertGreater(int(out[:, :, 0].max()), 200)
+            self.assertEqual(int(out[:, :, 2].max()), 0)
+
+        # RGBA NumPy preserves alpha channel
+        rgba = np.full((64, 64, 4), 128, dtype=np.uint8)
+        rgba[:, :, 3] = 77
+        out_rgba = graphics.draw(rgba, [[10, 10, 40, 40]], labels=["dog"], scores=[0.7])
+        self.assertEqual(out_rgba.shape, (64, 64, 4))
+        self.assertTrue(np.all(out_rgba[:, :, 3] == 77))
+
+        # Grayscale 2D NumPy and PIL "L"
+        gray_np = np.full((64, 64), 100, dtype=np.uint8)
+        out_gray_np = graphics.draw(gray_np, [[8, 8, 40, 40]], labels=["cat"])
+        self.assertEqual(out_gray_np.shape, (64, 64, 3))
+        gray_pil = Image.new("L", (64, 64), color=100)
+        out_gray_pil = graphics.draw(gray_pil, [[8, 8, 40, 40]], labels=["cat"])
+        self.assertIsInstance(out_gray_pil, Image.Image)
+
+        # LazyImage input & media export compatibility
+        with tempfile.TemporaryDirectory() as directory:
+            from klygo import media
+            src_path = files.path(directory) / "src.png"
+            out_path = files.path(directory) / "annotated.png"
+            Image.new("RGB", (96, 96), color=(250, 250, 250)).save(src_path)
+            frames = media.load(src_path, verbose=False)
+            lazy_out = graphics.draw(frames[0], [[10, 15, 60, 70]], labels=["box"], scores=[0.99])
+            self.assertIsInstance(lazy_out, Image.Image)
+            media.save(out_path, lazy_out, verbose=False)
+            self.assertTrue(out_path.exists())
+
+    def test_draw_empty_overlapping_boundaries_and_custom_params(self):
+        img = np.full((80, 100, 3), 245, dtype=np.uint8)
+        # Empty detections returns unmodified copy
+        empty_out = graphics.draw(img, [])
+        self.assertTrue(np.array_equal(empty_out, img))
+        self.assertIsNot(empty_out, img)
+
+        # Overlapping boxes near top boundary
+        boxes = [[2, 2, 50, 50], [2, 2, 55, 55], [4, 4, 60, 60]]
+        out = graphics.draw(
+            img,
+            boxes,
+            labels=["a", "b", "c"],
+            scores=[0.91, 0.82, 0.73],
+            line_width=3,
+            font_size=14,
+            text_color=(10, 20, 30),
+        )
+        self.assertEqual(out.shape, img.shape)
+        self.assertTrue(np.all(img == 245))
