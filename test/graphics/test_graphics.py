@@ -209,3 +209,15 @@ class TestVisual(unittest.TestCase):
         )
         self.assertEqual(out.shape, img.shape)
         self.assertTrue(np.all(img == 245))
+
+    def test_draw_small_boxes_prefer_outside_badges(self):
+        draw_mod = importlib.import_module("klygo.graphics.draw_bboxes")
+        occupied = []
+        # Tiny box 1 near right edge: badge goes above box
+        x1, y1 = draw_mod._find_badge_position((260, 100, 276, 112), 70, 20, 300, 200, occupied)
+        self.assertLessEqual(y1 + 20, 100)
+        occupied.append([x1, y1, x1 + 70, y1 + 20])
+        # Tiny box 2 stacked right below: outside_top collides with badge 1,
+        # so it should go outside_bottom (y2 >= 126) instead of covering box 2 (114..126)
+        _, y2 = draw_mod._find_badge_position((260, 114, 276, 126), 70, 20, 300, 200, occupied)
+        self.assertGreaterEqual(y2, 126)

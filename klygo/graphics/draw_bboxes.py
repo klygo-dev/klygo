@@ -230,7 +230,12 @@ def _find_badge_position(
     xmin, ymin, xmax, ymax = box
     ixmin = int(round(xmin))
     iymin = int(round(ymin))
+    ixmax = int(round(xmax))
     iymax = int(round(ymax))
+
+    box_w = max(0, ixmax - ixmin)
+    box_h = max(0, iymax - iymin)
+    is_small_box = box_w < bw or box_h < bh * 2
 
     max_x = max(0, w_img - bw)
     max_y = max(0, h_img - bh)
@@ -241,8 +246,16 @@ def _find_badge_position(
     if iymin - bh >= 0:
         candidates.append((bx_base, iymin - bh))
 
-    # 2. Inside top-left (when near top edge or outside-top collides)
-    if iymin + bh <= h_img:
+    # For small boxes, prefer outside positions before placing the badge inside the box
+    if is_small_box:
+        if iymax + bh <= h_img:
+            candidates.append((bx_base, max(0, iymax)))
+        if ixmin - bw >= 0:
+            candidates.append((ixmin - bw, max(0, min(iymin, max_y))))
+        if ixmax + bw <= w_img:
+            candidates.append((ixmax, max(0, min(iymin, max_y))))
+    elif iymin + bh <= h_img:
+        # 2. Inside top-left for larger boxes
         candidates.append((bx_base, max(0, iymin)))
 
     # 3. Stacked above/below or shifted horizontally next to occupied badges
@@ -263,10 +276,12 @@ def _find_badge_position(
             if iymin + bh <= h_img:
                 candidates.append((ox1 - bw, max(0, iymin)))
 
-    # 4. Inside bottom & outside bottom fallbacks
+    # 4. Remaining inside/outside fallbacks
+    if is_small_box and iymin + bh <= h_img:
+        candidates.append((bx_base, max(0, iymin)))
     if iymax - bh >= 0 and iymax - bh >= iymin:
         candidates.append((bx_base, iymax - bh))
-    if iymax + bh <= h_img:
+    if not is_small_box and iymax + bh <= h_img:
         candidates.append((bx_base, max(0, iymax)))
 
     best_candidate: Optional[Tuple[int, int]] = None
