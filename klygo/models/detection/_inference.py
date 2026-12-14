@@ -90,7 +90,21 @@ def validate_capability(model, source, mode, *, stream, packed, explicit_batch):
     model._validate_backend_source(source, mode)
 
 
-def backend_source_supported(source, *, paths):
+def is_prebatched_source(source) -> bool:
+    """Return True when ``source`` is a valid 2-level ``list[list]`` pre-batched input."""
+    if not isinstance(source, (tuple, list)) or not source:
+        return False
+    if not any(isinstance(item, (tuple, list)) for item in source):
+        return False
+    if not all(isinstance(item, (tuple, list)) and len(item) > 0 for item in source):
+        raise InvalidConfigError("Pre-batched source must be a non-empty sequence of non-empty batches")
+    for batch in source:
+        if any(isinstance(item, (tuple, list)) for item in batch):
+            raise InvalidConfigError("Nested batches deeper than list[list] are not supported")
+    return True
+
+
+def backend_source_supported(source, *, paths, _depth: int = 0):
     if isinstance(source, (str, PathLike)):
         return paths
     if type(source).__name__ in ("LazyImage", "MediaFrames"):
@@ -98,5 +112,11 @@ def backend_source_supported(source, *, paths):
     if isinstance(source, Image.Image) or getattr(source, "ndim", None) in (2, 3, 4):
         return True
     if isinstance(source, (tuple, list)):
-        return all(backend_source_supported(item, paths=paths) for item in source)
+        if not source or _depth >= 2:
+            return False
+        has_nested = any(isinstance(item, (tuple, list)) for item in source)
+        if has_nested:
+            if _depth != 0 or not all(isinstance(item, (tuple, list)) and len(item) > 0 for item in source):
+                return False
+        return all(backend_source_supported(item, paths=paths, _depth=_depth + 1) for item in source)
     return False

@@ -333,6 +333,94 @@ class TestInferenceModes(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "lacks original pixels"):
                     model.predict(path, mode="hybrid", verbose=False)
 
+    def test_prebatched_list_of_lists_in_raw_and_hybrid_and_nesting_guards(self):
+        class MockBoxes:
+            def __init__(self, shape):
+                self.orig_shape = shape
+                self.data = np.asarray([[1, 1, 4, 5, 0.9, 0]])
+
+            def __len__(self):
+                return 1
+
+        class HybridBatchDetector(UltralyticsSource, models.Detector):
+            native_source = True
+
+            def __init__(self, **kwargs):
+                super().__init__(**kwargs)
+                self.batch_calls = []
+
+            def forward(self, images, prompt=None, native=False, stream=False, **kwargs):
+                self.batch_calls.append(images)
+                out = []
+                for idx, img in enumerate(images):
+                    arr = np.asarray(img)[:, :, ::-1].copy()
+                    out.append(SimpleNamespace(
+                        orig_img=arr,
+                        orig_shape=arr.shape[:2],
+                        names=self.names,
+                        path=f"mem_{idx}.png",
+                        boxes=MockBoxes(arr.shape[:2]),
+                    ))
+                return iter(out) if stream else out
+
+        model = HybridBatchDetector(backend="Custom", model_id="prebatched-fixture")
+        model.names = {0: "dog"}
+        model.output_hook = UltralyticsDetectionOutput()
+        model.prompt_hook = ClassPrompt()
+        batches = [self.images[:2], self.images[2:4]]
+
+        raw_out = model.predict(batches, mode="raw", verbose=False)
+        self.assertEqual(len(raw_out), 2)
+        self.assertEqual([len(b) for b in model.batch_calls], [2, 2])
+
+        model.batch_calls.clear()
+        hybrid_out = model.predict(batches, mode="hybrid", packed=True, verbose=False)
+        self.assertEqual(len(hybrid_out), 4)
+        self.assertEqual([len(b) for b in model.batch_calls], [2, 2])
+
+        model.batch_calls.clear()
+        stream_out = list(model.predict(batches, mode="hybrid", stream=True, verbose=False))
+        self.assertEqual(len(stream_out), 4)
+
+        from klygo.models.detection._inference import UnsupportedInference
+        from klygo.models.errors import InvalidConfigError
+
+        with self.assertRaises((InvalidConfigError, UnsupportedInference)):
+            model.predict([batches], mode="raw", verbose=False)
+        with self.assertRaises((InvalidConfigError, UnsupportedInference)):
+            model.predict([self.images[:1], []], mode="raw", verbose=False)
+
+    def test_ultralytics_hybrid_supports_capture_and_stream_sources(self):
+        class MockBoxes:
+            orig_shape = (8, 12)
+            data = np.asarray([[1, 1, 5, 6, 0.88, 0]])
+
+            def __len__(self):
+                return 1
+
+        class CaptureHybridDetector(UltralyticsSource, models.Detector):
+            native_source = True
+
+            def forward(self, images, prompt=None, native=False, stream=False, **kwargs):
+                arr = np.zeros((8, 12, 3), dtype=np.uint8)
+                yield SimpleNamespace(
+                    orig_img=arr,
+                    orig_shape=(8, 12),
+                    names=self.names,
+                    path=str(images),
+                    boxes=MockBoxes(),
+                )
+
+        model = CaptureHybridDetector(backend="Custom", model_id="capture-hybrid")
+        model.names = {0: "person"}
+        model.output_hook = UltralyticsDetectionOutput()
+        model.prompt_hook = ClassPrompt()
+        cam_first = next(iter(model.predict(0, mode="hybrid", stream=True, verbose=False)))
+        self.assertEqual(cam_first.labels, ["person"])
+        rtsp_first = next(iter(model.predict("rtsp://example.com/live", mode="hybrid", stream=True, verbose=False)))
+        self.assertEqual(rtsp_first.labels, ["person"])
+        self.assertIsNone(rtsp_first.source_path)
+
 
 if __name__ == "__main__":
     unittest.main()

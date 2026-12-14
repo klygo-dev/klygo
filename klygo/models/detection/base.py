@@ -547,9 +547,11 @@ class Detector(BaseModel):
             names, prepared_prompt = self._session_prompt(prompts)
         snapshot = self._config_snapshot(metadata, prompts)
         decode_native = type(self)._decode_backend_frame is not Detector._decode_backend_frame
+        from ._inference import is_prebatched_source
+        batches = source if is_prebatched_source(source) else None
 
         @contextmanager
-        def payload():
+        def payload(batch_source):
             try:
                 with self._prediction_session(metadata) as infer:
                     parameters = inspect.signature(infer).parameters
@@ -559,7 +561,7 @@ class Detector(BaseModel):
                     ):
                         options["verbose"] = verbose
                     with self._use_metadata(metadata), self._forward_prompt(prepared_prompt):
-                        result = infer(images=source, prompt=utils.clone_value(prompts), **options)
+                        result = infer(images=batch_source, prompt=utils.clone_value(prompts), **options)
                     try:
                         yield result
                     finally:
@@ -571,40 +573,54 @@ class Detector(BaseModel):
                 self._restore_prediction_state(previous)
                 raise
 
-        def decode(result, index):
-            frame = self._decode_backend_frame(result, source, index, names) if decode_native else result
+        def decode(result, batch_source, index):
+            frame = self._decode_backend_frame(result, batch_source, index, names) if decode_native else result
             validators.validate_type(frame, Detection, "hybrid frame")
             self._bind_vocabulary(frame, names)
             self._annotate_frame(frame, metadata, prompts, snapshot)
             return frame
 
-        def generate():
-            with payload() as result:
-                iterator = iter(result)
-                try:
-                    index = 0
-                    while True:
-                        with self._use_metadata(metadata), self._forward_prompt(prepared_prompt):
-                            try:
-                                row = next(iterator)
-                            except StopIteration:
-                                return
-                        yield row if mode == "raw" else decode(row, index)
-                        index += 1
-                finally:
-                    close = getattr(iterator, "close", None)
-                    if iterator is not result and callable(close):
-                        close()
+        def generate(batch_sources):
+            for batch_source in batch_sources:
+                with payload(batch_source) as result:
+                    iterator = iter(result)
+                    try:
+                        index = 0
+                        while True:
+                            with self._use_metadata(metadata), self._forward_prompt(prepared_prompt):
+                                try:
+                                    row = next(iterator)
+                                except StopIteration:
+                                    break
+                            yield row if mode == "raw" else decode(row, batch_source, index)
+                            index += 1
+                    finally:
+                        close = getattr(iterator, "close", None)
+                        if iterator is not result and callable(close):
+                            close()
 
         if stream:
-            result = generate()
+            result = generate(batches if batches is not None else (source,))
             if mode == "hybrid":
                 result = Detections(result, stream=True)
+        elif batches is not None:
+            if mode == "hybrid":
+                frames = []
+                for batch_source in batches:
+                    with payload(batch_source) as batch_out:
+                        for index, row in enumerate(batch_out):
+                            frames.append(decode(row, batch_source, index))
+                result = Detections(frames, packed=packed)
+            else:
+                result = []
+                for batch_source in batches:
+                    with payload(batch_source) as batch_out:
+                        result.append(batch_out)
         else:
-            with payload() as result:
+            with payload(source) as result:
                 if mode == "hybrid":
                     result = Detections(
-                        [decode(row, index) for index, row in enumerate(result)], packed=packed,
+                        [decode(row, source, index) for index, row in enumerate(result)], packed=packed,
                     )
         self._remember_prediction(metadata, prompts)
         return result

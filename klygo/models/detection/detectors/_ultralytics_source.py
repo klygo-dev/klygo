@@ -6,7 +6,8 @@ from os import PathLike
 from PIL import Image
 
 from klygo import files
-from klygo.models.detection._inference import UnsupportedInference
+from klygo.media._lazy_media import _is_capture_source
+from klygo.models.detection._inference import UnsupportedInference, is_prebatched_source
 
 
 class UltralyticsSource:
@@ -17,15 +18,19 @@ class UltralyticsSource:
     _supports_backend_batch = True
 
     def _validate_backend_source(self, source, mode):
-        if mode == "raw" and type(source) is int and source >= 0:
+        if type(source) is int and source >= 0:
             return
         super()._validate_backend_source(source, mode)
         if mode == "hybrid":
-            sources = source if isinstance(source, (tuple, list)) else (source,)
-            paths = [item for item in sources if isinstance(item, (str, PathLike))]
-            if paths and len(paths) != len(sources):
+            items = (
+                [item for batch in source for item in batch]
+                if is_prebatched_source(source)
+                else (list(source) if isinstance(source, (tuple, list)) else [source])
+            )
+            paths = [item for item in items if isinstance(item, (str, PathLike))]
+            if paths and len(paths) != len(items):
                 raise UnsupportedInference("Hybrid Ultralytics requires separate file and in-memory batches")
-            if any(not files.exists(item) for item in paths):
+            if any(not _is_capture_source(item) and not files.exists(item) for item in paths):
                 raise UnsupportedInference("Hybrid Ultralytics requires accessible paths or in-memory images")
 
     def _decode_backend_frame(self, result, source, index, names):
@@ -47,9 +52,10 @@ class UltralyticsSource:
             isinstance(item, (str, PathLike)) for item in source
         )
         if path_input or file_batch:
-            if not files.is_file(path):
+            if files.is_file(path):
+                image.path = path
+            elif not _is_capture_source(source):
                 raise ValueError("Hybrid Ultralytics could not resolve the result source path")
-            image.path = path
         records = self.output_hook.format([result], names=names)
         if any(int(cid) not in result_names for cid in records[0]["class_ids"]):
             raise ValueError("Hybrid Ultralytics output refers to an undeclared class ID")
