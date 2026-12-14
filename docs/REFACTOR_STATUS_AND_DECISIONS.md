@@ -39,10 +39,10 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
        - `ultralytics/yolov8n`: **`[94.48%, 96.06%]`** (`mean 95.45%`, **`mean_overhead = +1.192 ms`**)
        - `keras/tiny-yolov2-voc`: **`[91.81%, 93.29%]`** (`mean 92.32%`, **`mean_overhead = +1.727 ms`**)
        - `torch/tiny-yolov2-voc`: **`[91.39%, 92.91%]`** (`mean 92.12%`, **`mean_overhead = +1.880 ms`**; cải thiện mạnh từ `58.92%`)
-     - **1 WARN (`> 103%`, jitter 1-ảnh)**: `tensorflow/ssd-mobilenet-v2-320-coco` 1-img (`[101.50%, 105.73%]`, `mean 103.52%`, `parity_ok=true`).
+     - **1 WARN (`> 103%`, không chậm hơn gốc)**: `tensorflow/ssd-mobilenet-v2-320-coco` (chạy **8 ảnh** qua `list[list]` `[[im], ...]`, `parity_ok=true`, `[103.75%, 111.01%]`, `mean 106.71%`, `Raw` nhanh hơn `Original` `~4–6%`).
      - **2 NEEDS_FIX**:
-       - `paddledetection/ppyoloe-plus-s-coco` (CPU-only trong venv hiện tại): `102.78%`, lệch 1 box sát ngưỡng ở ảnh 4 (`210` vs `211`) do `run_orig` dùng `INTER_LINEAR` + RGB thay vì `ppdet` `INTER_CUBIC` + BGR.
-       - `super-gradients/yolo-nas-s` random init: **`[82.82%, 89.87%]`** (`mean 87.40%`, `mean_overhead = +41.687 ms`, `p95 = 548.97 ms`, `parity_ok=true`).
+       - `paddledetection/ppyoloe-plus-s-coco` (CPU-only trong venv hiện tại): `104.62%`, lệch `183` vs `211` box ở ảnh 4 do `run_orig` chỉ `/255.0` và dùng BGR, chưa áp dụng `mean/std` chuẩn của `ppdet`.
+       - `super-gradients/yolo-nas-s` random init (chạy **8 ảnh**, rất ổn định qua 3 lượt): **`[90.29%, 91.20%]`** (`mean 90.65%`, `mean_overhead = +35.17 ms` cho 8 ảnh / `~4.4 ms`/ảnh, `parity_ok=true`).
    - `python -m unittest test.models.test_inference_modes test.test_public_api test.test_public_imports`: **23/23 tests PASS** trên cả local lẫn Colab T4; `test.models.test_detection_hooks`: **23/23 tests PASS**.
 7. **License (`LICENSE`, `pyproject.toml`, `README.md`)**:
    - Chuyển khai báo giấy phép sang **`AGPL-3.0-only`** kèm văn bản chính thức GNU AGPL v3.0 trong `LICENSE`.
