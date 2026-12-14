@@ -26,10 +26,14 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
    - Đổi `Detection._render()` sang `Detection.plot(format=...)`, đồng bộ `show()` và `save()`.
 6. **Pre-benchmark RHNM & Original-vs-Raw Test (`benchmarks/compatibility/run_rhnm_prebenchmark_test.py`)**:
    - Bổ sung script test thực tế (không mock) kiểm tra parity `Original` vs `R/H/N/M`, `list[list]`, và đo hiệu năng paired `Original` vs `Raw` (99% throughput gate, CI 95%) để kiểm chứng độ ổn định `rhnm` mà không chỉnh sửa `klygo/models/_benchmark.py` (LV2).
-   - **Kết quả chạy thật trên Colab Tesla T4 (`e9ca7cf`, CUDA 13.0, Driver `580.82.07`, 4 ảnh COCO128, `warmup=10`, `repeats=30`)**:
-     - `ultralytics/yolov8n`: `Original 188.84 FPS` vs `Raw 193.32 FPS` (**`102.37%`**, `CI95 [100.44%, 104.39%]`); `orig=10, hybrid=10, managed=10, prebatched=10` (chỉ lệch check `len(native_out)` trong script vì `native` trả theo từng batch `batch=2`).
-     - `huggingface/detr-resnet-50`: `Original 9.22 FPS` vs `Raw 9.21 FPS` (**`99.90%`**, `CI95 [99.32%, 100.63%]`); `hybrid=16, managed=16, prebatched=16` (`orig=14` do script đặt ngưỡng `0.5` thay vì lấy `metadata["post"]["threshold"]`).
-     - `torchvision/faster-rcnn-mobilenet-v3-large-320-fpn`: `Original 110.17 FPS` vs `Raw 108.86 FPS` (**`98.81%`**, `CI95 [96.42%, 102.32%]` — cắt ngưỡng 99%); `hybrid=21, managed=22, prebatched=22` (phát hiện sai lệch 1 box sát ngưỡng giữa ảnh `PIL` và ảnh decode qua `media.load`, cần rà thêm ở vòng kiểm chứng sau).
+   - **Kết quả chạy thật trên Colab Tesla T4 (`1d2c067`, CUDA 13.0, Driver `580.82.07`, 4 ảnh COCO128, `warmup=10`, `repeats=30`)**:
+     - `keras-cv/yolo-v8-m-pascalvoc`: **PASS** — `Original 22.14 FPS` vs `Raw 30.09 FPS` (**`135.87%`**, `CI95 [131.44%, 140.88%]`), `parity_ok=true` (`3/3/3/3`).
+     - `ultralytics/yolov8n`: **INCONCLUSIVE** — `Original 186.34 FPS` vs `Raw 181.53 FPS` (**`97.42%`**, `CI95 [95.63%, 99.27%]`), `parity_ok=true` (`10/10/10/10`).
+     - `huggingface/detr-resnet-50`: **INCONCLUSIVE** — `Original 9.32 FPS` vs `Raw 9.27 FPS` (**`99.43%`**, `CI95 [98.62%, 100.26%]`), `parity_ok=true` (`16/16/16/16`).
+     - `detectron2/faster-rcnn-r50-fpn`: `Original 7.49 FPS` vs `Raw 7.60 FPS` (**`101.43%`**, `CI95 [100.19%, 102.77%]`); `hybrid=53, managed=53, prebatched=53` (lệch `orig=23` do ngưỡng mặc định ở baseline).
+     - `torchvision/faster-rcnn-mobilenet-v3-large-320-fpn`: `Original 97.71 FPS` vs `Raw 95.20 FPS` (**`97.44%`**, `CI95 [93.66%, 101.31%]`); `hybrid=21, managed=22, prebatched=22` (lệch 1 box sát ngưỡng giữa `PIL` và `media.load`, `orig=9` do ngưỡng).
+     - `torch/tiny-yolov2-voc`: `Original 195.17 FPS` vs `Raw 114.47 FPS` (**`58.65%`**, `CI95 [57.05%, 60.06%]`); `orig=hybrid=managed=prebatched=67600` (lộ bottleneck thật ở `TorchImageInput`, cần tối ưu ở P2; và lỗi kiểm tra `len(native_out)` khi trả batch tensor đã được vá ở script sau).
+     - 7 cấu hình còn lại (`keras`, `keras-hub`, `tensorflow`, `rfdetr`, `mmdet`, `paddle`, `super-gradients`): gặp lỗi harness/stdout ở vòng chạy đầu (`np.stack` khác kích thước ở Keras, `batch=1` SavedModel ở TF, `set_dataset_processing_params` ở SG random, và nhiễu stdout khi parse JSON ở 4 backend) — đã vá toàn bộ trong `run_rhnm_prebenchmark_test.py` để sẵn sàng chạy lại ở lượt sau.
      - `python -m unittest test.models.test_inference_modes test.test_public_api test.test_public_imports`: **23/23 tests PASS** cả trên local lẫn Colab T4.
 7. **License (`LICENSE`, `pyproject.toml`, `README.md`)**:
    - Chuyển khai báo giấy phép sang **`AGPL-3.0-only`** kèm văn bản chính thức GNU AGPL v3.0 trong `LICENSE`.

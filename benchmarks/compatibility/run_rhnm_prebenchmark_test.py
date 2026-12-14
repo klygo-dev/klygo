@@ -109,6 +109,8 @@ def _count_native_frames(native_out: Any) -> int:
     if isinstance(native_out, (list, tuple)):
         if native_out and isinstance(native_out[0], (list, tuple)):
             return sum(len(b) for b in native_out)
+        if native_out and hasattr(native_out[0], "shape"):
+            return sum(int(b.shape[0]) for b in native_out)
         if native_out and isinstance(native_out[0], dict):
             # TensorFlow SavedModel or Paddle batch dicts
             first = next(iter(native_out[0].values()), None)
@@ -208,8 +210,8 @@ def _make_original_runner(
         rescaler = keras.layers.Rescaling(1.0 / 255)
 
         def run_orig(imgs: List[Image.Image]):
-            arr = np.stack([np.asarray(im, dtype=np.float32) for im in imgs], axis=0)
-            x = rescaler(resizer(arr))
+            tensors = [rescaler(resizer(np.asarray(im, dtype=np.float32))) for im in imgs]
+            x = np.stack([np.asarray(t, dtype=np.float32) for t in tensors], axis=0)
             return native_model(x, training=False)
 
         return run_orig, None
@@ -250,8 +252,11 @@ def _make_original_runner(
         native_fn = detector.model.signatures["serving_default"]
 
         def run_orig(imgs: List[Image.Image]):
-            arr = np.stack([np.asarray(im.resize((320, 320)), dtype=np.uint8) for im in imgs], axis=0)
-            return native_fn(tf.convert_to_tensor(arr))
+            outs = []
+            for im in imgs:
+                arr = np.asarray(im.resize((320, 320)), dtype=np.uint8)[None, ...]
+                outs.append(native_fn(tf.convert_to_tensor(arr)))
+            return outs
 
         return run_orig, None
 
@@ -333,6 +338,11 @@ def _make_original_runner(
         from super_gradients.training import models as sg_models
 
         native_model = sg_models.get("yolo_nas_s", num_classes=80, pretrained_weights=None).to(device).eval()
+        if hasattr(detector.model, "_image_processor"):
+            native_model.set_dataset_processing_params(
+                class_names=[str(i) for i in range(80)],
+                image_processor=detector.model._image_processor,
+            )
 
         def run_orig(imgs: List[Image.Image]):
             arrs = [np.asarray(im) for im in imgs]
@@ -374,8 +384,9 @@ def benchmark_model_rhnm(
     orig_out = orig_fn(pil_images)
     raw_out = detector.predict(pil_images, mode="raw", verbose=False)
     hybrid_out = detector.predict(pil_images, mode="hybrid", verbose=False)
-    native_out = detector.predict(image_paths, mode="native", batch=2, workers=0, verbose=False)
-    managed_out = detector.predict(image_paths, mode="managed", batch=2, workers=0, verbose=False)
+    mn_batch = 1 if model_id == "tensorflow/ssd-mobilenet-v2-320-coco" else 2
+    native_out = detector.predict(image_paths, mode="native", batch=mn_batch, workers=0, verbose=False)
+    managed_out = detector.predict(image_paths, mode="managed", batch=mn_batch, workers=0, verbose=False)
 
     prebatched = [pil_images[:2], pil_images[2:]] if len(pil_images) >= 2 else [pil_images]
     raw_prebatched = detector.predict(prebatched, mode="raw", verbose=False)
@@ -490,6 +501,11 @@ def _run_in_klygo_env(
     if profile in {"keras", "keras-hub", "keras-cv"}:
         run_env["KERAS_BACKEND"] = "torch"
 
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
+        out_json = Path(tf.name)
+
     cmd = [
         str(env.python),
         str(Path(__file__).resolve()),
@@ -505,20 +521,24 @@ def _run_in_klygo_env(
         str(args.repeats),
         "--limit",
         str(args.limit),
+        "--output-json",
+        str(out_json),
     ]
     proc = subprocess.run(cmd, env=run_env, capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
-        return {
-            "model_id": model_id,
-            "profile": profile,
-            "status": "ERROR",
-            "reason": (proc.stderr or proc.stdout)[-800:],
-        }
     try:
-        parsed = json.loads(proc.stdout)
+        if proc.returncode != 0:
+            return {
+                "model_id": model_id,
+                "profile": profile,
+                "status": "ERROR",
+                "reason": (proc.stderr or proc.stdout)[-800:],
+            }
+        parsed = json.loads(out_json.read_text(encoding="utf-8"))
         return parsed["results"][0]
     except Exception as exc:
         return {"model_id": model_id, "profile": profile, "status": "ERROR", "reason": f"JSON parse error: {exc}"}
+    finally:
+        out_json.unlink(missing_ok=True)
 
 
 def main() -> None:
