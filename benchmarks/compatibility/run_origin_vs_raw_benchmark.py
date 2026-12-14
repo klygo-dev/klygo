@@ -361,7 +361,7 @@ def _make_fair_original_runner(
         def run_orig(imgs: List[Image.Image]):
             n = len(imgs)
             img_arr = np.stack(
-                [cv2.resize(np.asarray(im), (640, 640), interpolation=cv2.INTER_LINEAR).astype(np.float32).transpose(2, 0, 1) / 255.0 for im in imgs],
+                [cv2.resize(np.asarray(im)[:, :, ::-1], (640, 640), interpolation=cv2.INTER_CUBIC).astype(np.float32).transpose(2, 0, 1) / 255.0 for im in imgs],
                 axis=0,
             )
             im_shape = np.tile(np.array([[640.0, 640.0]], dtype=np.float32), (n, 1))
@@ -453,12 +453,14 @@ def benchmark_origin_vs_raw(
     except Exception as exc:
         return {"model_id": model_id, "status": "SKIPPED_ENVIRONMENT", "reason": str(exc)}
 
-    # Note: TF SavedModel only accepts batch=1 inside Raw forward
-    run_imgs = pil_images[:1] if model_id == "tensorflow/ssd-mobilenet-v2-320-coco" else pil_images
+    # Note: TF SavedModel only accepts batch=1 per forward call, so use pre-batched [[im], ...] for multi-image timing
+    is_tf = model_id == "tensorflow/ssd-mobilenet-v2-320-coco"
+    raw_input = [[im] for im in pil_images] if is_tf else pil_images
+    run_imgs = pil_images
 
     # 1. Parity check between Original and Raw
     orig_out = orig_fn(run_imgs)
-    raw_out = detector.predict(run_imgs, mode="raw", verbose=False)
+    raw_out = detector.predict(raw_input, mode="raw", verbose=False)
     orig_sig = sig_fn(orig_out)
     raw_sig = sig_fn(raw_out)
     parity_ok = orig_sig == raw_sig
@@ -468,7 +470,7 @@ def benchmark_origin_vs_raw(
         _sync_device(device)
         orig_fn(run_imgs)
         _sync_device(device)
-        detector.predict(run_imgs, mode="raw", verbose=False)
+        detector.predict(raw_input, mode="raw", verbose=False)
         _sync_device(device)
 
     orig_times: List[float] = []
@@ -483,13 +485,13 @@ def benchmark_origin_vs_raw(
 
             _sync_device(device)
             t0 = time.perf_counter()
-            detector.predict(run_imgs, mode="raw", verbose=False)
+            detector.predict(raw_input, mode="raw", verbose=False)
             _sync_device(device)
             raw_times.append(time.perf_counter() - t0)
         else:
             _sync_device(device)
             t0 = time.perf_counter()
-            detector.predict(run_imgs, mode="raw", verbose=False)
+            detector.predict(raw_input, mode="raw", verbose=False)
             _sync_device(device)
             raw_times.append(time.perf_counter() - t0)
 
