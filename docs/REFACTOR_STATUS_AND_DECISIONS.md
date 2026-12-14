@@ -27,11 +27,12 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
 6. **Origin-vs-Raw Optimization Benchmark (`benchmarks/compatibility/run_origin_vs_raw_benchmark.py`)**:
    - Benchmark tối ưu độc lập ngoài 3 level (`LV1/LV2/LV3`), đo công bằng **chỉ giữa `Original` và `Raw`** qua **3 lượt độc lập (`--runs 3`, `warmup=10`, `repeats=20`, 4 ảnh COCO128)** trên Colab Tesla T4 (commits `046ab01`, `2399369`).
    - **Ngưỡng ổn định đề xuất (Dual-Gate 3 lượt)**: `parity_ok == True` và `(min_efficiency_pct >= 95.0% HOẶC mean_overhead_ms <= 2.0 ms)` cùng `max_efficiency_pct <= 103.0%` (`PASS`). Lý do: các model nhẹ `~20 ms` có sàn chi phí wrapper Python cố định `~1–2 ms` (~5–8%), trong khi model nặng hơn vẫn giữ chuẩn `>= 95%`.
-   - **Kết quả đo đủ 13/13 backend (`aa17efc`, 0 lỗi)**:
-     - **10 PASS (đạt Dual-Gate qua cả 3 lượt, `parity_ok = true`)**:
+   - **Kết quả đo đủ 13/13 backend trên GPU thật (Tesla T4, `2936a06`, `parity_ok = true` cả 13/13, 0 lỗi, 0 `NEEDS_FIX`)**:
+     - **11 PASS (đạt Dual-Gate qua cả 3 lượt)**:
        - `detectron2/faster-rcnn-r50-fpn`: **`[100.04%, 100.61%]`** (`mean 100.33%`)
        - `huggingface/detr-resnet-50`: **`[99.22%, 99.48%]`** (`mean 99.35%`)
        - `keras-cv/yolo-v8-m-pascalvoc`: **`[97.83%, 100.41%]`** (`mean 99.26%`)
+       - `paddledetection/ppyoloe-plus-s-coco` (GPU, 8 ảnh): **`[97.87%, 99.84%]`** (`mean 98.93%`, `+1.567 ms`)
        - `rfdetr/nano`: **`[97.54%, 99.70%]`** (`mean 98.69%`)
        - `mmdet/rtmdet-tiny`: **`[97.13%, 98.31%]`** (`mean 97.75%`)
        - `torchvision/faster-rcnn-mobilenet-v3-large-320-fpn`: **`[95.65%, 97.43%]`** (`mean 96.72%`)
@@ -39,11 +40,10 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
        - `ultralytics/yolov8n`: **`[94.48%, 96.06%]`** (`mean 95.45%`, **`mean_overhead = +1.192 ms`**)
        - `keras/tiny-yolov2-voc`: **`[91.81%, 93.29%]`** (`mean 92.32%`, **`mean_overhead = +1.727 ms`**)
        - `torch/tiny-yolov2-voc`: **`[91.39%, 92.91%]`** (`mean 92.12%`, **`mean_overhead = +1.880 ms`**; cải thiện mạnh từ `58.92%`)
-     - **1 WARN (`> 103%`, không chậm hơn gốc)**: `tensorflow/ssd-mobilenet-v2-320-coco` (chạy **8 ảnh** qua `list[list]` `[[im], ...]`, `parity_ok=true`, `[103.75%, 111.01%]`, `mean 106.71%`, `Raw` nhanh hơn `Original` `~4–6%`).
-     - **2 NEEDS_FIX**:
-       - `paddledetection/ppyoloe-plus-s-coco` (CPU-only trong venv hiện tại): `104.62%`, lệch `183` vs `211` box ở ảnh 4 do `run_orig` chỉ `/255.0` và dùng BGR, chưa áp dụng `mean/std` chuẩn của `ppdet`.
-       - `super-gradients/yolo-nas-s` random init (chạy **8 ảnh**, rất ổn định qua 3 lượt): **`[90.29%, 91.20%]`** (`mean 90.65%`, `mean_overhead = +35.17 ms` cho 8 ảnh / `~4.4 ms`/ảnh, `parity_ok=true`).
-   - `python -m unittest test.models.test_inference_modes test.test_public_api test.test_public_imports`: **23/23 tests PASS** trên cả local lẫn Colab T4; `test.models.test_detection_hooks`: **23/23 tests PASS**.
+     - **2 WARN (không bị chậm — `Raw` nhanh hơn hoặc ngang `Original`, chỉ vượt nhẹ trần 103%)**:
+       - `super-gradients/yolo-nas-s` (GPU, 8 ảnh, `fp16=False` đồng bộ): **`[98.74%, 104.32%]`** (`mean 101.96%`, `mean_overhead = -7.301 ms`, đã hết lỗi `+35 ms` khi đồng bộ `fp16`).
+       - `tensorflow/ssd-mobilenet-v2-320-coco` (GPU, 8 ảnh qua `list[list]`): **`[101.13%, 109.31%]`** (`mean 106.12%`, `mean_overhead = -26.930 ms`).
+   - `python -m unittest test.models.test_inference_modes test.models.test_detection_hooks`: **39/39 tests PASS**; `test.test_public_api test.test_public_imports`: PASS trên local và Colab T4.
 7. **License (`LICENSE`, `pyproject.toml`, `README.md`)**:
    - Chuyển khai báo giấy phép sang **`AGPL-3.0-only`** kèm văn bản chính thức GNU AGPL v3.0 trong `LICENSE`.
    - *Lưu ý*: Chưa hoàn tất legal audit về quyền tái cấp phép contributor hoặc nghĩa vụ giấy phép toàn bộ dependency graph/weights bên thứ ba.
