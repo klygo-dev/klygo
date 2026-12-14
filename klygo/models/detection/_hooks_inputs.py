@@ -101,9 +101,11 @@ class TorchImageInput:
         batch = torch.stack([self.processor(image) for image in _images(images)])
         if batch.ndim != 4 or batch.shape[1] != 3 or min(batch.shape) <= 0:
             raise ValueError("TorchImageInput processor must return three-channel CHW tensors")
-        if not torch.isfinite(batch).all() or (batch < 0).any() or (batch > 1).any():
+        batch = batch.to(device=device, dtype=dtype)
+        min_val, max_val = torch.aminmax(batch)
+        if not torch.isfinite(batch).all() or min_val < 0 or max_val > 1:
             raise ValueError("TorchImageInput processor must return finite pixels in [0, 1]")
-        return batch.to(device=device, dtype=dtype)
+        return batch
 
 
 class KerasImageInput:

@@ -188,6 +188,7 @@ def _make_fair_original_runner(
 
     if model_id == "keras/tiny-yolov2-voc":
         import keras
+        import torch
 
         native_model = detector.model
         size = int(getattr(detector, "image_size", (416, 416))[0])
@@ -196,7 +197,7 @@ def _make_fair_original_runner(
 
         def run_orig(imgs: List[Image.Image]):
             tensors = [rescaler(resizer(np.asarray(im, dtype=np.float32))) for im in imgs]
-            x = np.stack([np.asarray(t, dtype=np.float32) for t in tensors], axis=0)
+            x = torch.stack([t if isinstance(t, torch.Tensor) else torch.as_tensor(t) for t in tensors], dim=0)
             return native_model(x, training=False)
 
         def sig(out) -> Tuple[int, Any]:
@@ -205,17 +206,16 @@ def _make_fair_original_runner(
         return run_orig, sig
 
     if model_id == "keras-hub/dfine-nano-coco":
+        import torch
         native_model = detector.model
 
         def run_orig(imgs: List[Image.Image]):
             arr = [np.asarray(im, dtype=np.float32) for im in imgs]
-            # Preprocess individually when sizes differ, matching KerasImageInput
             processed = [native_model.preprocessor(a[None, ...]) for a in arr]
             if isinstance(processed[0], dict):
-                import torch
                 batched = {k: torch.cat([p[k] for p in processed], dim=0) for k in processed[0]}
             else:
-                batched = processed
+                batched = {"images": torch.cat([p[0] if isinstance(p, tuple) else p for p in processed], dim=0)}
             return native_model(batched, training=False)
 
         def sig(out) -> Tuple[int, Any]:
@@ -259,7 +259,8 @@ def _make_fair_original_runner(
             return outs
 
         def sig(out) -> Tuple[int, Any]:
-            return len(out), [int(o["num_detections"].numpy()[0]) for o in out]
+            items = out if isinstance(out, list) else [out]
+            return len(items), [int(o["num_detections"].numpy()[0]) for o in items]
 
         return run_orig, sig
 
@@ -316,8 +317,10 @@ def _make_fair_original_runner(
         import paddle
 
         native_model = detector.model
-        if device.startswith("cuda"):
+        if device.startswith("cuda") and paddle.device.is_compiled_with_cuda():
             paddle.set_device("gpu:0")
+        else:
+            paddle.set_device("cpu")
 
         def run_orig(imgs: List[Image.Image]):
             n = len(imgs)
@@ -399,6 +402,15 @@ def benchmark_origin_vs_raw(
         load_kwargs["model_pretrained_weights"] = None
     if model_id == "tensorflow/ssd-mobilenet-v2-320-coco":
         load_kwargs.pop("device", None)
+    if model_id == "paddledetection/ppyoloe-plus-s-coco":
+        try:
+            import paddle
+
+            if not paddle.device.is_compiled_with_cuda():
+                load_kwargs["device"] = "cpu"
+                device = "cpu"
+        except ImportError:
+            pass
 
     try:
         detector = models.load(model_id, **load_kwargs)
