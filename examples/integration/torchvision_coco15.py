@@ -18,7 +18,6 @@ from klygo import (
 import torch
 from klygo.models.detection import Detector, results as outputs
 from klygo.models.detection.hooks import (
-    TorchvisionTransform,
     TorchvisionInput,
     ClassPrompt,
     DetectionOutput,
@@ -49,14 +48,13 @@ class TorchvisionCOCODetect(Detector):
         self.names = dict(self.categories)
 
         processor = Compose([ToTensor()])
-        self.transform_hook = TorchvisionTransform(processor=processor)
-        self.input_hook = TorchvisionInput()
+        self.input_hook = TorchvisionInput(processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = DetectionOutput()
 
     def forward(self, images, prompt=None, native=False):
         self.prompt_hook(prompt, names=self.names)
-        tensors = self.input_hook(self.transform_hook(images), model=self.model)
+        tensors = self.input_hook(images, model=self.model)
         with torch.inference_mode():
             predictions = self.model(tensors)
         return self.output_hook(images, predictions, names=self.names, native=native)

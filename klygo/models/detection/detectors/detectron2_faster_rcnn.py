@@ -16,7 +16,9 @@ except ImportError as exc:
 
 from ..base import Detector
 from .._checkpoint import checkpoint_metadata, class_names
-from ..hooks import ClassPrompt, Detectron2Input, Detectron2Output, Detectron2Transform
+from ..hooks import ClassPrompt, Detectron2Input, Detectron2Output
+
+from .._hooks_inputs import _images
 
 __all__ = ["Detectron2FasterRCNNDetect"]
 
@@ -32,6 +34,10 @@ class Detectron2FasterRCNNDetect(Detector):
     **kwargs : object
         Additional Detector initialization options.
     """
+
+    input_format = "rgb"
+
+    _supports_hybrid = True
 
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="Detectron2", **kwargs)
@@ -74,21 +80,20 @@ class Detectron2FasterRCNNDetect(Detector):
             cfg.INPUT.MIN_SIZE_TEST, cfg.INPUT.MAX_SIZE_TEST
         )
 
-        self.transform_hook = Detectron2Transform(
+        self.input_hook = Detectron2Input(
             processor=augmentation, input_format=cfg.INPUT.FORMAT
         )
 
-        self.input_hook = Detectron2Input()
         self.prompt_hook = ClassPrompt()
         self.output_hook = Detectron2Output()
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run one model call and return native output or managed detection frames."""
 
+        images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
-        records = self.transform_hook(images)
-        inputs = self.input_hook(records, model=self.model)
+        inputs = self.input_hook(images, model=self.model)
 
         with torch.inference_mode():
             predictions = self.model(inputs, **kwargs)

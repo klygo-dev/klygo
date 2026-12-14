@@ -244,6 +244,29 @@ class TestInferenceModes(unittest.TestCase):
                 model.predict(self.images, verbose=False, **options)
         self.assertEqual(model.calls, [])
 
+    def test_native_predict_wrapper_can_build_hybrid_frames_in_forward(self):
+        calls = []
+        payload = [{"boxes": [], "scores": [], "labels": []}] * len(self.images)
+
+        class BackendDetector(models.Detector):
+            native_source = True
+            _supports_hybrid = True
+
+            def forward(self, images, prompt=None, native=False, **kwargs):
+                calls.append((images, native))
+                return payload if native else results.build_detections(images, payload)
+
+        detector = BackendDetector(backend="Custom", model_id="native-predict-fixture")
+        with patch("klygo.media.load", side_effect=AssertionError("reader")):
+            frames = detector.predict(self.images, mode="hybrid", verbose=False)
+            raw = detector.predict(self.images, mode="raw", verbose=False)
+        self.assertEqual(len(frames), len(self.images))
+        self.assertIs(calls[0][0], self.images)
+        self.assertFalse(calls[0][1])
+        self.assertIs(raw, payload)
+        self.assertTrue(calls[1][1])
+        self.assertEqual(len(calls), 2)
+
     def test_hybrid_decodes_original_results_without_opening_klygo_reader(self):
         events = []
 

@@ -93,6 +93,8 @@ def validate_capability(model, source, mode, *, stream, packed, explicit_batch):
 def backend_source_supported(source, *, paths):
     if isinstance(source, (str, PathLike)):
         return paths
+    if type(source).__name__ in ("LazyImage", "MediaFrames"):
+        return False
     if isinstance(source, Image.Image) or getattr(source, "ndim", None) in (2, 3, 4):
         return True
     if isinstance(source, (tuple, list)):

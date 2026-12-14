@@ -33,7 +33,7 @@ The default config is `COCO-Detection/faster_rcnn_R_50_FPN_3x.yaml` and the
 checkpoint comes from the Detectron2 model zoo. The config path is already
 the native `model_id`; it is not duplicated under `model.config`. A `weights`
 override selects a compatible checkpoint. The wrapper configures ResizeShortestEdge
-then passes it to `Detectron2Transform(processor=..., input_format=...)`.
+then passes it to `Detectron2Input(processor=..., input_format=...)`.
 The transform retains source dimensions; `Detectron2Input` only creates tensors
 on the current model device/dtype. Native output is the original `list[dict]` containing
 `Instances`. Managed output retains axis-aligned boxes, scores and labels.
@@ -56,7 +56,7 @@ The adapter loads `rtmdet_tiny_8xb32-300e_coco` using `DetInferencer`, which
 resolves its real config and pretrained checkpoint from the MMDetection model
 zoo. The underlying model then runs `test_step()` with `MMDetectionInput`.
 The original test pipeline is copied before changing its image loader. The
-wrapper builds `Compose` and supplies it to `MMDetectionTransform(processor=...)`;
+wrapper builds `Compose` and supplies it to `MMDetectionInput(processor=...)`;
 `MMDetectionInput` only collates the packed records. A ready callable processor
 or Compose can also be passed as `model_pipeline`, without composing it again.
 Native returns the actual `list[DetDataSample]` from `test_step()`.
@@ -91,7 +91,7 @@ xyxy using the original image size. For fixed spatial TensorSpecs, the wrapper c
 with Resizing to fit each source image to the signature dimensions, followed by
 rounding before uint8 packing.
 
-`TFDetectionTransform(processor=...)` accepts an external `tf.keras.Sequential`
+`TFDetectionInput(spec=..., processor=...)` accepts an external `tf.keras.Sequential`
 pipeline and applies it to each HWC image before stacking. `TFDetectionInput`
 then only casts/packs the batch against the signature TensorSpec. The SSD wrapper
 constructs `tf.keras.Sequential([tf.keras.layers.Resizing(...)])` when the
@@ -103,16 +103,15 @@ For custom float-input TensorFlow adapters, configure preprocessing explicitly:
 
 ```python
 import tensorflow as tf
-from klygo.models.detection.hooks import TFDetectionTransform, TFDetectionInput
+from klygo.models.detection.hooks import TFDetectionInput, TFDetectionInput
 
 processor = tf.keras.Sequential([
     tf.keras.layers.Resizing(320, 320, data_format="channels_last"),
     tf.keras.layers.Rescaling(1.0 / 255),
 ])
-transform = TFDetectionTransform(processor=processor)
 input_hook = TFDetectionInput(
     spec=tf.TensorSpec((None, 320, 320, 3), tf.float32),
-    input_name="images",
+    input_name="images", processor=processor,
 )
 ```
 
@@ -137,10 +136,10 @@ results = detector.predict("image.jpg", batch=4, threshold=0.4)
 The source model ID is `ppyoloe/ppyoloe_plus_crn_s_80e_coco`.
 The wrapper constructs native `Compose` and `BatchCompose` pipelines from
 TestReader, including its batch transforms and `collate_batch` policy, then
-passes them explicitly to `PaddleDetectionTransform(sample_pipeline=...,
+passes them explicitly to `PaddleDetectionInput(sample_pipeline=...,
 batch_pipeline=...)`. The hook does not parse configuration or build pipelines. Decoded RGB images retain float32 shape and scale
 metadata. Caller-owned image arrays are copied before in-place transforms.
-The wrapper calls `batch = transform_hook(images)` explicitly, then
+The wrapper calls the native sample/batch processors through its Input Hook, then
 `inputs = input_hook(batch, model=self.model)`. `PaddleDetectionInput` converts
 the transformed batch to Paddle tensors on the model's current parameter place.
 The transform exposes `sample_pipeline` and `batch_pipeline` for inspection.
@@ -187,17 +186,17 @@ KerasCV uses `keras_cv.models.YOLOV8Detector.from_preset("keras-cv/yolo-v8-m-pas
 a real pretrained 20-class detector. `KerasImageInput` creates the tensor,
 then an externally composed `keras.Sequential([keras.layers.Resizing(...)])`
 stretches it to 640x640. The wrapper passes that pipeline into
-`KerasImageTransform(image_size=..., processor=processor)`; the hook does not
+`KerasImageInput(processor=processor)`; the hook does not
 configure or perform preprocessing of its own.
 
 ```python
-from klygo.models.detection.hooks import KerasImageTransform
+from klygo.models.detection.hooks import KerasImageInput
 
 image_size = (640, 640)
 processor = keras.Sequential([
     keras.layers.Resizing(*image_size, data_format="channels_last"),
 ])
-transform = KerasImageTransform(image_size=image_size, processor=processor)
+input_hook = KerasImageInput(processor=processor)
 ```
 
 The output hook uses the transform's exposed `image_size` to restore coordinates. The shared private Keras batch runner also
@@ -237,70 +236,55 @@ assets. Tests cover loader arguments, input geometry, label maps and native
 object identity. TensorFlow tests export and reload a real small local model;
 backend doubles cover stacks unavailable on the host.
 
-## Transform hooks and custom processors
+## Input hooks and native processors
 
-All transform hooks live in `models.detection.hooks`. Configure native processors
-in the wrapper before passing them to a hook. A single callable and a native
-Compose use the same interface; a Python list of steps must first be composed
-by the corresponding library.
+Configure native processors outside the hook. One hook call prepares one native
+inference input; it does not split sources into inference groups. Hooks accept
+materialized PIL RGB or NumPy HWC images, lists, and supported NHWC arrays.
+External NumPy images default to RGB; internally tagged BGR images are converted
+explicitly. Paths, LazyImage, MediaFrames and tensors are not image-hook inputs.
+HuggingFaceTensorInput instead receives the native processor's tensor mapping.
 
-| Hook | Processor contract | Used by default |
-| --- | --- | --- |
-| `TorchvisionTransform` | RGB PIL image to CHW tensor in [0, 1], e.g. ToTensor or Compose | Faster R-CNN |
-| `Detectron2Transform` | Native get_transform/apply_image augmentation, or HWC image callable | Detectron2 Faster R-CNN |
-| `MMDetectionTransform` | BGR ndarray record to PackDetInputs record, using a single callable or Compose | RTMDet |
-| `PaddleDetectionTransform` | Separate sample and batch pipelines built outside the hook | PP-YOLOE |
-| `KerasImageTransform` | Supplied processor/Sequential plus target image_size | KerasCV YOLOv8 |
-| `TFDetectionTransform` | Optional tf.keras processor, HWC images to native NHWC tensors | TF SSD (RGB packing only by default) |
-| `ProcessorTransform` | Native positional/keyword signature, original return object | KerasHub preprocess_samples and custom workflows |
+| Hook | Native preparation |
+| --- | --- |
+| TorchvisionInput | ToTensor/Compose per source, list of CHW tensors on model placement |
+| TorchImageInput | Native image processor, direct NCHW stacking and placement |
+| KerasImageInput | Native processor with optional unpack_x_y_sample_weight; one NHWC batch |
+| HuggingFaceTensorInput | Device/dtype conversion of processor mappings, preserving integer tokens |
+| Detectron2Input | Native augmentation and original-size CHW records |
+| MMDetectionInput | Native pipeline and collated inputs/data_samples |
+| TFDetectionInput | Optional native image processor and named SavedModel signature packing |
+| PaddleDetectionInput | Native sample/batch pipelines and model-place feeds |
 
-D-FINE and KerasHub RetinaNet pass `model.preprocess_samples` to ProcessorTransform.
-Grounding DINO and Locate Anything retain their processor workflows. TensorFlow
-SSD exposes TFDetectionTransform for RGB packing, while resize/normalization
-remain inside its SavedModel graph by default. YOLO and YOLO-World retain
-Ultralytics predictor preprocessing.
-
-For an explicitly customized workflow, a native processor can be wrapped without
-changing its signature or result:
+KerasHub processors can prepare differently sized images before stacking into
+one inference batch. A processor that cannot produce stackable shapes raises a
+clear error. TensorFlow dynamic-size inputs likewise require equal dimensions
+or a native resizing processor; no hidden grouping occurs. Preserve the saved
+preprocessor for .keras checkpoints. KerasCV uses one native Resizing layer.
 
 ```python
-from klygo import models
+from torchvision import transforms
+from klygo.models.detection.hooks import TorchvisionInput
 
-# In a custom Detector's initialization, after loading its native processor:
-self.transform_hook = models.detection.hooks.ProcessorTransform(
-    processor=self.processor,
-)
-# In that custom forward, instead of the original processor call:
-inputs = self.transform_hook(images=images, text=text, return_tensors="pt")
+input_hook = TorchvisionInput(processor=transforms.ToTensor())
+# Inside a custom Detector.forward, with caller-owned model and materialized images:
+# inputs = input_hook(images, model=self.model)
+# predictions = self.model(inputs)
 ```
 
-`ProcessorTransform` does not add letterboxing, tokenization, device placement
-or coordinate restoration: the supplied processor owns its native behavior.
-When replacing image geometry, the model/output hook must receive matching
-metadata to restore boxes. In particular, Detectron2's source-size restoration
-handles resize; arbitrary custom crops/padding need their own coordinate mapping.
-The Torchvision, Detectron2 and MMDetection input hooks now consume transformed
-records/tensors rather than processing source images themselves.
-
-Native Tiny YOLOv2 processors are likewise configured outside their batch hooks.
-`TorchImageBatchTransform` retains Torch tensors and `KerasImageBatchTransform`
-retains the selected Keras engine's tensors, including TensorFlow. See
-[native architectures](native-architectures.md). KerasHub D-FINE and RetinaNet
-explicitly pass their existing `model.preprocess_samples` into `ProcessorTransform`.
-The TensorFlow SSD signature already includes preprocessing in its graph, so its
-wrapper only packs the signature inputs and does not add a second resize/scale.
+Ultralytics, SuperGradients and RF-DETR retain their native predict workflows.
+Hugging Face processors retain model-specific prompts, tokenization and generate
+calls outside the tensor-mapping hook. No Transform Hook compatibility exports
+remain. Custom geometric operations must retain a matching restoration contract.
 
 ## SuperGradients YOLO-NAS
 
-SuperGradients 3.7.1 pins NumPy <=1.23, while Klygo requires NumPy >=2.
-There is no resolver-compatible extra: the adapter is experimental until upstream
-updates its dependencies. A manual research environment can install SuperGradients
-first on Python 3.10, then install Klygo with `pip install --no-deps klygo` and
-supply Klygo's remaining dependencies separately. This bypasses declared NumPy
-requirements, is unsupported by the resolver, and has not been runtime-validated
-here. Do not use this procedure in an existing application environment.
-Upstream SuperGradients 3.7.1 pins NumPy <=1.23, ONNX 1.15 and ONNX Runtime 1.15;
-installing it into a modern TensorFlow/RF-DETR environment may not resolve.
+The managed `super-gradients` profile selects SuperGradients 3.6.1 on Python
+3.10. It installs the backend and Klygo requirements together in an isolated
+environment; inspect its resolver and verification logs for the actual package
+versions. Keep this environment separate from TensorFlow and RF-DETR, whose
+native dependency constraints differ. Do not bypass dependency checks with
+`--no-deps` to combine incompatible stacks.
 The wrapper builds the real `super_gradients.training.models.get("yolo_nas_s",
 pretrained_weights="coco")`; `-m` and `-l` registry variants select their own architectures.
 

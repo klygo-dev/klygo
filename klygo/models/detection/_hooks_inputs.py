@@ -1,4 +1,4 @@
-"""Transform, input, prompt, and output hooks for object detection models."""
+"""Input, prompt, and output hooks for object detection models."""
 
 from __future__ import annotations
 
@@ -41,59 +41,90 @@ def _torch_model_device_dtype(model: Any) -> tuple[Any, Any]:
     return torch.device(dev), dtype
 
 
+def _images(images):
+    """Validate image-only native inputs without invoking Media or preprocessing."""
+    from PIL import Image
+    if isinstance(images, np.ndarray) and images.ndim == 4:
+        images = list(images)
+    elif isinstance(images, (Image.Image, np.ndarray)):
+        images = [images]
+    if not isinstance(images, (list, tuple)) or not len(images):
+        raise TypeError("Input hooks require a nonempty image or list of images")
+    result = []
+    for image in images:
+        if type(image).__name__ == "LazyImage" or not isinstance(image, (Image.Image, np.ndarray)):
+            raise TypeError("Input hooks accept materialized PIL images or NumPy arrays only")
+        if isinstance(image, Image.Image):
+            image = image if image.mode == "RGB" else image.convert("RGB")
+        else:
+            if image.dtype not in (np.uint8, np.float32):
+                raise TypeError("Image input arrays must be uint8 or float32")
+            if image.ndim != 3 or image.shape[-1] not in (3, 4) or min(image.shape) <= 0:
+                raise ValueError("Image inputs must be nonempty RGB/RGBA HWC arrays")
+            source_color = getattr(image, "_color_space", None) or ("RGBA" if image.shape[-1] == 4 else "RGB")
+            if source_color in ("BGR", "BGRA"):
+                image = np.ascontiguousarray(image[..., [2, 1, 0]])
+            elif source_color in ("RGB", "RGBA"):
+                image = image[..., :3]
+            else:
+                raise ValueError("Native image inputs must use RGB/RGBA or explicitly tagged BGR/BGRA")
+        result.append(image)
+    return result
+
+
 class TorchvisionInput:
-    """Move transformed CHW tensors to the model's current device and dtype."""
+    """Apply the native image processor, retaining a list of CHW tensors."""
 
-    def __call__(
-        self,
-        tensors: Sequence[Any],
-        *,
-        model: Any = None,
-        device: Any = None,
-        dtype: Any = None,
-    ) -> list[Any]:
+    def __init__(self, *, processor):
+        if not callable(processor):
+            raise TypeError("processor must be callable")
+        self.processor = processor
+
+    def __call__(self, images, *, model=None, device=None, dtype=None):
         import torch
-
-        if device is None or dtype is None:
-            m_dev, m_dtype = _torch_model_device_dtype(model)
-            device = device or m_dev
-            dtype = dtype or m_dtype
-        return [
-            tensor.to(device=torch.device(device), dtype=dtype) for tensor in tensors
-        ]
+        m_device, m_dtype = _torch_model_device_dtype(model)
+        return [self.processor(image).to(device=torch.device(device or m_device), dtype=dtype or m_dtype)
+                for image in _images(images)]
 
 
 class TorchImageInput:
-    """Convert a numeric NHWC batch to NCHW on a native Torch model's device/dtype."""
+    """Apply the native processor and stack NCHW directly, with no NHWC detour."""
 
-    def __call__(self, batch: Any, *, model: Any) -> Any:
+    def __init__(self, *, processor):
+        if not callable(processor):
+            raise TypeError("processor must be callable")
+        self.processor = processor
+
+    def __call__(self, images, *, model):
         import torch
-
         device, dtype = _torch_model_device_dtype(model)
-        return torch.as_tensor(batch).permute(0, 3, 1, 2).to(device=device, dtype=dtype)
+        batch = torch.stack([self.processor(image) for image in _images(images)])
+        if batch.ndim != 4 or batch.shape[1] != 3 or min(batch.shape) <= 0:
+            raise ValueError("TorchImageInput processor must return three-channel CHW tensors")
+        if not torch.isfinite(batch).all() or (batch < 0).any() or (batch > 1).any():
+            raise ValueError("TorchImageInput processor must return finite pixels in [0, 1]")
+        return batch.to(device=device, dtype=dtype)
 
 
 class KerasImageInput:
-    """Stack source images or preserve/cast an existing native Keras batch."""
+    """Apply a native processor to one image batch without inference grouping."""
 
-    def __init__(self, *, dtype: str = "float32") -> None:
-        self.dtype = dtype
+    def __init__(self, *, processor=None, unpack=False, dtype="float32"):
+        if processor is not None and not callable(processor):
+            raise TypeError("processor must be callable")
+        self.processor, self.unpack, self.dtype = processor, unpack, dtype
 
     @contextmanager
-    def inference_context(self, model: Any):
-        """Place inputs with native model variables; disable Torch gradient recording."""
+    def inference_context(self, model):
+        """Place inputs with native variables and disable Torch gradients."""
         import keras
-
-        scope = nullcontext()
-        inference = nullcontext()
+        scope, inference = nullcontext(), nullcontext()
         if keras.backend.backend() == "torch":
             import torch
-
             inference = torch.no_grad()
-            if hasattr(model, "parameters"):
-                param = next(model.parameters(), None)
-                if param is not None:
-                    scope = keras.device(str(param.device))
+            param = next(model.parameters(), None) if hasattr(model, "parameters") else None
+            if param is not None:
+                scope = keras.device(str(param.device))
         elif keras.backend.backend() == "tensorflow":
             variable = next(iter(getattr(model, "variables", ())), None)
             if variable is not None:
@@ -101,89 +132,138 @@ class KerasImageInput:
         with scope, inference:
             yield
 
-    def __call__(self, images: Any, *, dtype: Optional[str] = None) -> Any:
+    def __call__(self, images, *, dtype=None):
         import keras
-
-        target_dtype = dtype or self.dtype
-        batch = (
-            np.stack([np.asarray(image) for image in images])
-            if isinstance(images, (list, tuple))
-            else images
-        )
-        return keras.ops.convert_to_tensor(batch, dtype=target_dtype)
+        images = _images(images)
+        tensors = [keras.ops.convert_to_tensor(np.asarray(image), dtype=dtype or self.dtype) for image in images]
+        if self.processor is None:
+            if len({tuple(t.shape) for t in tensors}) != 1:
+                raise ValueError("Mixed-size inputs require a native resizing processor")
+            return keras.ops.stack(tensors)
+        if len({tuple(t.shape) for t in tensors}) == 1:
+            output = self.processor(keras.ops.stack(tensors))
+            return keras.utils.unpack_x_y_sample_weight(output)[0] if self.unpack else output
+        # Native preprocessing may resize each source, then pack one inference batch.
+        outputs = [self.processor(keras.ops.expand_dims(t, 0)) for t in tensors]
+        if self.unpack:
+            outputs = [keras.utils.unpack_x_y_sample_weight(t)[0] for t in outputs]
+        outputs = [t[0] for t in outputs]
+        if len({tuple(t.shape) for t in outputs}) != 1:
+            raise ValueError("Native processor did not produce stackable image shapes")
+        return keras.ops.stack(outputs)
 
 
 class Detectron2Input:
-    """Convert transformed CHW records to tensors on the model's device/dtype."""
+    """Apply native augmentation and create original-size Detectron2 records."""
 
-    def __call__(
-        self, records: Sequence[Mapping[str, Any]], *, model: Any
-    ) -> list[dict[str, Any]]:
+    def __init__(self, *, processor, input_format="BGR"):
+        if input_format not in ("RGB", "BGR"):
+            raise ValueError("input_format must be RGB or BGR")
+        if not callable(processor) and not callable(getattr(processor, "get_transform", None)):
+            raise TypeError("processor must be callable or expose get_transform")
+        self.processor, self.input_format = processor, input_format
+
+    def __call__(self, images, *, model):
         import torch
-
         device, dtype = _torch_model_device_dtype(model)
-        return [
-            {
-                **record,
-                "image": torch.as_tensor(record["image"]).to(
-                    device=device, dtype=dtype
-                ),
-            }
-            for record in records
-        ]
+        records = []
+        for image in _images(images):
+            pixels = np.asarray(image)
+            height, width = pixels.shape[:2]
+            if self.input_format == "BGR":
+                pixels = pixels[..., ::-1]
+            pixels = np.array(pixels, copy=True, order="C")
+            if hasattr(self.processor, "get_transform"):
+                pixels = self.processor.get_transform(pixels).apply_image(pixels)
+            else:
+                pixels = self.processor(pixels)
+            records.append({"image": torch.as_tensor(np.ascontiguousarray(pixels.transpose(2, 0, 1))).to(device=device, dtype=dtype), "height": height, "width": width})
+        return records
 
 
 class MMDetectionInput:
-    """Collate pipeline records without changing native inputs or data samples."""
+    """Run the native ndarray pipeline, then collate one test_step input."""
 
-    def __call__(self, records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-        return {
-            "inputs": [record["inputs"] for record in records],
-            "data_samples": [record["data_samples"] for record in records],
-        }
+    def __init__(self, *, processor):
+        if not callable(processor):
+            raise TypeError("processor must be callable")
+        self.processor = processor
+
+    def __call__(self, images, *, text=None, custom_entities=False):
+        records = []
+        for index, image in enumerate(_images(images)):
+            data = {"img": np.ascontiguousarray(np.asarray(image)[..., ::-1]), "img_id": index}
+            if text is not None:
+                data.update(text=text, custom_entities=custom_entities)
+            record = self.processor(data)
+            if record is None:
+                raise ValueError("MMDetection pipeline discarded an inference image")
+            records.append(record)
+        return {"inputs": [r["inputs"] for r in records], "data_samples": [r["data_samples"] for r in records]}
 
 
 class TFDetectionInput:
-    """Pack native NHWC tensors to match a SavedModel TensorSpec.
+    """Apply an optional native processor and pack one SavedModel invocation."""
 
-    Supply resize/normalization through TFDetectionTransform before this hook.
-    ``input_name`` selects keyword invocation of the signature. Source-image
-    lists are also accepted for direct input packing without preprocessing.
-    """
+    def __init__(self, *, spec, input_name=None, processor=None):
+        self.spec, self.input_name, self.processor = spec, input_name, processor
 
-    def __init__(self, *, spec: Any, input_name: Optional[str] = None):
-        self.spec = spec
-        self.input_name = input_name
-
-    def __call__(self, images: Any) -> Any:
+    def __call__(self, images):
         import tensorflow as tf
+        tensors = []
+        for image in _images(images):
+            tensor = tf.convert_to_tensor(np.asarray(image))
+            if self.processor is not None:
+                tensor = self.processor(tf.expand_dims(tensor, 0))[0]
+            tensors.append(tensor)
+        from ._inference import UnsupportedInference
 
-        if isinstance(images, (list, tuple)):
-            images = tf.stack(
-                [
-                    tf.convert_to_tensor(
-                        np.asarray(image.convert("RGB")) if hasattr(image, "convert") else image
-                    )
-                    for image in images
-                ]
+        batch_size = self.spec.shape[0]
+        if batch_size is not None and len(tensors) != batch_size:
+            raise UnsupportedInference(
+                f"This SavedModel signature requires a batch of {batch_size}; "
+                f"received {len(tensors)} images"
             )
-        tensor = tf.cast(tf.convert_to_tensor(images), self.spec.dtype)
-        tensor = tf.ensure_shape(tensor, self.spec.shape)
+        if len({tuple(t.shape) for t in tensors}) != 1:
+            raise UnsupportedInference(
+                "Mixed-size TensorFlow inputs require a native resizing processor; "
+                "this SavedModel cannot pack them into one inference call"
+            )
+        tensor = tf.ensure_shape(tf.cast(tf.stack(tensors), self.spec.dtype), self.spec.shape)
         return {self.input_name: tensor} if self.input_name is not None else tensor
 
 
 class PaddleDetectionInput:
-    """Convert a transformed NumPy batch to tensors on the model's current place."""
+    """Run native sample/batch preprocessing and move feeds to model placement."""
 
-    def __call__(self, batch: Mapping[str, Any], *, model: Any) -> dict[str, Any]:
+    def __init__(self, *, sample_pipeline=None, batch_pipeline=None, preprocess=None):
+        if (sample_pipeline is None) == (preprocess is None):
+            raise ValueError("Supply either sample_pipeline or preprocess")
+        self.sample_pipeline, self.batch_pipeline, self.preprocess = sample_pipeline, batch_pipeline, preprocess
+
+    def __call__(self, images, *, model):
         import paddle
-
+        records = []
+        for image in _images(images):
+            rgb = np.asarray(image)
+            if self.sample_pipeline is not None:
+                record = self.sample_pipeline({"image": rgb.copy(), "h": rgb.shape[0], "w": rgb.shape[1], "im_shape": np.asarray(rgb.shape[:2], np.float32), "scale_factor": np.ones(2, np.float32)})
+            else:
+                pixels, info = self.preprocess(rgb)
+                record = {**info, "image": pixels}
+            records.append(record)
+        if self.batch_pipeline is not None:
+            batch = self.batch_pipeline(records)
+        else:
+            shapes = {np.asarray(record["image"]).shape for record in records}
+            if len(shapes) != 1:
+                raise ValueError("Mixed-size Paddle inputs require a native batch pipeline")
+            batch = {key: np.stack([r[key] for r in records]) for key in ("image", "im_shape", "scale_factor")}
         parameter = next(iter(model.parameters()), None)
         place = parameter.place if parameter is not None else None
-        tensors = {name: paddle.to_tensor(value, place=place) for name, value in batch.items()}
-        dtype = getattr(parameter, "dtype", None)
-        if dtype is not None and "image" in tensors:
-            tensors["image"] = tensors["image"].astype(dtype)
+        tensors = {key: paddle.to_tensor(value, place=place) for key, value in batch.items()}
+        if parameter is not None and getattr(parameter, "dtype", None) is not None:
+            tensors["image"] = tensors["image"].astype(parameter.dtype)
         return tensors
 
 

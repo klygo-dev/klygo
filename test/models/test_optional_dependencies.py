@@ -31,16 +31,17 @@ class TestOptionalModelDependencies(unittest.TestCase):
         self.assertEqual(optional["torch"], ["torch>=2.7,<3.0", "torchvision>=0.22,<1.0"])
         self.assertEqual(
             optional["transformers"],
-            ["torch>=2.7,<3.0", "transformers>=4.50,<6.0", "timm>=1.0.11"],
+            ["torch>=2.7,<3.0", "transformers>=4.50,<6.0", "timm>=1.0.11", "accelerate>=1.5.2"],
         )
         self.assertEqual(optional["ultralytics"], ["ultralytics"])
         self.assertNotIn("super-gradients", optional)  # Upstream NumPy pin conflicts with core.
         self.assertEqual(optional["rfdetr"], ["rfdetr>=1.13,<1.14"])
         self.assertEqual(optional["torchvision"], ["torch>=2.7,<3.0", "torchvision>=0.22,<1.0"])
         self.assertEqual(optional["keras-hub"], ["torch>=2.7,<3.0", "keras-hub"])
+        self.assertIn("torchvision>=0.22,<1.0", optional["keras-cv"])
         self.assertEqual(
             set(optional["models"]),
-            {"torch>=2.7,<3.0", "transformers>=4.50,<6.0", "timm>=1.0.11", "ultralytics", "torchvision>=0.22,<1.0", "keras-hub"},
+            {"torch>=2.7,<3.0", "transformers>=4.50,<6.0", "timm>=1.0.11", "accelerate>=1.5.2", "ultralytics", "torchvision>=0.22,<1.0", "keras-hub"},
         )
 
     def test_core_and_models_import_without_optional_frameworks(self):

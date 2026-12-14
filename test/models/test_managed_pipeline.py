@@ -167,8 +167,8 @@ class TestManagedPipeline(unittest.TestCase):
                 image.path = "input.png"
                 resolved, _ = utils.resolve_images([image], stream=stream)
                 result = list(resolved)[0]
-                self.assertEqual(result.mode, "RGB")
-                self.assertEqual(result.path, "input.png")
+                self.assertEqual(base._materialize_model_image(result).mode, "RGB")
+                self.assertEqual(str(result.path), "input.png")
                 self.assertEqual(result.getpixel((0, 0)), (42, 42, 42))
 
     def test_default_prefetch_prepares_next_batch_during_inference(self):
@@ -317,7 +317,7 @@ class TestManagedPipeline(unittest.TestCase):
         image._image = pixels
         batches = list(base._prepared_batches([image], 1, 2, 1, input_format="bgr"))
         self.assertIs(image._image, pixels)
-        self.assertIs(batches[0][1][0], pixels)
+        self.assertTrue(np.shares_memory(batches[0][1][0], pixels))
 
     def test_video_reader_advances_nearby_samples_without_seeking(self):
         class Capture:
@@ -437,12 +437,12 @@ class TestManagedPipeline(unittest.TestCase):
 
         images = [Image.new("RGB", (12, 8), "red") for _ in range(4)]
         resolved, _ = utils.resolve_images(images, step=2, max_frames=2, stream=True, copy_pil=False)
-        self.assertEqual(len(resolved), 2)
+        self.assertEqual(resolved.total_frames, 2)
         with patch.object(base, "ThreadPoolExecutor", side_effect=AssertionError("pool spawned")):
             batches = list(base._prepared_batches(resolved, 2, 1, 1, input_format="bgr"))
         self.assertEqual(len(batches), 1)
-        self.assertIs(batches[0][0][0], images[0])
-        self.assertIs(batches[0][0][1], images[2])
+        self.assertIs(batches[0][0][0]._source_pixels, images[0])
+        self.assertIs(batches[0][0][1]._source_pixels, images[2])
 
     def test_native_stream_returns_raw_model_stream(self):
         from types import SimpleNamespace

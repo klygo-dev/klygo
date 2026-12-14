@@ -17,6 +17,21 @@ class _TinyDetector(nn.Module):
 
 
 class TestEnvironmentAwareModelLoading(unittest.TestCase):
+    def test_paddle_gpu_distribution_satisfies_native_runtime_requirement(self):
+        from types import SimpleNamespace
+        from klygo.models._environment import _validate_profile_dependencies
+
+        spec = {"dependencies": ["paddlepaddle>=3.0,<4"]}
+        env = SimpleNamespace(name="paddle", python="python")
+        with mock.patch("klygo.models._environment.get_profile", return_value=spec):
+            _validate_profile_dependencies(
+                "paddle", env, versions={"paddlepaddle-gpu": "3.3.0"},
+            )
+            with self.assertRaisesRegex(RuntimeError, "requires >=3.0,<4"):
+                _validate_profile_dependencies(
+                    "paddle", env, versions={"paddlepaddle-gpu": "2.6.2"},
+                )
+
     def test_profile_resolution_covers_all_centralized_profiles(self):
         cases = [
             ({"model_id": "yolov8n.pt", "details": {"library": "ultralytics"}}, "ultralytics"),

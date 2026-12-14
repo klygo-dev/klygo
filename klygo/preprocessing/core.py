@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import random
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple, Union
 
 import cv2 as cv
@@ -27,39 +26,18 @@ def _to_array(value: Any) -> np.ndarray:
         return value
     if isinstance(value, Image.Image):
         return np.asarray(value)
-    try:
-        import torch
+    raise TypeError("Preprocessing accepts PIL images and NumPy arrays; tensors belong to native input hooks")
 
-        if isinstance(value, torch.Tensor):
-            array = value.detach().cpu().numpy()
-            if array.ndim == 4 and array.shape[0] == 1:
-                array = array[0]
-            if array.ndim == 3 and array.shape[0] in (1, 3, 4):
-                array = np.transpose(array, (1, 2, 0))
-            return array
-    except ImportError:
-        pass
-    return np.asarray(value)
 
 
 def _to_pil(value: Any) -> Image.Image:
     if isinstance(value, Image.Image):
         return value
+    from klygo.media._pixels import _pil
     array = _to_array(value)
-    if array.ndim == 4 and array.shape[0] == 1:
-        array = array[0]
-    if array.ndim == 3 and array.shape[0] in (1, 3, 4) and array.shape[-1] not in (1, 3, 4):
-        array = np.transpose(array, (1, 2, 0))
-    if array.dtype.kind == "f":
-        maximum = float(np.nanmax(array)) if array.size else 0.0
-        if maximum <= 1.0:
-            array = array * 255.0
-        array = np.clip(array, 0, 255).astype(np.uint8)
-    elif array.dtype != np.uint8:
-        array = np.clip(array, 0, 255).astype(np.uint8)
-    if array.ndim == 3 and array.shape[-1] == 1:
-        array = array[..., 0]
-    return Image.fromarray(array)
+    if array.ndim == 2:
+        return Image.fromarray(np.asarray(array))
+    return _pil(array, "rgba" if array.shape[-1] == 4 else "rgb")
 
 
 @dataclass(frozen=True)
@@ -462,8 +440,10 @@ def execute_operation(
     operation: Operation,
     trace: List[Dict[str, Any]],
     *,
-    rng: Optional[random.Random] = None,
+    rng: Optional[np.random.Generator] = None,
 ) -> Any:
+    if operation.name == "pil_method":
+        return getattr(_to_pil(value), operation.params["method"])(*operation.params["args"], **operation.params["kwargs"])
     if "function" in operation.params:
         before = _image_size(value) if operation.changes_geometry else None
         result = operation.params["function"](value, **operation.params.get("kwargs", {}))
@@ -488,7 +468,7 @@ def execute_pipeline(
     operations: Sequence[Operation],
     trace: Optional[List[Dict[str, Any]]] = None,
     *,
-    rng: Optional[random.Random] = None,
+    rng: Optional[np.random.Generator] = None,
 ) -> Tuple[Any, List[Dict[str, Any]]]:
     """Create or execute execute pipeline for an image preprocessing pipeline.
 
@@ -500,7 +480,7 @@ def execute_pipeline(
         Ordered preprocessing operations to compose or execute.
     trace : Optional[List[Dict[str, Any]]]
         Recorded geometry transformations.
-    rng : Optional[random.Random], default=None
+    rng : Optional[np.random.Generator], default=None
         Optional local random generator scoped to this pipeline run.
 
     Returns
@@ -509,13 +489,17 @@ def execute_pipeline(
         An operation, pipeline, predicate, metric, or evaluated image result.
     """
     active_trace = trace if trace is not None else []
-    active_rng = rng
+    active_rng = rng if rng is not None else np.random.default_rng()
     result = value
     for operation in operations:
         if operation.name == "seed":
-            active_rng = random.Random(int(operation.params["value"]))
+            active_rng = np.random.default_rng(int(operation.params["value"]))
             continue
         result = execute_operation(result, operation, active_trace, rng=active_rng)
+    if isinstance(result, np.ndarray):
+        from klygo.media._pixels import _tag, _color
+        result = _tag(result, _color(result))
+        result._preprocessing_trace = list(active_trace)
     return result, active_trace
 
 
@@ -541,23 +525,10 @@ def materialize(image: Any, output: str = "pil", cache: bool = False) -> Any:
         if output == "pil":
             return image.to_pil(cache=cache)
         if output in ("array", "numpy"):
-            return image.to_array(cache=cache)
-        if output == "tensor":
-            try:
-                import torch
-            except ImportError as exc:
-                raise ImportError("PyTorch is required for tensor output") from exc
-            value = image._execute_preprocessing(cache=cache)
-            if isinstance(value, torch.Tensor):
-                return value
-            array = np.array(_to_array(value), copy=True, order="C")
-            tensor = torch.from_numpy(array)
-            if tensor.ndim == 3 and tensor.shape[-1] in (1, 3, 4):
-                tensor = tensor.permute(2, 0, 1)
-            return tensor
+            return _to_array(image._execute_preprocessing(cache=cache))
         if output == "native":
             return image._execute_preprocessing(cache=cache)
-        raise ValueError("output must be 'pil', 'array', 'tensor', or 'native'")
+        raise ValueError("output must be 'pil', 'array', or 'native'")
 
     operations: Sequence[Operation] = ()
     value, _ = execute_pipeline(image, operations)
@@ -565,19 +536,9 @@ def materialize(image: Any, output: str = "pil", cache: bool = False) -> Any:
         return _to_pil(value)
     if output in ("array", "numpy"):
         return _to_array(value)
-    if output == "tensor":
-        try:
-            import torch
-        except ImportError as exc:
-            raise ImportError("PyTorch is required for tensor output") from exc
-        array = np.array(_to_array(value), copy=True, order="C")
-        tensor = torch.from_numpy(array)
-        if tensor.ndim == 3 and tensor.shape[-1] in (1, 3, 4):
-            tensor = tensor.permute(2, 0, 1)
-        return tensor
     if output == "native":
         return value
-    raise ValueError("output must be 'pil', 'array', 'tensor', or 'native'")
+    raise ValueError("output must be 'pil', 'array', or 'native'")
 
 
 def all_of(*conditions: Predicate) -> Predicate:

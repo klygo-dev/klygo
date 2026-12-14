@@ -22,7 +22,7 @@ backend = "Torchvision"
 [profiles.transformers]
 python = "3.11"
 python_locked = false
-dependencies = ["torch>=2.7,<3.0", "transformers>=4.50,<6.0", "timm>=1.0.11"]
+dependencies = ["torch>=2.7,<3.0", "transformers>=4.50,<6.0", "timm>=1.0.11", "accelerate>=1.5.2"]
 backend = "Hugging Face"
 
 [profiles.florence2]
@@ -61,7 +61,7 @@ backend = "Keras"
 [profiles.keras-cv]
 python = "3.11"
 python_locked = false
-dependencies = ["torch>=2.7,<3.0", "keras>=3.6,<3.9", "keras-cv>=0.9,<0.10", "tensorflow"]
+dependencies = ["torch>=2.7,<3.0", "torchvision>=0.22,<1.0", "keras>=3.6,<3.9", "keras-cv>=0.9,<0.10", "tensorflow"]
 backend = "Keras"
 
 [profiles.rfdetr]

@@ -346,3 +346,10 @@ __all__ = [
     "filter_scores",
     "resolve_labels",
 ]
+
+
+def _normalize_names(names):
+    """Normalize a native class vocabulary without importing a backend."""
+    if isinstance(names, Mapping):
+        return {int(key): str(value) for key, value in names.items()}
+    return {index: str(value) for index, value in enumerate(names)}

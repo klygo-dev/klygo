@@ -282,7 +282,7 @@ class TestOutputs(unittest.TestCase):
             item.save(without_labels, show_labels=False)
             self.assertNotEqual(with_labels.read_bytes(), without_labels.read_bytes())
         with self.assertRaises(TypeError):
-            item._render(show_labels="no")
+            item.plot(show_labels="no")
 
     def test_collection_crud_identity_and_net_state(self):
         first, second = frame(index=0), frame(index=1)
@@ -731,7 +731,7 @@ class TestOutputs(unittest.TestCase):
             frame_index=1,
             image_size=(64, 64),
         )
-        self.assertFalse(hasattr(f1, "show"))
+        self.assertTrue(callable(f1.show))
         detections = outputs.Detections([f1, f2])
         self.assertFalse(hasattr(detections, "show"))
         detections.keep(["person", "car"])

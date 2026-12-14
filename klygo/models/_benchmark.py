@@ -1007,7 +1007,9 @@ def _cases(
                 raise AssertionError(
                     "Traced output did not restore the original image size"
                 )
-            resized = images[0].resize((64, 64), Image.Resampling.BILINEAR)
+            # Isolate coordinate restoration from differences between resamplers.
+            # This materialized PIL boundary retains pixels but carries no trace.
+            resized = media.to_pil(source[0])
             if sink is not None:
                 sink("preprocessing/resize_trace: running reference predict")
             reference = predict(resized, 1)["payload"][0]

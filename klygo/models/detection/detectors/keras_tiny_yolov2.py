@@ -18,10 +18,11 @@ from .._checkpoint import checkpoint_metadata, class_names
 from .._labels import PASCAL_VOC
 from ..hooks import (
     ClassPrompt,
-    KerasImageBatchTransform,
     KerasImageInput,
     DenseDetectionOutput,
 )
+
+from .._hooks_inputs import _images
 
 __all__ = ["TinyYOLOV2", "KerasTinyYOLOV2Detect"]
 
@@ -234,6 +235,10 @@ class KerasTinyYOLOV2Detect(Detector):
     implied. Native returns dense normalized xyxy boxes and class scores.
     """
 
+    input_format = "rgb"
+
+    _supports_hybrid = True
+
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="Keras", **kwargs)
 
@@ -287,19 +292,19 @@ class KerasTinyYOLOV2Detect(Detector):
             ]
         )
 
-        self.transform_hook = KerasImageBatchTransform(processor=processor)
-        self.input_hook = KerasImageInput()
+        processor.build((None, None, None, 3))
+        self.input_hook = KerasImageInput(processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = DenseDetectionOutput()
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run the raw keras.Model and convert its output without postprocessing."""
+        images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
 
         with self.input_hook.inference_context(self.model):
-            batch = self.transform_hook(images)
-            inputs = self.input_hook(batch)
+            inputs = self.input_hook(images)
             predictions = self.model(inputs, training=False, **kwargs)
 
         return self.output_hook(

@@ -13,6 +13,8 @@ from ..base import Detector
 from ..functional import source_size
 from ..hooks import HuggingFaceTensorInput, TaskPrompt, ScorelessDetectionOutput
 
+from .._hooks_inputs import _images
+
 __all__ = ["Florence2Detect"]
 
 
@@ -22,6 +24,10 @@ class Florence2Detect(Detector):
     Managed output supports OD, dense region captions and caption-to-phrase
     grounding, which have boxes and labels but no confidence scores.
     """
+
+    input_format = "rgb"
+
+    _supports_hybrid = True
 
     _supports_device_map = True
 
@@ -47,6 +53,7 @@ class Florence2Detect(Detector):
 
     def forward(self, images, prompt=None, native: bool = False, **kwargs):
         """Generate once; return native output or parse managed box detections."""
+        images = _images(images)
         kwargs.pop("verbose", None)
 
         task, text = self.prompt_hook(prompt)

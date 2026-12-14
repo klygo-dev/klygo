@@ -61,7 +61,7 @@ Building real-world Computer Vision systems usually forces engineers and researc
 
 1. **Multi-Backend Unity (`klygo.models`)**: One `models.Detector` lifecycle supports Ultralytics YOLO/YOLO-World; Hugging Face Grounding DINO, Locate Anything and Florence-2; Torchvision and Detectron2 Faster R-CNN; MMDetection RTMDet; TensorFlow SSD; PaddleDetection PP-YOLOE+; KerasHub D-FINE/RetinaNet; KerasCV YOLOv8; and native PyTorch/Keras Tiny YOLOv2 implementations.
 2. **Zero-Loss Streaming Abstraction (`klygo.media`)**: Retains **95.9% to 98.4%** of raw upstream throughput while delivering lazy zero-decode images (`LazyImage`), memory-bounded video streaming (`MediaFrames`), and asynchronous multi-worker prefetching.
-3. **Automatic Coordinate Restoration (`klygo.preprocessing`)**: 134+ lazy transforms automatically record affine coordinate traces (`trace`). When a detector predicts bounding boxes on letterboxed, resized, or cropped inputs, Klygo automatically projects coordinates back to the original image space.
+3. **Automatic Coordinate Restoration (`klygo.preprocessing`)**: 66 lazy image transforms automatically record affine coordinate traces (`trace`). When a detector predicts bounding boxes on letterboxed, resized, or cropped inputs, Klygo automatically projects coordinates back to the original image space.
 4. **Intelligent Dataset Mining & Curation (`klygo.mining`)**: Active dataset auditing, perceptual deduplication, rarity/confidence scoring, K-Means++ diversity clustering, and class balancing. On COCO `val2017`, `klygo.mining` achieves **+23.4% higher downstream mAP** while reducing dataset size and training time by **83.3%**.
 5. **Backend-Neutral Metrics & Diagnostics (`klygo.metrics`)**: 13 composable evaluation APIs — COCO `mAP@50-95`, Precision/Recall/F1, PR curves, confusion matrices, scale breakdowns, calibration, error analysis, and IoU/threshold sweeps — running identically across every detector backend with optional CUDA/CuPy acceleration.
 6. **Reproducible Experiment Reporting (`klygo.reports`)**: First-class loaders and aggregators for YOLO training logs (`results.csv`, `args.yaml`), dataset partition summaries, multi-seed `Mean ± Std` tables and epoch curves, confidence threshold calibration audits, and mining subset breakdowns.
@@ -180,7 +180,7 @@ flowchart TD
     subgraph L2["2. Media & Preprocessing"]
         direction TB
         media["klygo.media — LazyImage (zero-decode), MediaFrames & VideoReader"]
-        prep["klygo.preprocessing — 134+ lazy transforms with Affine Trace"]
+        prep["klygo.preprocessing — 66 lazy image transforms with Affine Trace"]
     end
 
     subgraph L3["3. Multi-Backend AI Models"]
@@ -232,7 +232,7 @@ flowchart TD
 | **Datasets** | `datasets` | `from klygo import datasets` | Convert, load, inspect, partition, unpartition, stratify/split, merge, and remap YOLO datasets | [Guide](docs/datasets/README.md) |
 | **Mining** | `mining` | `from klygo import mining` | Audit dataset stats, perceptual deduplication, rarity/confidence/diversity selection, clustering, and balancing | [Guide](docs/mining/README.md) |
 | **Media** | `media` | `from klygo import media` | Lazy image loading (`LazyImage`), unified indexed/streaming frames (`MediaFrames`), and `VideoReader` | [Guide](docs/media/README.md) |
-| **Preprocessing** | `preprocessing` | `from klygo import preprocessing as p` | 134+ lazy transforms, image quality metrics/predicates, and automatic coordinate restoration (`trace`) | [Guide](docs/preprocessing/README.md) |
+| **Preprocessing** | `preprocessing` | `from klygo import preprocessing as p` | 66 lazy image transforms, image quality metrics/predicates, and automatic coordinate restoration (`trace`) | [Guide](docs/preprocessing/README.md) |
 | **Models** | `models` | `from klygo import models` | 3-tier model hierarchy (`BaseModel`, `Detector`), schema builders, warmup, and multi-backend `load` | [Guide](docs/models/README.md) |
 | **Outputs** | `results` | `from klygo.models.detection import results` | Standardized detection containers (`Box`, `Detection`, `Detections`, `DetectionGroup`) & `build_detections` | [Guide](docs/outputs/README.md) |
 | **Postprocessing** | `postprocessing` | `from klygo import postprocessing as post` | Composable and direct box operations (`nms`, `threshold`, `clip`, `box_iou`, `top`) | [Guide](docs/postprocessing/README.md) |

@@ -20,8 +20,9 @@ from ..hooks import (
     ClassPrompt,
     ConcatenatedDetectionOutput,
     PaddleDetectionInput,
-    PaddleDetectionTransform,
 )
+
+from .._hooks_inputs import _images
 
 __all__ = ["PaddlePPYOLOEDetect"]
 
@@ -37,6 +38,10 @@ class PaddlePPYOLOEDetect(Detector):
     **kwargs : object
         Additional Detector initialization options.
     """
+
+    input_format = "rgb"
+
+    _supports_hybrid = True
 
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="PaddleDetection", **kwargs)
@@ -77,21 +82,20 @@ class PaddlePPYOLOEDetect(Detector):
             num_classes=len(self.names),
             collate_batch=reader.get("collate_batch", True),
         )
-        self.transform_hook = PaddleDetectionTransform(
+        self.input_hook = PaddleDetectionInput(
             sample_pipeline=sample_pipeline,
             batch_pipeline=batch_pipeline,
         )
-        self.input_hook = PaddleDetectionInput()
         self.prompt_hook = ClassPrompt()
         self.output_hook = ConcatenatedDetectionOutput()
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Call the Paddle Layer and pass its original bbox dictionary to the hook."""
 
+        images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
-        batch = self.transform_hook(images)
-        inputs = self.input_hook(batch, model=self.model)
+        inputs = self.input_hook(images, model=self.model)
 
         with paddle.no_grad():
             predictions = self.model(inputs, **kwargs)

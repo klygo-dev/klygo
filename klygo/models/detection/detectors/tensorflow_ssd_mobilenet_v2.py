@@ -1,6 +1,5 @@
 """TensorFlow SSD MobileNet V2 320x320 COCO17 detector."""
 
-from collections import defaultdict
 from contextlib import nullcontext
 
 from typing import Any
@@ -20,11 +19,12 @@ from klygo import archive, files
 from .._labels import COCO_CATEGORY_NAMES
 from ..hooks import (
     ClassPrompt,
-    TFDetectionTransform,
     TFDetectionInput,
     TFDetectionOutput,
 )
 from ..functional import source_size
+
+from .._hooks_inputs import _images
 
 __all__ = ["TensorFlowSSDMobileNetV2Detect"]
 
@@ -49,17 +49,20 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
             tf.keras.layers.Resizing(320, 320, data_format="channels_last"),
             tf.keras.layers.Rescaling(1.0 / 255),
         ])
-        transform = TFDetectionTransform(processor=processor)
         input_hook = TFDetectionInput(
             spec=tf.TensorSpec((None, 320, 320, 3), tf.float32),
-            input_name="images",
+            input_name="images", processor=processor,
         )
-        # inputs = input_hook(transform(images))
+        # inputs = input_hook(images)
 
     This example produces normalized float32 images. The built-in SSD signature
     expects uint8 pixels in [0, 255] and already contains resize/normalization,
     so its default transform below preserves the original pixel range.
     """
+
+    input_format = "rgb"
+
+    _supports_hybrid = True
 
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="TensorFlow", **kwargs)
@@ -127,14 +130,16 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
                 ]
             )
 
+            processor.build((None, None, None, 3))
+
         # Round resized pixels before uint8 packing; the graph owns normalization.
-        self.transform_hook = TFDetectionTransform(processor=processor)
-        self.input_hook = TFDetectionInput(spec=spec, input_name=name)
+        self.input_hook = TFDetectionInput(spec=spec, input_name=name, processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = TFDetectionOutput(label_offset=options["label_offset"])
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Call the exported signature without altering its native output dictionary."""
+        images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
         scope = (
@@ -144,49 +149,11 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
                 str(self.metadata["model"]["device"]).replace("cuda", "gpu", 1)
             )
         )
-        if self.transform_hook.processor is not None or len(images) <= 1:
-            with scope:
-                inputs = self.input_hook(self.transform_hook(images))
-                predictions = self.signature(**inputs, **kwargs)
-            return self.output_hook(
-                images,
-                predictions,
-                native=native,
-                names=self.names,
-                image_sizes=[source_size(image) for image in images],
-                metadata=self.metadata["post"],
-            )
-
-        batches = defaultdict(list)
-        for index, image in enumerate(images):
-            batches[source_size(image)].append((index, image))
-        frames = [None] * len(images)
-        native_batches = []
         with scope:
-            for size, batch in batches.items():
-                indices, batch_images = zip(*batch)
-                inputs = self.input_hook(self.transform_hook(batch_images))
-                predictions = self.signature(**inputs, **kwargs)
-                if native:
-                    native_batches.append(
-                        self.output_hook(batch_images, predictions, native=True)
-                    )
-                    continue
-                output = self.output_hook(
-                    batch_images,
-                    predictions,
-                    native=False,
-                    names=self.names,
-                    image_sizes=[size] * len(batch),
-                    metadata=self.metadata["post"],
-                )
-                for index, image, frame in zip(
-                    indices, batch_images, output, strict=True
-                ):
-                    if getattr(image, "frame_index", None) is None:
-                        frame._frame_index = index
-                        frame._identity = (frame.source_id, index)
-                    frames[index] = frame
-        if native:
-            return native_batches[0] if len(native_batches) == 1 else native_batches
-        return frames
+            inputs = self.input_hook(images)
+            predictions = self.signature(**inputs, **kwargs)
+        return self.output_hook(
+            images, predictions, native=native, names=self.names,
+            image_sizes=[source_size(image) for image in images],
+            metadata=self.metadata["post"],
+        )

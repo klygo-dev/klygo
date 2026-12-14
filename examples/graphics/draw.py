@@ -12,3 +12,7 @@ annotated = graphics.draw(
 )
 print("Input unchanged:", bool(np.all(image == 255)))
 print("Output shape:", annotated.shape)
+
+bgr = image[..., ::-1].copy()
+bgr_annotated = graphics.draw(bgr, [[10, 12, 80, 65]], color="bgr")
+print("BGR output shape:", bgr_annotated.shape)

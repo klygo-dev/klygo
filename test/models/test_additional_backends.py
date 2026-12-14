@@ -54,6 +54,10 @@ class TorchDetector(torch.nn.Module):
 
 class TestAdditionalBackends(unittest.TestCase):
     def setUp(self):
+        # Framework doubles exercise adapter contracts independently of package provisioning.
+        dependencies = patch("klygo.models._environment._validate_profile_dependencies")
+        dependencies.start()
+        self.addCleanup(dependencies.stop)
         self.images = [Image.new("RGB", (20, 10), (10, 20, 30))] * 2
 
     def check_modes(self, detector, backend, label="cat"):
@@ -62,6 +66,9 @@ class TestAdditionalBackends(unittest.TestCase):
         self.assertEqual([frame.labels for frame in managed], [[label], [label]])
         self.assertEqual(managed[0].image_size, (20, 10))
         self.assertIn(label, detector.names.values())
+        hybrid = detector.predict(self.images, mode="hybrid", prompt=label, verbose=False)
+        self.assertIsInstance(hybrid, Detections)
+        self.assertEqual([frame.labels for frame in hybrid], [[label], [label]])
         original = dict(detector.names)
         native = detector.predict(self.images, mode="native", batch=len(self.images), verbose=False)
         self.assertIs(native, backend.last_output)
@@ -213,7 +220,7 @@ class TestAdditionalBackends(unittest.TestCase):
             detector = models.load('mmdet/rtmdet-tiny', model_pipeline=processor)
             self.check_modes(detector, backend)
         compose.assert_not_called()
-        self.assertIs(detector.transform_hook.processor, processor)
+        self.assertIs(detector.input_hook.processor, processor)
         self.assertGreater(len(calls), 0)
 
     def test_paddle_builds_real_model_zoo_entry_and_preserves_native_output(self):
@@ -289,8 +296,8 @@ class TestAdditionalBackends(unittest.TestCase):
         batch_compose.assert_called_once_with(
             [{"PadBatch": {"pad_to_stride": 16}}], num_classes=80, collate_batch=False
         )
-        self.assertIs(detector.transform_hook.sample_pipeline, permute)
-        self.assertIs(detector.transform_hook.batch_pipeline, batch)
+        self.assertIs(detector.input_hook.sample_pipeline, permute)
+        self.assertIs(detector.input_hook.batch_pipeline, batch)
         self.assertEqual(config["TestReader"]["sample_transforms"][0], {"Decode": {}})
         self.assertEqual(backend.seen["image"].shape, (2, 3, 10, 20))
         np.testing.assert_array_equal(backend.seen["scale_factor"], [[1, 1], [1, 1]])
@@ -328,7 +335,7 @@ class TestAdditionalBackends(unittest.TestCase):
             )
             self.assertEqual(managed[0].labels, ["person"])
             np.testing.assert_allclose(managed[0].boxes, [[4, 1, 18, 8]], atol=1e-5)
-            self.assertIsNone(detector.transform_hook.processor)
+            self.assertIsNone(detector.input_hook.processor)
             signature = detector.signature
             original = signature(**detector.input_hook(self.images))
             with patch.object(detector, "signature", return_value=original) as call:
@@ -382,7 +389,7 @@ class TestAdditionalBackends(unittest.TestCase):
             detector = models.load(
                 'tensorflow/ssd-mobilenet-v2-320-coco', directory=directory, class_names={1: 'person'},
             )
-            self.assertIsInstance(detector.transform_hook.processor, tf.keras.Sequential)
+            self.assertIsInstance(detector.input_hook.processor, tf.keras.Sequential)
             images = [Image.new("RGB", (5, 9), "white"), Image.new("L", (17, 7), 255)]
             raw = detector.predict(images, mode="native", batch=len(images), verbose=False)
             np.testing.assert_array_equal(raw["input_shape"].numpy(), [2, 8, 12, 3])
@@ -425,6 +432,7 @@ class TestAdditionalBackends(unittest.TestCase):
                     backend=SimpleNamespace(backend=lambda: "torch"),
                     device=lambda device: nullcontext(),
                     ops=SimpleNamespace(
+                        stack=np.stack, expand_dims=np.expand_dims,
                         convert_to_tensor=lambda value, dtype: np.asarray(
                             value, dtype=dtype
                         ),
@@ -438,6 +446,9 @@ class TestAdditionalBackends(unittest.TestCase):
                         **{architecture: SimpleNamespace(from_preset=loader)}
                     )
                 )
+                if library == "keras_hub":
+                    facade.layers = SimpleNamespace(RetinaNetImageConverter=SimpleNamespace(from_preset=Mock(return_value=backend.preprocessor.image_converter)))
+                    facade.models.RetinaNetObjectDetectorPreprocessor = lambda **kwargs: backend.preprocessor
                 with patch.dict("sys.modules", {"keras": keras, library: facade}):
                     detector = models.load(registry, device="cpu")
                     managed = detector.predict(self.images, batch=2, verbose=False)
@@ -448,7 +459,7 @@ class TestAdditionalBackends(unittest.TestCase):
                         self.assertEqual(detector.names[90], "toothbrush")
                     if library == "keras_cv":
                         resizing.assert_called_once_with(640, 640, data_format="channels_last")
-                        sequential.assert_called_once()
+                        sequential.assert_not_called()
                     with patch.object(
                         backend,
                         "decode_predictions",

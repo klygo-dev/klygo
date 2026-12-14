@@ -470,6 +470,7 @@ def draw(
     text_color: Optional[Tuple[int, int, int]] = None,
     show_labels: bool = True,
     show_scores: bool = True,
+    color: str = "rgb",
     **kwargs,
 ) -> Union[PIL.Image.Image, np.ndarray]:
     """Draw bounding boxes and optional caption badges on a copy of an image.
@@ -481,7 +482,9 @@ def draw(
     Parameters
     ----------
     image : PIL.Image.Image or numpy.ndarray
-        Source image. NumPy arrays must use RGB channel order.
+        Source image. NumPy channel order is specified by color.
+    color : str, default="rgb"
+        Source channel order: rgb, bgr, rgba or bgra. Output preserves it.
     bboxes : list or Detection
         Boxes in ``[xmin, ymin, xmax, ymax]`` pixel coordinates or a Klygo Detection frame.
     labels : list of str, optional
@@ -508,9 +511,19 @@ def draw(
     norm_boxes, norm_labels, norm_scores, class_ids = _unpack_detections(bboxes, labels, scores)
     if class_ids is None and kwargs.get("class_ids") is not None:
         class_ids = list(kwargs["class_ids"])
+    from klygo.media._pixels import _convert, _color
+    source_color = color.upper()
+    if source_color not in {"RGB", "BGR", "RGBA", "BGRA"}:
+        raise ValueError("color must be rgb, bgr, rgba or bgra")
+    if isinstance(image, np.ndarray):
+        source_color = getattr(image, "_color_space", None) or source_color
+        if image.ndim == 3 and image.shape[-1] == 4 and source_color in ("RGB", "BGR"):
+            source_color += "A"
+        image = _convert(image, "RGBA" if image.ndim == 3 and image.shape[-1] == 4 else "RGB", source_color)
     canvas_rgb, is_np, alpha_channel, _ = _normalize_image(image)
     if not norm_boxes:
-        return _restore_output(canvas_rgb, is_np, alpha_channel)
+        result = _restore_output(canvas_rgb, is_np, alpha_channel)
+        return _convert(result, source_color) if is_np else result
 
     h_img, w_img = canvas_rgb.shape[:2]
     actual_lw = int(line_width or thickness or kwargs.get("width") or max(round(min(w_img, h_img) * 0.0035), 2))
@@ -555,4 +568,5 @@ def draw(
             text_override,
         )
 
-    return _restore_output(rendered_rgb, is_np, alpha_channel)
+    result = _restore_output(rendered_rgb, is_np, alpha_channel)
+    return _convert(result, source_color) if is_np else result

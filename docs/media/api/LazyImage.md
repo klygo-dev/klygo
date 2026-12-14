@@ -20,7 +20,7 @@ Subclasses `PIL.Image.Image` and implements `os.PathLike` (`__fspath__`) and the
 
 ## Parameters
 
-- `path`: `str | pathlib.Path | LazyImage` — source image/video file path or an existing `LazyImage` to clone.
+- `path`: `str | pathlib.Path | LazyImage` — source image/video file path PIL/NumPy pixels, or an existing `LazyImage` to clone.
 - `backend`: `str`, default `'pil'` — `'pil'` (RGB `PIL.Image.Image`) or `'opencv'` (BGR `numpy.ndarray`).
 - `crop_box`: `tuple[int, int, int, int] | None`, default `None` — `(xmin, ymin, xmax, ymax)` region to crop upon decoding.
 - `frame_index`: `int | None`, default `None` — 0-based video frame index when backed by a video file.
@@ -28,11 +28,11 @@ Subclasses `PIL.Image.Image` and implements `os.PathLike` (`__fspath__`) and the
 
 ## Returns
 
-`LazyImage` — lazy image proxy exposing `.path`, `.url`, `.size`, `.shape`, `.is_loaded`, `.trace`, `.to_pil()`, `.to_array()`, and `.to_tensor()`.
+`LazyImage` — lazy image proxy exposing `.path`, `.url`, `.size`, `.shape`, `.is_loaded`, `.trace`, `.to_pil()`, and `.to_array()`.
 
 ## Errors and edge cases
 
-Raises `FileNotFoundError` when `.load()` cannot find or read the image/video file, `IndexError` when `frame_index` cannot be decoded from the video, `ImportError` if `.to_tensor()` is called without PyTorch installed, and `TypeError` when assigning an unsupported object to `.image`.
+Raises `FileNotFoundError` when `.load()` cannot find or read the image/video file, `IndexError` when `frame_index` cannot be decoded from the video, and `TypeError` when assigning an unsupported object to `.image`.
 
 ## Example
 
@@ -49,7 +49,8 @@ from klygo import files, media
 
 with tempfile.TemporaryDirectory() as temporary:
     root = files.path(temporary)
-    source = media.save(root / "source.png", Image.new("RGB", (32, 24), "red"))
+    source = root / "source.png"
+    media.save(source, Image.new("RGB", (32, 24), "red"))
 
     lazy = media.LazyImage(source)
     assert lazy.size == (32, 24) and not lazy.is_loaded
@@ -63,3 +64,18 @@ with tempfile.TemporaryDirectory() as temporary:
     assert arr.shape == (12, 16, 3)
     print(lazy.size, lazy.is_loaded, arr.shape)
 ```
+
+
+## Refactored image contract
+
+media.load also accepts PIL images, NumPy HW/HWC uint8/float32 pixels, LazyImage,
+MediaFrames and image lists. Existing lazy frames are reused; pixel references
+are retained without unconditional copies. Tensor input is rejected. Streaming
+and indexed remain mutually exclusive. Configure an existing streaming source
+at its original reader rather than rebuilding it implicitly.
+
+Use frame.to_array(color="rgb"), color="bgr", color="rgba" or color="bgra".
+PIL conversion accepts color="rgb" or color="rgba". External NumPy defaults to
+RGB/RGBA; internal OpenCV sources carry explicit BGR metadata. Multichannel
+float pixels require an explicit cast/rescale before PIL output. Channel
+conversion and image/video saving preserve source pixels and correct colors.

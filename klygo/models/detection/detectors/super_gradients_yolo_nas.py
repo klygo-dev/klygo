@@ -8,7 +8,7 @@ try:
     from super_gradients.training import models as sg_models
 except ImportError as exc:
     raise ImportError(
-        "YOLO-NAS requires SuperGradients 3.7.1; see docs/models/execution/additional-backends.md for dependency constraints."
+        "YOLO-NAS requires SuperGradients 3.6.1; see docs/models/execution/additional-backends.md for dependency constraints."
     ) from exc
 
 from klygo import utils
@@ -17,6 +17,8 @@ from ..base import Detector
 from .._checkpoint import checkpoint_metadata, class_names
 from .._labels import COCO
 from ..hooks import ClassPrompt, SuperGradientsDetectionOutput
+
+from .._hooks_inputs import _images
 
 __all__ = ["SuperGradientsYOLONASDetect"]
 
@@ -33,6 +35,10 @@ class SuperGradientsYOLONASDetect(Detector):
     **kwargs : object
         Additional Detector initialization options.
     """
+
+    input_format = "rgb"
+
+    _supports_hybrid = True
 
     native_source = True
 
@@ -105,6 +111,7 @@ class SuperGradientsYOLONASDetect(Detector):
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Return native ImagesDetectionPrediction or converted Detection frames."""
 
+        images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
         post = dict(self.metadata["post"])

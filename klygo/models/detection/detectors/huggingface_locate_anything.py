@@ -26,6 +26,9 @@ from klygo.models.detection.hooks import (
     LocateAnythingDetectionOutput,
 )
 
+from .._hooks_inputs import _images
+from ..functional import source_size
+
 __all__ = ["LocateAnythingDetect"]
 
 _REVISION = "c32291ca5e996f5a7a485845b4f57a233936bba0"
@@ -44,6 +47,10 @@ _ALLOWED_LOADING_OPTIONS = {
 
 class LocateAnythingDetect(Detector):
     """Load the pinned NVIDIA model with explicit remote-code consent."""
+
+    _supports_hybrid = True
+
+    input_format = "rgb"
 
     _supports_device_map = True
 
@@ -131,6 +138,7 @@ class LocateAnythingDetect(Detector):
         **kwargs,
     ) -> List[Any]:
         """Generate box tokens for each image/query and normalize coordinates."""
+        images = _images(images)
         kwargs.pop("verbose", None)
         names, prompt_list = self.prompt_hook.prepare(prompt)
 
@@ -220,7 +228,7 @@ class LocateAnythingDetect(Detector):
             raw_answers,
             native=native,
             names=names,
-            image_sizes=[image.size for image in images],
+            image_sizes=[source_size(image) for image in images],
             metadata={
                 "prompt": prompt_list,
                 "revision": self._revision,

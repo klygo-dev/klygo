@@ -4,11 +4,11 @@
 media.load(source, recursive=False, backend='pil', verbose=False, *, stream=False, indexed=False, sample_rate=1, max_frames=None)
 ```
 
-Load an image file, video file, or image directory as indexed lazy frames or a bounded-memory sequential stream.
+Load image/video paths, directories, ZIPs, capture sources or in-memory PIL/NumPy/LazyImage/MediaFrames inputs. Return MediaFrames containing LazyImage references.
 
 ## Contract
 
-Resolves `source` via `klygo.files.path()`. When `stream=False` (the default), inspects the source without decoding full pixel buffers into RAM and returns a [`MediaFrames`](MediaFrames.md) list-like container of [`LazyImage`](LazyImage.md) proxies:
+Path sources are resolved via `klygo.files.path()`. In-memory images are wrapped by reference without unconditional pixel copies. When `stream=False` (the default), inspects the source without decoding full pixel buffers into RAM and returns a [`MediaFrames`](MediaFrames.md) list-like container of [`LazyImage`](LazyImage.md) proxies:
 - For a single supported image (`.bmp`, `.jpeg`, `.jpg`, `.png`, `.tif`, `.tiff`, `.webp`), returns a 1-element `MediaFrames` with `source_type="image"`.
 - For a directory, discovers matching image files in case-insensitive sorted path order (recursively when `recursive=True`) and returns a `MediaFrames` with `source_type="folder"`.
 - For a supported video (`.avi`, `.m4v`, `.mkv`, `.mov`, `.mp4`, `.webm`), probes header metadata once via [`VideoReader`](VideoReader.md) and populates `LazyImage` proxies indexed from `0` to `total_frames - 1` sharing that reader with `source_type="video"`.
@@ -89,3 +89,18 @@ with tempfile.TemporaryDirectory() as temporary:
         assert len(sampled) == 1 and sampled[0].size == (32, 24)
     print(len(frames), frames[0].size, type(stream).__name__)
 ```
+
+
+## Refactored image contract
+
+media.load also accepts PIL images, NumPy HW/HWC uint8/float32 pixels, LazyImage,
+MediaFrames and image lists. Existing lazy frames are reused; pixel references
+are retained without unconditional copies. Tensor input is rejected. Streaming
+and indexed remain mutually exclusive. Configure an existing streaming source
+at its original reader rather than rebuilding it implicitly.
+
+Use frame.to_array(color="rgb"), color="bgr", color="rgba" or color="bgra".
+PIL conversion accepts color="rgb" or color="rgba". External NumPy defaults to
+RGB/RGBA; internal OpenCV sources carry explicit BGR metadata. Multichannel
+float pixels require an explicit cast/rescale before PIL output. Channel
+conversion and image/video saving preserve source pixels and correct colors.

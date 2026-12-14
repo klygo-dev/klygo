@@ -18,8 +18,9 @@ from ..hooks import (
     ClassPrompt,
     MMDetectionInput,
     MMDetectionOutput,
-    MMDetectionTransform,
 )
+
+from .._hooks_inputs import _images
 
 __all__ = ["MMDetRTMDetDetect"]
 
@@ -35,6 +36,10 @@ class MMDetRTMDetDetect(Detector):
     **kwargs : object
         Additional Detector initialization options.
     """
+
+    input_format = "rgb"
+
+    _supports_hybrid = True
 
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="MMDetection", **kwargs)
@@ -82,18 +87,17 @@ class MMDetRTMDetDetect(Detector):
             pipeline[0]["type"] = "mmdet.LoadImageFromNDArray"
 
         processor = pipeline if callable(pipeline) else Compose(pipeline)
-        self.transform_hook = MMDetectionTransform(processor=processor)
-        self.input_hook = MMDetectionInput()
+        self.input_hook = MMDetectionInput(processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = MMDetectionOutput()
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run test_step, including the model-owned data_preprocessor, once."""
 
+        images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
-        records = self.transform_hook(images)
-        inputs = self.input_hook(records)
+        inputs = self.input_hook(images)
 
         with torch.inference_mode():
             predictions = self.model.test_step(inputs, **kwargs)

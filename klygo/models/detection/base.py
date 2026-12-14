@@ -83,31 +83,11 @@ def _materialize_model_image(image: Any, input_format: str = "pil") -> Any:
 
     from klygo import media
 
-    if isinstance(image, media.LazyImage):
-        if (
-            input_format == "bgr"
-            and image.backend == "opencv"
-            and not image._instructions
-            and not image._preprocessing_ops
-        ):
-            return image.load(cache=False)
-        image = image.to_pil(cache=False)
-        if image.mode != "RGB":
-            image = image.convert("RGB")
-    if input_format == "bgr" and isinstance(image, PIL.Image.Image):
-        import cv2
+    if input_format in ("bgr", "rgb"):
         import numpy as np
-
-        if image.mode != "RGB":
-            image = image.convert("RGB")
-        return cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
-    if input_format == "rgb" and isinstance(image, PIL.Image.Image):
-        import numpy as np
-
-        if image.mode != "RGB":
-            image = image.convert("RGB")
-        return np.asarray(image)
-    return image
+        pixels = media.to_array(image, color=input_format)
+        return np.ascontiguousarray(pixels) if input_format == "bgr" else pixels
+    return media.to_pil(image)
 
 
 def _materialize_model_images(
@@ -145,7 +125,7 @@ def _prepared_batches(
     try:
         count = len(images)
     except (TypeError, AttributeError):
-        count = None
+        count = getattr(images, "total_frames", None)
     if (
         workers == 0
         or prefetch == 0
@@ -566,13 +546,14 @@ class Detector(BaseModel):
         with self._use_metadata(metadata):
             names, prepared_prompt = self._session_prompt(prompts)
         snapshot = self._config_snapshot(metadata, prompts)
+        decode_native = type(self)._decode_backend_frame is not Detector._decode_backend_frame
 
         @contextmanager
         def payload():
             try:
                 with self._prediction_session(metadata) as infer:
                     parameters = inspect.signature(infer).parameters
-                    options = {**backend_options, "native": True}
+                    options = {**backend_options, "native": mode == "raw" or decode_native}
                     if "verbose" in parameters or any(
                         item.kind == inspect.Parameter.VAR_KEYWORD for item in parameters.values()
                     ):
@@ -591,7 +572,8 @@ class Detector(BaseModel):
                 raise
 
         def decode(result, index):
-            frame = self._decode_backend_frame(result, source, index, names)
+            frame = self._decode_backend_frame(result, source, index, names) if decode_native else result
+            validators.validate_type(frame, Detection, "hybrid frame")
             self._bind_vocabulary(frame, names)
             self._annotate_frame(frame, metadata, prompts, snapshot)
             return frame

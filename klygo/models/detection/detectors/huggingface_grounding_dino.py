@@ -28,8 +28,15 @@ from klygo.models.detection.hooks import (
 from klygo.models.detection.results import Detection
 
 
+from .._hooks_inputs import _images
+from ..functional import source_size
+
 class GroundingDinoDetect(Detector):
     """Zero-shot Object Detection — Grounding DINO."""
+
+    _supports_hybrid = True
+
+    input_format = "rgb"
 
     _supports_device_map = True
 
@@ -75,6 +82,7 @@ class GroundingDinoDetect(Detector):
         native: bool = False,
         **kwargs,
     ) -> Union[List[Detection], list[dict[str, Any]]]:
+        images = _images(images)
         kwargs.pop("verbose", None)
         names, text_str = self.prompt_hook.prepare(prompt)
         prompt_list = list(names.values())
@@ -126,7 +134,7 @@ class GroundingDinoDetect(Detector):
             input_ids=input_ids,
             threshold=thresh,
             text_threshold=text_thresh,
-            target_sizes=[img.size[::-1] for img in images],
+            target_sizes=[source_size(img)[::-1] for img in images],
             **utils.exclude_keys(
                 post_opts, ["threshold", "text_threshold", "target_sizes"]
             ),

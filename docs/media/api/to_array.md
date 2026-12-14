@@ -1,62 +1,40 @@
 # `media.to_array`
 
 ```python
-media.to_array(image)
+media.to_array(image, *, color="rgb")
 ```
 
-Convert a `LazyImage`, `PIL.Image.Image`, `numpy.ndarray`, or `torch.Tensor` into an independent `numpy.ndarray`.
-
-## Contract
-
-Normalizes diverse image representations into a standard NumPy array in `(H, W, C)` or `(H, W)` layout without aliasing the input buffer:
-- [`LazyImage`](LazyImage.md): executes any queued PIL or `klygo.preprocessing` operations via `image.to_array()`.
-- `numpy.ndarray`: returns an independent copy (`image.copy()`).
-- `PIL.Image.Image`: converts via `np.array(image)`.
-- `torch.Tensor` (when PyTorch is installed): detaches and moves the tensor to CPU, squeezes a leading batch dimension when `ndim == 4` and batch size is 1, permutes `CHW` (`shape[0] in (1, 3, 4)`) to `HWC`, and scales floating-point tensors in `[0.0, 1.0]` to `uint8` in `[0, 255]`.
+Convert materialized or lazy images to numpy.ndarray in a declared channel order.
 
 ## Parameters
 
-- `image`: `LazyImage | PIL.Image.Image | numpy.ndarray | torch.Tensor` — input image representation to convert.
+- `image`: PIL.Image.Image, NumPy HW/HWC uint8/float32 array or LazyImage.
+  External arrays default to RGB/RGBA. Internal OpenCV pixels carry explicit
+  BGR/BGRA metadata. Tensor inputs are rejected.
+- `color`: rgb, bgr, rgba or bgra; defaults to rgb. This selects output color.
 
-## Returns
+## Returns and effects
 
-`numpy.ndarray` — independent NumPy pixel array (typically `uint8` with shape `(H, W, C)` or `(H, W)`).
+RGB/BGR outputs have three channels; RGBA/BGRA outputs have four. Float32 values remain float32 without range guessing. A same-order array may share source storage; conversion itself never changes source pixels.
+Lazy images execute queued operations when materialized, retaining their trace.
+No-operation array materialization skips the preprocessing executor and PIL.
 
-## Errors and edge cases
+## Errors
 
-Raises `TypeError` when `image` is not a `LazyImage`, `PIL.Image.Image`, `numpy.ndarray`, or `torch.Tensor`. Propagates `FileNotFoundError` or `IndexError` if `image` is an unloaded `LazyImage` whose underlying file or video frame cannot be read.
-
-## Example
-
-See [`to_array.py`](../../../examples/media/to_array.py) for a standalone runnable script.
+TypeError rejects unsupported representations/dtypes. ValueError rejects invalid
+image shapes or unsupported color requests. Lazy file/video decoding can raise
+FileNotFoundError or IndexError.
 
 ## Complete executable example
 
 ```python
-"""Convert PIL images, LazyImage proxies, and NumPy arrays into independent arrays."""
-
-import tempfile
-import numpy as np
 from PIL import Image
-from klygo import files, media
+from klygo import media
 
-with tempfile.TemporaryDirectory() as temporary:
-    root = files.path(temporary)
-    pil_img = Image.new("RGB", (32, 24), "red")
-
-    # Convert from PIL Image
-    arr = media.to_array(pil_img)
-    assert isinstance(arr, np.ndarray)
-    assert arr.shape == (24, 32, 3) and arr.dtype == np.uint8
-
-    # Convert from LazyImage
-    source = media.save(root / "source.png", pil_img)
-    lazy_arr = media.to_array(media.LazyImage(source))
-    assert np.array_equal(arr, lazy_arr)
-
-    # Converting an existing ndarray returns an independent copy
-    copied = media.to_array(arr)
-    copied[0, 0, 0] = 0
-    assert arr[0, 0, 0] == 255
-    print(arr.shape, arr.dtype)
+image = Image.new("RGB", (32, 24), (240, 20, 5))
+array = media.to_array(image, color="bgr")
+print(array.shape, array.dtype)
 ```
+
+See [the standalone example](../../../examples/media/to_array.py),
+[LazyImage](LazyImage.md) and [the module index](../README.md).

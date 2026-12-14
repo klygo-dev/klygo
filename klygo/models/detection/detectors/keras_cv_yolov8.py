@@ -9,20 +9,22 @@ try:
 except ImportError as exc:
     raise ImportError('KerasCV YOLOv8 requires pip install "klygo[keras-cv]".') from exc
 
-from ._keras_detector import _KerasImageDetector
+from ..base import Detector
+from ..functional import source_size
 from .._checkpoint import checkpoint_metadata, class_names
 from .._labels import PASCAL_VOC
 from ..hooks import (
     ClassPrompt,
     KerasDetectionOutput,
     KerasImageInput,
-    KerasImageTransform,
 )
+
+from .._hooks_inputs import _images
 
 __all__ = ["KerasCVYOLOV8Detect"]
 
 
-class KerasCVYOLOV8Detect(_KerasImageDetector):
+class KerasCVYOLOV8Detect(Detector):
     """Load KerasCV's pretrained YOLOV8Detector and resize RGB images to its input.
 
     Parameters
@@ -33,6 +35,10 @@ class KerasCVYOLOV8Detect(_KerasImageDetector):
     **kwargs : object
         Additional Detector initialization options.
     """
+
+    input_format = "rgb"
+
+    _supports_hybrid = True
 
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="Keras", **kwargs)
@@ -68,20 +74,39 @@ class KerasCVYOLOV8Detect(_KerasImageDetector):
         saved = checkpoint_metadata(options)
         native_names = getattr(self.model, "class_names", None)
         self.names = class_names(native_names or saved.get("names", dict(enumerate(PASCAL_VOC)) if options.get("weights") is None else None))
-        self.input_hook = KerasImageInput()
         self.prompt_hook = ClassPrompt()
         self.output_hook = KerasDetectionOutput()
 
-        image_size = options["image_size"]
-        processor = keras.Sequential(
-            [keras.layers.Resizing(*image_size, data_format="channels_last")]
-        )
+        self.image_size = options["image_size"]
+        self.image_converter = keras.layers.Resizing(*self.image_size, data_format="channels_last")
+        self.input_hook = KerasImageInput(processor=self.image_converter)
 
-        self.transform_hook = KerasImageTransform(
-            image_size=image_size, processor=processor
-        )
-
-    def _prepare_inputs(self, inputs):
-        """Resize the tensor and pass the same geometry to the output hook."""
-        prepared = self.transform_hook(inputs)
-        return prepared, self.transform_hook
+    def forward(self, images, prompt=None, native=False, **kwargs):
+        """Run one native batch and decode only for standardized output."""
+        images = _images(images)
+        kwargs.pop("verbose", None)
+        self._class_prompt(prompt)
+        decoder = None if native else self.model.prediction_decoder
+        previous = None
+        if decoder is not None:
+            previous = decoder.confidence_threshold, decoder.iou_threshold
+        try:
+            if decoder is not None:
+                decoder.confidence_threshold = float(self.metadata["post"].get("threshold", 0.25))
+                decoder.iou_threshold = float(self.metadata["post"].get("iou", 0.5))
+            with self.input_hook.inference_context(self.model):
+                inputs = self.input_hook(images)
+                predictions = self.model(inputs, training=False, **kwargs)
+                if native:
+                    return self.output_hook(images, predictions, native=True)
+                decoded = self.model.decode_predictions(predictions, inputs)
+                converter = self.image_converter
+                return self.output_hook(
+                    images, decoded, names=self.names, metadata=self.metadata["post"],
+                    box_format=getattr(self.model, "bounding_box_format", getattr(decoder, "bounding_box_format", "xyxy")),
+                    image_sizes=[source_size(image) for image in images],
+                    image_converter=converter,
+                )
+        finally:
+            if decoder is not None:
+                decoder.confidence_threshold, decoder.iou_threshold = previous
