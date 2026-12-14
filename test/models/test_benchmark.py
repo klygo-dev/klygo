@@ -78,6 +78,7 @@ class TestBenchmark(unittest.TestCase):
             source=self.images,
         )
         self.assertTrue(report["passed"], report["cases"])
+
         self.assertEqual(report["counts"]["EXPECTED_ERROR"], 2)
         self.assertEqual(sum(report["coverage"]["modes"][name].get("UNSUPPORTED", 0) for name in report["coverage"]["modes"]), 10)
         self.assertTrue(report["coverage"]["full_l1_coverage"])
@@ -89,6 +90,27 @@ class TestBenchmark(unittest.TestCase):
             list(range(0, 32, 2)),
         )
         self.assertEqual(self.model.predict_config, before)
+
+    def test_resize_trace_compares_identical_materialized_pixels(self):
+        pixels = np.random.default_rng(42).integers(
+            0, 256, (73, 119, 3), dtype=np.uint8
+        )
+        captured = []
+        forward = self.model.forward
+
+        def record_pixels(images, **kwargs):
+            captured.append(np.asarray(images[0]).copy())
+            return forward(images, **kwargs)
+
+        with patch.object(self.model, "forward", side_effect=record_pixels):
+            report = self.model.benchmark(
+                preset="compatibility", modules=["preprocessing"],
+                source=[Image.fromarray(pixels)] * 2, video_source=self.video,
+                verbose=False,
+            )
+        self.assertTrue(report["passed"], report["cases"])
+        self.assertGreaterEqual(len(captured), 2)
+        np.testing.assert_array_equal(captured[-2], captured[-1])
 
     def test_resume_reuses_passes_and_rejects_changed_inputs(self):
         images = [Image.new("RGB", (16, 16), (i, i, i)) for i in range(16)]
