@@ -98,6 +98,7 @@ keras-hub = [
 ]
 keras-cv = [
     "torch>=2.7,<3.0",
+    "torchvision>=0.22,<1.0",
     "keras-cv>=0.9,<0.10",
 ]
 cupy = [
