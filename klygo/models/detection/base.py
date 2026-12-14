@@ -550,18 +550,27 @@ class Detector(BaseModel):
         from ._inference import is_prebatched_source
         batches = source if is_prebatched_source(source) else None
 
+        cached_verbose = getattr(type(self), "_forward_accepts_verbose", None)
+
         @contextmanager
         def payload(batch_source):
             try:
                 with self._prediction_session(metadata) as infer:
-                    parameters = inspect.signature(infer).parameters
+                    if infer == self.forward and cached_verbose is not None:
+                        accepts_verbose = cached_verbose
+                    else:
+                        parameters = inspect.signature(infer).parameters
+                        accepts_verbose = "verbose" in parameters or any(
+                            item.kind == inspect.Parameter.VAR_KEYWORD for item in parameters.values()
+                        )
+                        if infer == self.forward:
+                            type(self)._forward_accepts_verbose = accepts_verbose
                     options = {**backend_options, "native": mode == "raw" or decode_native}
-                    if "verbose" in parameters or any(
-                        item.kind == inspect.Parameter.VAR_KEYWORD for item in parameters.values()
-                    ):
+                    if accepts_verbose:
                         options["verbose"] = verbose
+                    cloned_prompt = None if prompts is None else utils.clone_value(prompts)
                     with self._use_metadata(metadata), self._forward_prompt(prepared_prompt):
-                        result = infer(images=batch_source, prompt=utils.clone_value(prompts), **options)
+                        result = infer(images=batch_source, prompt=cloned_prompt, **options)
                     try:
                         yield result
                     finally:

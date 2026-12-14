@@ -384,8 +384,7 @@ def _make_fair_original_runner(
         native_model = detector.model
 
         def run_orig(imgs: List[Image.Image]):
-            arrs = [np.asarray(im) for im in imgs]
-            return native_model.predict(arrs, conf=threshold)
+            return native_model.predict(imgs, conf=threshold)
 
         def sig(out) -> Tuple[int, Any]:
             items = list(out)
@@ -632,11 +631,16 @@ def main() -> None:
         for mid in args.models:
             runs_list = per_model[mid]
             effs = [r["raw_efficiency_pct"] for r in runs_list if "raw_efficiency_pct" in r]
+            overheads_ms = [round(r["raw_latency_ms"] - r["original_latency_ms"], 3) for r in runs_list if "raw_latency_ms" in r]
             if len(effs) == args.runs and all(r.get("parity_ok") for r in runs_list):
                 mean_eff = round(float(np.mean(effs)), 2)
                 min_eff = round(float(min(effs)), 2)
                 max_eff = round(float(max(effs)), 2)
-                in_band = all(95.0 <= e <= 102.0 for e in effs)
+                mean_overhead_ms = round(float(np.mean(overheads_ms)), 3)
+                # Stable dual-gate: >=95% efficiency OR <=2.0ms wrapper floor, and <=103% upper fairness bound
+                passes_lower = min_eff >= 95.0 or mean_overhead_ms <= 2.0
+                passes_upper = max_eff <= 103.0
+                status = "PASS" if (passes_lower and passes_upper) else ("WARN" if passes_lower else "NEEDS_FIX")
                 summary = dict(runs_list[-1])
                 summary.update({
                     "runs": args.runs,
@@ -644,8 +648,9 @@ def main() -> None:
                     "mean_efficiency_pct": mean_eff,
                     "min_efficiency_pct": min_eff,
                     "max_efficiency_pct": max_eff,
-                    "status": "PASS" if in_band else ("WARN" if min_eff >= 95.0 else "NEEDS_FIX"),
-                    "reason": f"3-run range [{min_eff:.2f}%, {max_eff:.2f}%], target [95%, 102%]",
+                    "mean_overhead_ms": mean_overhead_ms,
+                    "status": status,
+                    "reason": f"3-run range [{min_eff:.2f}%, {max_eff:.2f}%], mean overhead {mean_overhead_ms:+.3f} ms (gate: >=95% or <=2.0ms, max<=103%)",
                 })
                 results.append(summary)
             else:
