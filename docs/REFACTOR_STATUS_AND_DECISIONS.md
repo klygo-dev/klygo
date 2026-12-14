@@ -24,17 +24,20 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
 5. **Graphics & Detection (`klygo/graphics/`, `klygo/models/detection/results.py`)**:
    - `graphics.draw()` độc lập hoàn toàn Ultralytics (OpenCV mặc định cho ASCII, Pillow cho Unicode/custom font, hỗ trợ `color` nguồn, bảng 20 màu `COLOR_PALETTE`, đặt badge ngoài khung nhỏ).
    - Đổi `Detection._render()` sang `Detection.plot(format=...)`, đồng bộ `show()` và `save()`.
-6. **Pre-benchmark RHNM & Original-vs-Raw Test (`benchmarks/compatibility/run_rhnm_prebenchmark_test.py`)**:
-   - Bổ sung script test thực tế (không mock) kiểm tra parity `Original` vs `R/H/N/M`, `list[list]`, và đo hiệu năng paired `Original` vs `Raw` (99% throughput gate, CI 95%) để kiểm chứng độ ổn định `rhnm` mà không chỉnh sửa `klygo/models/_benchmark.py` (LV2).
-   - **Kết quả chạy thật trên Colab Tesla T4 (`1d2c067`, CUDA 13.0, Driver `580.82.07`, 4 ảnh COCO128, `warmup=10`, `repeats=30`)**:
-     - `keras-cv/yolo-v8-m-pascalvoc`: **PASS** — `Original 22.14 FPS` vs `Raw 30.09 FPS` (**`135.87%`**, `CI95 [131.44%, 140.88%]`), `parity_ok=true` (`3/3/3/3`).
-     - `ultralytics/yolov8n`: **INCONCLUSIVE** — `Original 186.34 FPS` vs `Raw 181.53 FPS` (**`97.42%`**, `CI95 [95.63%, 99.27%]`), `parity_ok=true` (`10/10/10/10`).
-     - `huggingface/detr-resnet-50`: **INCONCLUSIVE** — `Original 9.32 FPS` vs `Raw 9.27 FPS` (**`99.43%`**, `CI95 [98.62%, 100.26%]`), `parity_ok=true` (`16/16/16/16`).
-     - `detectron2/faster-rcnn-r50-fpn`: `Original 7.49 FPS` vs `Raw 7.60 FPS` (**`101.43%`**, `CI95 [100.19%, 102.77%]`); `hybrid=53, managed=53, prebatched=53` (lệch `orig=23` do ngưỡng mặc định ở baseline).
-     - `torchvision/faster-rcnn-mobilenet-v3-large-320-fpn`: `Original 97.71 FPS` vs `Raw 95.20 FPS` (**`97.44%`**, `CI95 [93.66%, 101.31%]`); `hybrid=21, managed=22, prebatched=22` (lệch 1 box sát ngưỡng giữa `PIL` và `media.load`, `orig=9` do ngưỡng).
-     - `torch/tiny-yolov2-voc`: `Original 195.17 FPS` vs `Raw 114.47 FPS` (**`58.65%`**, `CI95 [57.05%, 60.06%]`); `orig=hybrid=managed=prebatched=67600` (lộ bottleneck thật ở `TorchImageInput`, cần tối ưu ở P2; và lỗi kiểm tra `len(native_out)` khi trả batch tensor đã được vá ở script sau).
-     - 7 cấu hình còn lại (`keras`, `keras-hub`, `tensorflow`, `rfdetr`, `mmdet`, `paddle`, `super-gradients`): gặp lỗi harness/stdout ở vòng chạy đầu (`np.stack` khác kích thước ở Keras, `batch=1` SavedModel ở TF, `set_dataset_processing_params` ở SG random, và nhiễu stdout khi parse JSON ở 4 backend) — đã vá toàn bộ trong `run_rhnm_prebenchmark_test.py` để sẵn sàng chạy lại ở lượt sau.
-     - `python -m unittest test.models.test_inference_modes test.test_public_api test.test_public_imports`: **23/23 tests PASS** cả trên local lẫn Colab T4.
+6. **Origin-vs-Raw Optimization Benchmark (`benchmarks/compatibility/run_origin_vs_raw_benchmark.py`)**:
+   - Benchmark tối ưu độc lập ngoài 3 level (`LV1/LV2/LV3`), đo công bằng **chỉ giữa `Original` và `Raw`** trên đủ **13 model đại diện của 13 backend** (4 ảnh COCO128, `warmup=10`, `repeats=30`, Colab Tesla T4, commits `80ac09c` + `1e9e8ab`).
+   - **Tiêu chuẩn đánh giá**:
+     - `PASS`: `parity_ok == True` và `raw_efficiency_pct >= 99.0%`
+     - `WARN`: `parity_ok == True` và `95.0% <= raw_efficiency_pct < 99.0%`
+     - `NEEDS_FIX`: `parity_ok == False` hoặc `raw_efficiency_pct < 95.0%`
+   - **Kết quả đo đủ 13/13 backend (`parity_ok = true` cả 13/13, 0 lỗi)**:
+     - **8 PASS (`>= 99%`)**: `keras/tiny-yolov2-voc` (`147.31%`), `mmdet/rtmdet-tiny` (`118.13%`), `keras-hub/dfine-nano-coco` (`117.13%`), `keras-cv/yolo-v8-m-pascalvoc` (`105.44%`), `paddledetection/ppyoloe-plus-s-coco` CPU (`103.16%`), `tensorflow/ssd-mobilenet-v2-320-coco` 1-img (`101.48%`), `detectron2/faster-rcnn-r50-fpn` (`100.65%`), `huggingface/detr-resnet-50` (`100.11%`).
+     - **2 WARN (`95%..99%`)**: `rfdetr/nano` (`97.91%`, `+1.08 ms`), `ultralytics/yolov8n` (`96.41%`, `+0.89 ms`).
+     - **3 NEEDS_FIX (`< 95%`)**:
+       - `torchvision/faster-rcnn-mobilenet-v3-large-320-fpn`: **`94.89%`** (`37.30 -> 39.31 ms`, `+2.01 ms`, `input_hook_ms: 12.452`).
+       - `super-gradients/yolo-nas-s`: **`93.76%`** (`262.58 -> 280.06 ms`, `+17.47 ms`, `p95=441.37 ms`).
+       - `torch/tiny-yolov2-voc`: đã tối ưu `TorchImageInput` (`aminmax`/`isfinite` chạy trên target device thay vì CPU) giúp tăng từ **`58.92%` (`36.25 ms`) lên `93.14%` (`24.50 ms`)**; phần chênh còn lại `+1.68 ms` là `predict()` wrapper dispatch + `torch.isfinite(batch).all()`.
+   - `python -m unittest test.models.test_inference_modes test.test_public_api test.test_public_imports`: **23/23 tests PASS** trên cả local lẫn Colab T4; `test.models.test_detection_hooks`: **23/23 tests PASS**.
 7. **License (`LICENSE`, `pyproject.toml`, `README.md`)**:
    - Chuyển khai báo giấy phép sang **`AGPL-3.0-only`** kèm văn bản chính thức GNU AGPL v3.0 trong `LICENSE`.
    - *Lưu ý*: Chưa hoàn tất legal audit về quyền tái cấp phép contributor hoặc nghĩa vụ giấy phép toàn bộ dependency graph/weights bên thứ ba.
