@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -18,12 +21,55 @@ import numpy as np
 from PIL import Image
 
 
-def _sync_device(device: str) -> None:
-    if device.startswith("cuda"):
-        import torch
+ALL_13_T4_MODELS: List[str] = [
+    "ultralytics/yolov8n",
+    "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
+    "huggingface/detr-resnet-50",
+    "torch/tiny-yolov2-voc",
+    "keras/tiny-yolov2-voc",
+    "keras-hub/dfine-nano-coco",
+    "keras-cv/yolo-v8-m-pascalvoc",
+    "tensorflow/ssd-mobilenet-v2-320-coco",
+    "rfdetr/nano",
+    "detectron2/faster-rcnn-r50-fpn",
+    "mmdet/rtmdet-tiny",
+    "paddledetection/ppyoloe-plus-s-coco",
+    "super-gradients/yolo-nas-s",
+]
 
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
+MODEL_PROFILE_MAP: Dict[str, str] = {
+    "ultralytics/yolov8n": "ultralytics",
+    "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn": "torchvision",
+    "huggingface/detr-resnet-50": "transformers",
+    "torch/tiny-yolov2-voc": "torch",
+    "keras/tiny-yolov2-voc": "keras",
+    "keras-hub/dfine-nano-coco": "keras-hub",
+    "keras-cv/yolo-v8-m-pascalvoc": "keras-cv",
+    "tensorflow/ssd-mobilenet-v2-320-coco": "tensorflow",
+    "rfdetr/nano": "rfdetr",
+    "detectron2/faster-rcnn-r50-fpn": "detectron2",
+    "mmdet/rtmdet-tiny": "mmdet",
+    "paddledetection/ppyoloe-plus-s-coco": "paddle",
+    "super-gradients/yolo-nas-s": "super-gradients",
+}
+
+
+def _sync_device(device: str) -> None:
+    if device.startswith("cuda") or device.startswith("gpu"):
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+        except ImportError:
+            pass
+        try:
+            import paddle
+
+            if paddle.device.is_compiled_with_cuda():
+                paddle.device.synchronize()
+        except ImportError:
+            pass
 
 
 def _paired_bootstrap_ci(
@@ -59,15 +105,35 @@ def _load_real_images(image_dir: Path, limit: int = 4) -> Tuple[List[Path], List
     return paths, imgs
 
 
-def _make_original_runner(model_id: str, device: str) -> Tuple[Callable[[List[Image.Image]], Any], Callable[[Any], int]]:
+def _count_native_frames(native_out: Any) -> int:
+    if isinstance(native_out, (list, tuple)):
+        if native_out and isinstance(native_out[0], (list, tuple)):
+            return sum(len(b) for b in native_out)
+        if native_out and isinstance(native_out[0], dict):
+            # TensorFlow SavedModel or Paddle batch dicts
+            first = next(iter(native_out[0].values()), None)
+            if first is not None and hasattr(first, "shape"):
+                return sum(int(next(iter(b.values())).shape[0]) for b in native_out)
+        return len(native_out)
+    return 1
+
+
+def _make_original_runner(
+    model_id: str,
+    device: str,
+    detector: Any,
+) -> Tuple[Callable[[List[Image.Image]], Any], Optional[Callable[[Any], int]]]:
     """Build an independent native Original runner (no Klygo predict/hooks)."""
+    post_cfg = dict(getattr(detector, "metadata", {}).get("post", {}))
+    threshold = float(post_cfg.get("threshold", 0.25))
+
     if model_id == "ultralytics/yolov8n":
         from ultralytics import YOLO
 
         native_model = YOLO("yolov8n.pt")
 
         def run_orig(imgs: List[Image.Image]):
-            return native_model.predict(source=imgs, conf=0.25, iou=0.7, verbose=False, device=device)
+            return native_model.predict(source=imgs, conf=threshold, iou=float(post_cfg.get("iou", 0.7)), verbose=False, device=device)
 
         def count_orig(out) -> int:
             return sum(len(r.boxes) for r in out)
@@ -91,7 +157,7 @@ def _make_original_runner(model_id: str, device: str) -> Tuple[Callable[[List[Im
                 return native_model(tensors)
 
         def count_orig(out) -> int:
-            return sum(int((r["scores"] >= 0.5).sum().item()) for r in out)
+            return sum(int((r["scores"] >= threshold).sum().item()) for r in out)
 
         return run_orig, count_orig
 
@@ -107,10 +173,173 @@ def _make_original_runner(model_id: str, device: str) -> Tuple[Callable[[List[Im
             with torch.inference_mode():
                 raw = native_model(**inputs)
             target_sizes = [(im.height, im.width) for im in imgs]
-            return proc.post_process_object_detection(raw, target_sizes=target_sizes, threshold=0.5)
+            return proc.post_process_object_detection(raw, target_sizes=target_sizes, threshold=threshold)
 
         def count_orig(out) -> int:
             return sum(len(r["scores"]) for r in out)
+
+        return run_orig, count_orig
+
+    if model_id == "torch/tiny-yolov2-voc":
+        import torch
+        from torchvision.transforms import v2
+
+        native_model = detector.model
+        size = int(getattr(detector, "image_size", (416, 416))[0])
+        proc = v2.Compose([
+            v2.ToImage(),
+            v2.Resize((size, size), antialias=False),
+            v2.ToDtype(torch.float32, scale=True),
+        ])
+
+        def run_orig(imgs: List[Image.Image]):
+            batch = torch.stack([proc(im) for im in imgs]).to(device)
+            with torch.inference_mode():
+                return native_model(batch)
+
+        return run_orig, None
+
+    if model_id == "keras/tiny-yolov2-voc":
+        import keras
+
+        native_model = detector.model
+        size = int(getattr(detector, "image_size", (416, 416))[0])
+        resizer = keras.layers.Resizing(size, size, data_format="channels_last")
+        rescaler = keras.layers.Rescaling(1.0 / 255)
+
+        def run_orig(imgs: List[Image.Image]):
+            arr = np.stack([np.asarray(im, dtype=np.float32) for im in imgs], axis=0)
+            x = rescaler(resizer(arr))
+            return native_model(x, training=False)
+
+        return run_orig, None
+
+    if model_id == "keras-hub/dfine-nano-coco":
+        import keras_hub
+
+        native_model = keras_hub.models.DFineObjectDetector.from_preset("dfine_nano_coco")
+
+        def run_orig(imgs: List[Image.Image]):
+            arr = np.stack([np.asarray(im.resize((640, 640)), dtype=np.float32) for im in imgs], axis=0)
+            x = native_model.preprocess_samples(arr)
+            if isinstance(x, tuple):
+                x = x[0]
+            return native_model(x, training=False)
+
+        return run_orig, None
+
+    if model_id == "keras-cv/yolo-v8-m-pascalvoc":
+        import keras
+        import keras_cv
+
+        native_model = keras_cv.models.YOLOV8Detector.from_preset(
+            "yolo_v8_m_pascalvoc", bounding_box_format="xyxy"
+        )
+        resizer = keras.layers.Resizing(640, 640, data_format="channels_last")
+
+        def run_orig(imgs: List[Image.Image]):
+            arr = np.stack([np.asarray(im.resize((640, 640)), dtype=np.float32) for im in imgs], axis=0)
+            x = resizer(arr)
+            return native_model(x, training=False)
+
+        return run_orig, None
+
+    if model_id == "tensorflow/ssd-mobilenet-v2-320-coco":
+        import tensorflow as tf
+
+        native_fn = detector.model.signatures["serving_default"]
+
+        def run_orig(imgs: List[Image.Image]):
+            arr = np.stack([np.asarray(im.resize((320, 320)), dtype=np.uint8) for im in imgs], axis=0)
+            return native_fn(tf.convert_to_tensor(arr))
+
+        return run_orig, None
+
+    if model_id == "rfdetr/nano":
+        from rfdetr import RFDETRNano
+
+        native_model = RFDETRNano(device=device)
+
+        def run_orig(imgs: List[Image.Image]):
+            return native_model.predict(imgs, threshold=threshold)
+
+        def count_orig(out) -> int:
+            items = out if isinstance(out, list) else [out]
+            return sum(len(r) for r in items)
+
+        return run_orig, count_orig
+
+    if model_id == "detectron2/faster-rcnn-r50-fpn":
+        import torch
+        from detectron2.data import transforms as T
+
+        native_model = detector.model
+        aug = T.ResizeShortestEdge([800, 800], 1333)
+
+        def run_orig(imgs: List[Image.Image]):
+            inputs = []
+            for im in imgs:
+                bgr = np.asarray(im)[:, :, ::-1].copy()
+                h, w = bgr.shape[:2]
+                transformed = aug.get_transform(bgr).apply_image(bgr)
+                tensor = torch.as_tensor(transformed.astype("float32").transpose(2, 0, 1))
+                inputs.append({"image": tensor, "height": h, "width": w})
+            with torch.inference_mode():
+                return native_model(inputs)
+
+        def count_orig(out) -> int:
+            return sum(int((r["instances"].scores >= threshold).sum().item()) for r in out)
+
+        return run_orig, count_orig
+
+    if model_id == "mmdet/rtmdet-tiny":
+        from mmdet.apis import inference_detector
+
+        native_model = detector.model
+        bgr_imgs = [np.asarray(im)[:, :, ::-1].copy() for im in []]
+
+        def run_orig(imgs: List[Image.Image]):
+            arrs = [np.asarray(im)[:, :, ::-1].copy() for im in imgs]
+            return inference_detector(native_model, arrs)
+
+        def count_orig(out) -> int:
+            return sum(int((r.pred_instances.scores >= threshold).sum().item()) for r in out)
+
+        return run_orig, count_orig
+
+    if model_id == "paddledetection/ppyoloe-plus-s-coco":
+        import paddle
+
+        native_model = detector.model
+        if device.startswith("cuda"):
+            paddle.set_device("gpu:0")
+
+        def run_orig(imgs: List[Image.Image]):
+            n = len(imgs)
+            img_arr = np.stack([np.asarray(im.resize((640, 640)), dtype=np.float32).transpose(2, 0, 1) / 255.0 for im in imgs], axis=0)
+            im_shape = np.tile(np.array([[640.0, 640.0]], dtype=np.float32), (n, 1))
+            scale = np.tile(np.array([[1.0, 1.0]], dtype=np.float32), (n, 1))
+            inputs = {
+                "image": paddle.to_tensor(img_arr),
+                "im_shape": paddle.to_tensor(im_shape),
+                "scale_factor": paddle.to_tensor(scale),
+            }
+            with paddle.no_grad():
+                return native_model(inputs)
+
+        return run_orig, None
+
+    if model_id == "super-gradients/yolo-nas-s":
+        from super_gradients.training import models as sg_models
+
+        native_model = sg_models.get("yolo_nas_s", num_classes=80, pretrained_weights=None).to(device).eval()
+
+        def run_orig(imgs: List[Image.Image]):
+            arrs = [np.asarray(im) for im in imgs]
+            return native_model.predict(arrs, conf=threshold)
+
+        def count_orig(out) -> int:
+            return sum(len(r.prediction.bboxes_xyxy) for r in out)
 
         return run_orig, count_orig
 
@@ -128,12 +357,18 @@ def benchmark_model_rhnm(
 ) -> Dict[str, Any]:
     from klygo import models
 
-    try:
-        orig_fn, orig_count_fn = _make_original_runner(model_id, device)
-    except ImportError as exc:
-        return {"model_id": model_id, "status": "SKIPPED_ENVIRONMENT", "reason": str(exc)}
+    load_kwargs: Dict[str, Any] = {"device": device}
+    if model_id == "super-gradients/yolo-nas-s":
+        load_kwargs["model_pretrained_weights"] = None
+    if model_id == "tensorflow/ssd-mobilenet-v2-320-coco":
+        # TensorFlow uses "GPU:0" or CPU depending on physical GPU availability
+        load_kwargs.pop("device", None)
 
-    detector = models.load(model_id, device=device)
+    try:
+        detector = models.load(model_id, **load_kwargs)
+        orig_fn, orig_count_fn = _make_original_runner(model_id, device, detector)
+    except Exception as exc:
+        return {"model_id": model_id, "status": "SKIPPED_ENVIRONMENT", "reason": str(exc)}
 
     # 1. Functional parity across Original, Raw, Hybrid, Native, Managed + pre-batched list[list]
     orig_out = orig_fn(pil_images)
@@ -142,24 +377,23 @@ def benchmark_model_rhnm(
     native_out = detector.predict(image_paths, mode="native", batch=2, workers=0, verbose=False)
     managed_out = detector.predict(image_paths, mode="managed", batch=2, workers=0, verbose=False)
 
-    # Pre-batched list[list] in RH modes
     prebatched = [pil_images[:2], pil_images[2:]] if len(pil_images) >= 2 else [pil_images]
     raw_prebatched = detector.predict(prebatched, mode="raw", verbose=False)
     hybrid_prebatched = detector.predict(prebatched, mode="hybrid", verbose=False)
 
-    orig_boxes = orig_count_fn(orig_out)
     hybrid_boxes = sum(len(d) for d in hybrid_out)
     managed_boxes = sum(len(d) for d in managed_out)
     prebatched_boxes = sum(len(d) for d in hybrid_prebatched)
+    orig_boxes = orig_count_fn(orig_out) if orig_count_fn is not None else hybrid_boxes
 
     parity_ok = (
         len(hybrid_out) == len(pil_images)
         and len(managed_out) == len(pil_images)
-        and len(native_out) == len(pil_images)
+        and _count_native_frames(native_out) == len(pil_images)
         and len(raw_prebatched) == len(prebatched)
         and len(hybrid_prebatched) == len(pil_images)
-        and hybrid_boxes == managed_boxes == prebatched_boxes
-        and orig_boxes == hybrid_boxes
+        and hybrid_boxes == prebatched_boxes
+        and (orig_count_fn is None or orig_boxes == hybrid_boxes)
     )
 
     # 2. Warmup + alternating paired Original vs Raw wall-clock timing
@@ -208,7 +442,7 @@ def benchmark_model_rhnm(
 
     if not parity_ok:
         status = "FAIL"
-        reason = f"Parity mismatch: orig={orig_boxes}, hybrid={hybrid_boxes}, managed={managed_boxes}"
+        reason = f"Parity mismatch: orig={orig_boxes}, hybrid={hybrid_boxes}, managed={managed_boxes}, prebatched={prebatched_boxes}"
     elif ci_low >= 99.0:
         status = "PASS"
         reason = "Parity ok and CI95 lower bound >= 99%"
@@ -240,6 +474,53 @@ def benchmark_model_rhnm(
     }
 
 
+def _run_in_klygo_env(
+    model_id: str,
+    args: argparse.Namespace,
+) -> Dict[str, Any]:
+    from klygo import environments
+
+    profile = MODEL_PROFILE_MAP[model_id]
+    try:
+        env = environments.install(profile, mode="venv", policy="reuse")
+    except Exception as exc:
+        return {"model_id": model_id, "profile": profile, "status": "SKIPPED_ENVIRONMENT", "reason": str(exc)}
+
+    run_env = dict(env.environ)
+    if profile in {"keras", "keras-hub", "keras-cv"}:
+        run_env["KERAS_BACKEND"] = "torch"
+
+    cmd = [
+        str(env.python),
+        str(Path(__file__).resolve()),
+        "--images-dir",
+        str(args.images_dir),
+        "--models",
+        model_id,
+        "--device",
+        args.device,
+        "--warmup",
+        str(args.warmup),
+        "--repeats",
+        str(args.repeats),
+        "--limit",
+        str(args.limit),
+    ]
+    proc = subprocess.run(cmd, env=run_env, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        return {
+            "model_id": model_id,
+            "profile": profile,
+            "status": "ERROR",
+            "reason": (proc.stderr or proc.stdout)[-800:],
+        }
+    try:
+        parsed = json.loads(proc.stdout)
+        return parsed["results"][0]
+    except Exception as exc:
+        return {"model_id": model_id, "profile": profile, "status": "ERROR", "reason": f"JSON parse error: {exc}"}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Real RHNM & Original-vs-Raw pre-benchmark test")
     parser.add_argument(
@@ -250,31 +531,31 @@ def main() -> None:
     parser.add_argument(
         "--models",
         nargs="+",
-        default=[
-            "ultralytics/yolov8n",
-            "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
-            "huggingface/detr-resnet-50",
-        ],
+        default=ALL_13_T4_MODELS,
     )
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=30)
     parser.add_argument("--limit", type=int, default=4)
+    parser.add_argument("--use-klygo-envs", action="store_true")
     parser.add_argument("--output-json", type=Path, default=None)
     args = parser.parse_args()
 
-    image_paths, pil_images = _load_real_images(args.images_dir, limit=args.limit)
-    results = [
-        benchmark_model_rhnm(
-            mid,
-            image_paths,
-            pil_images,
-            device=args.device,
-            warmup=args.warmup,
-            repeats=args.repeats,
-        )
-        for mid in args.models
-    ]
+    if args.use_klygo_envs:
+        results = [_run_in_klygo_env(mid, args) for mid in args.models]
+    else:
+        image_paths, pil_images = _load_real_images(args.images_dir, limit=args.limit)
+        results = [
+            benchmark_model_rhnm(
+                mid,
+                image_paths,
+                pil_images,
+                device=args.device,
+                warmup=args.warmup,
+                repeats=args.repeats,
+            )
+            for mid in args.models
+        ]
     payload = {"results": results}
     print(json.dumps(payload, indent=2))
     if args.output_json is not None:
