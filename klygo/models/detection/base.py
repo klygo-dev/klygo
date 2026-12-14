@@ -546,13 +546,14 @@ class Detector(BaseModel):
         with self._use_metadata(metadata):
             names, prepared_prompt = self._session_prompt(prompts)
         snapshot = self._config_snapshot(metadata, prompts)
+        decode_native = type(self)._decode_backend_frame is not Detector._decode_backend_frame
 
         @contextmanager
         def payload():
             try:
                 with self._prediction_session(metadata) as infer:
                     parameters = inspect.signature(infer).parameters
-                    options = {**backend_options, "native": mode == "raw" or self.native_source}
+                    options = {**backend_options, "native": mode == "raw" or decode_native}
                     if "verbose" in parameters or any(
                         item.kind == inspect.Parameter.VAR_KEYWORD for item in parameters.values()
                     ):
@@ -571,7 +572,7 @@ class Detector(BaseModel):
                 raise
 
         def decode(result, index):
-            frame = self._decode_backend_frame(result, source, index, names) if self.native_source else result
+            frame = self._decode_backend_frame(result, source, index, names) if decode_native else result
             validators.validate_type(frame, Detection, "hybrid frame")
             self._bind_vocabulary(frame, names)
             self._annotate_frame(frame, metadata, prompts, snapshot)
