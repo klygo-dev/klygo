@@ -279,15 +279,12 @@ remain. Custom geometric operations must retain a matching restoration contract.
 
 ## SuperGradients YOLO-NAS
 
-SuperGradients 3.7.1 pins NumPy <=1.23, while Klygo requires NumPy >=2.
-There is no resolver-compatible extra: the adapter is experimental until upstream
-updates its dependencies. A manual research environment can install SuperGradients
-first on Python 3.10, then install Klygo with `pip install --no-deps klygo` and
-supply Klygo's remaining dependencies separately. This bypasses declared NumPy
-requirements, is unsupported by the resolver, and has not been runtime-validated
-here. Do not use this procedure in an existing application environment.
-Upstream SuperGradients 3.7.1 pins NumPy <=1.23, ONNX 1.15 and ONNX Runtime 1.15;
-installing it into a modern TensorFlow/RF-DETR environment may not resolve.
+The managed `super-gradients` profile selects SuperGradients 3.6.1 on Python
+3.10. It installs the backend and Klygo requirements together in an isolated
+environment; inspect its resolver and verification logs for the actual package
+versions. Keep this environment separate from TensorFlow and RF-DETR, whose
+native dependency constraints differ. Do not bypass dependency checks with
+`--no-deps` to combine incompatible stacks.
 The wrapper builds the real `super_gradients.training.models.get("yolo_nas_s",
 pretrained_weights="coco")`; `-m` and `-l` registry variants select their own architectures.
 

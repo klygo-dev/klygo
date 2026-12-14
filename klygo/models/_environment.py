@@ -184,12 +184,20 @@ def _validate_profile_dependencies(
         mod_name = _IMPORT_NAME_OVERRIDES.get(pkg_name.lower(), pkg_name.lower().replace("-", "_"))
 
         installed_ver: Optional[str] = None
+        providers = (pkg_name, "paddlepaddle-gpu") if pkg_name.lower() == "paddlepaddle" else (pkg_name,)
         if installed is not None:
-            installed_ver = installed.get(normalize_name(pkg_name))
+            installed_ver = next(
+                (installed[normalize_name(name)] for name in providers
+                 if normalize_name(name) in installed), None,
+            )
         else:
-            try:
-                installed_ver = importlib.metadata.version(pkg_name)
-            except importlib.metadata.PackageNotFoundError:
+            for provider in providers:
+                try:
+                    installed_ver = importlib.metadata.version(provider)
+                    break
+                except importlib.metadata.PackageNotFoundError:
+                    continue
+            if installed_ver is None:
                 mod_obj = sys.modules.get(mod_name)
                 if mod_obj is not None:
                     installed_ver = getattr(mod_obj, "__version__", "0.0.0")

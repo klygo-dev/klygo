@@ -8,7 +8,7 @@ try:
     from super_gradients.training import models as sg_models
 except ImportError as exc:
     raise ImportError(
-        "YOLO-NAS requires SuperGradients 3.7.1; see docs/models/execution/additional-backends.md for dependency constraints."
+        "YOLO-NAS requires SuperGradients 3.6.1; see docs/models/execution/additional-backends.md for dependency constraints."
     ) from exc
 
 from klygo import utils
