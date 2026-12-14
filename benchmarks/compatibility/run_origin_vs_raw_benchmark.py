@@ -256,17 +256,14 @@ def _make_fair_original_runner(
         import tensorflow as tf
 
         native_fn = detector.model.signatures["serving_default"]
-        resizer = tf.keras.Sequential([
-            tf.keras.layers.Resizing(320, 320, data_format="channels_last"),
-            tf.keras.layers.Lambda(tf.keras.ops.round),
-        ])
+        tf_dev = "/GPU:0" if (device.startswith("cuda") and tf.config.list_physical_devices("GPU")) else "/CPU:0"
 
         def run_orig(imgs: List[Image.Image]):
             outs = []
-            for im in imgs:
-                t = tf.convert_to_tensor(np.asarray(im), dtype=tf.float32)
-                resized = tf.cast(resizer(tf.expand_dims(t, 0)), tf.uint8)
-                outs.append(native_fn(resized))
+            with tf.device(tf_dev):
+                for im in imgs:
+                    t = tf.convert_to_tensor(np.asarray(im)[None, ...], dtype=tf.uint8)
+                    outs.append(native_fn(t))
             return outs
 
         def sig(out) -> Tuple[int, Any]:
@@ -349,8 +346,10 @@ def _make_fair_original_runner(
         return run_orig, sig
 
     if model_id == "paddledetection/ppyoloe-plus-s-coco":
-        import cv2
         import paddle
+        from ppdet import model_zoo
+        from ppdet.core.workspace import load_config
+        from ppdet.data.reader import BatchCompose, Compose
 
         native_model = detector.model
         if device.startswith("cuda") and paddle.device.is_compiled_with_cuda():
@@ -358,21 +357,42 @@ def _make_fair_original_runner(
         else:
             paddle.set_device("cpu")
 
+        cfg = load_config(model_zoo.get_config_file(detector.model_id))
+        reader = cfg["TestReader"]
+        sample_transforms = [
+            {name: params or {} for name, params in step.items() if name != "Decode"}
+            for step in reader["sample_transforms"]
+        ]
+        sample_pipeline = Compose(
+            [step for step in sample_transforms if step], num_classes=len(detector.names)
+        )
+        batch_pipeline = BatchCompose(
+            reader.get("batch_transforms", []),
+            num_classes=len(detector.names),
+            collate_batch=reader.get("collate_batch", True),
+        )
+        param = next(iter(native_model.parameters()), None)
+        place = param.place if param is not None else None
+        param_dtype = getattr(param, "dtype", None)
+
         def run_orig(imgs: List[Image.Image]):
-            n = len(imgs)
-            img_arr = np.stack(
-                [cv2.resize(np.asarray(im)[:, :, ::-1], (640, 640), interpolation=cv2.INTER_CUBIC).astype(np.float32).transpose(2, 0, 1) / 255.0 for im in imgs],
-                axis=0,
-            )
-            im_shape = np.tile(np.array([[640.0, 640.0]], dtype=np.float32), (n, 1))
-            scale = np.tile(np.array([[1.0, 1.0]], dtype=np.float32), (n, 1))
-            inputs = {
-                "image": paddle.to_tensor(img_arr),
-                "im_shape": paddle.to_tensor(im_shape),
-                "scale_factor": paddle.to_tensor(scale),
-            }
+            records = []
+            for im in imgs:
+                rgb = np.asarray(im)
+                rec = sample_pipeline({
+                    "image": rgb.copy(),
+                    "h": rgb.shape[0],
+                    "w": rgb.shape[1],
+                    "im_shape": np.asarray(rgb.shape[:2], np.float32),
+                    "scale_factor": np.ones(2, np.float32),
+                })
+                records.append(rec)
+            batch = batch_pipeline(records)
+            tensors = {key: paddle.to_tensor(value, place=place) for key, value in batch.items()}
+            if param_dtype is not None:
+                tensors["image"] = tensors["image"].astype(param_dtype)
             with paddle.no_grad():
-                return native_model(inputs)
+                return native_model(tensors)
 
         def sig(out) -> Tuple[int, Any]:
             if isinstance(out, dict) and "bbox_num" in out:
@@ -390,9 +410,11 @@ def _make_fair_original_runner(
 
     if model_id == "super-gradients/yolo-nas-s":
         native_model = detector.model
+        sg_iou = float(post_cfg.get("iou", 0.7))
+        sg_fp16 = bool(post_cfg.get("fp16", False))
 
         def run_orig(imgs: List[Image.Image]):
-            return native_model.predict(imgs, conf=threshold)
+            return native_model.predict(imgs, conf=threshold, iou=sg_iou, fp16=sg_fp16)
 
         def sig(out) -> Tuple[int, Any]:
             items = list(out)
@@ -436,16 +458,30 @@ def benchmark_origin_vs_raw(
     if model_id == "super-gradients/yolo-nas-s":
         load_kwargs["model_pretrained_weights"] = None
     if model_id == "tensorflow/ssd-mobilenet-v2-320-coco":
-        load_kwargs.pop("device", None)
+        try:
+            import tensorflow as tf
+
+            gpus = tf.config.list_physical_devices("GPU")
+            if device.startswith("cuda"):
+                if not gpus:
+                    return {"model_id": model_id, "status": "SKIPPED_ENVIRONMENT", "reason": "TensorFlow GPU unavailable"}
+                load_kwargs["device"] = "gpu:0"
+            else:
+                load_kwargs.pop("device", None)
+        except Exception as exc:
+            return {"model_id": model_id, "status": "SKIPPED_ENVIRONMENT", "reason": str(exc)}
     if model_id == "paddledetection/ppyoloe-plus-s-coco":
         try:
             import paddle
 
-            if not paddle.device.is_compiled_with_cuda():
-                load_kwargs["device"] = "cpu"
-                device = "cpu"
-        except ImportError:
-            pass
+            if device.startswith("cuda") and not paddle.device.is_compiled_with_cuda():
+                return {
+                    "model_id": model_id,
+                    "status": "SKIPPED_ENVIRONMENT",
+                    "reason": "PaddlePaddle is not compiled with CUDA",
+                }
+        except ImportError as exc:
+            return {"model_id": model_id, "status": "SKIPPED_ENVIRONMENT", "reason": str(exc)}
 
     try:
         detector = models.load(model_id, **load_kwargs)
@@ -561,6 +597,60 @@ def _run_in_klygo_env(model_id: str, args: argparse.Namespace) -> Dict[str, Any]
     run_env = dict(env.environ)
     if profile in {"keras", "keras-hub", "keras-cv"}:
         run_env["KERAS_BACKEND"] = "torch"
+
+    if args.device.startswith("cuda"):
+        if profile == "tensorflow":
+            probe = subprocess.run(
+                [str(env.python), "-c", "import tensorflow as tf; g=tf.config.list_physical_devices('GPU'); print(len(g)); raise SystemExit(0 if g else 1)"],
+                env=run_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if probe.returncode != 0:
+                env.install("tensorflow[and-cuda]")
+        elif profile == "paddle":
+            probe = subprocess.run(
+                [str(env.python), "-c", "import paddle; raise SystemExit(0 if paddle.device.is_compiled_with_cuda() else 1)"],
+                env=run_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if probe.returncode != 0:
+                import shutil
+
+                uv_bin = shutil.which("uv")
+                install_cmd = (
+                    [
+                        uv_bin,
+                        "pip",
+                        "install",
+                        "--python",
+                        str(env.python),
+                        "paddlepaddle-gpu==3.3.0",
+                        "--index-url",
+                        "https://www.paddlepaddle.org.cn/packages/stable/cu126/",
+                    ]
+                    if uv_bin
+                    else [
+                        str(env.python),
+                        "-m",
+                        "pip",
+                        "install",
+                        "paddlepaddle-gpu==3.3.0",
+                        "--index-url",
+                        "https://www.paddlepaddle.org.cn/packages/stable/cu126/",
+                    ]
+                )
+                setup = subprocess.run(install_cmd, env=run_env, capture_output=True, text=True, timeout=600, check=False)
+                if setup.returncode != 0:
+                    return {
+                        "model_id": model_id,
+                        "profile": profile,
+                        "status": "ERROR",
+                        "reason": (setup.stderr or setup.stdout)[-800:],
+                    }
 
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
         out_json = Path(tf.name)

@@ -545,7 +545,7 @@ class Detector(BaseModel):
         previous_config = self._predict_config
         with self._use_metadata(metadata):
             names, prepared_prompt = self._session_prompt(prompts)
-        snapshot = self._config_snapshot(metadata, prompts)
+        snapshot = self._config_snapshot(metadata, prompts) if mode == "hybrid" else None
         decode_native = type(self)._decode_backend_frame is not Detector._decode_backend_frame
         from ._inference import is_prebatched_source
         batches = source if is_prebatched_source(source) else None
