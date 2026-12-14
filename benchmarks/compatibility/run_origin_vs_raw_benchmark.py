@@ -214,11 +214,14 @@ def _make_fair_original_runner(
         def run_orig(imgs: List[Image.Image]):
             with keras.device(device), torch.no_grad():
                 tensors = [keras.ops.convert_to_tensor(np.asarray(im), dtype="float32") for im in imgs]
-                processed = [native_model.preprocessor(keras.ops.expand_dims(t, 0)) for t in tensors]
-                if isinstance(processed[0], dict):
-                    batched = {k: torch.cat([p[k] for p in processed], dim=0) for k in processed[0]}
+                outputs = [native_model.preprocessor(keras.ops.expand_dims(t, 0)) for t in tensors]
+                first = outputs[0]
+                if isinstance(first, tuple):
+                    outputs = [o[0] for o in outputs]
+                if isinstance(outputs[0], dict):
+                    batched = {k: keras.ops.stack([o[k][0] for o in outputs]) for k in outputs[0]}
                 else:
-                    batched = {"images": torch.cat([p[0] if isinstance(p, tuple) else p for p in processed], dim=0)}
+                    batched = {"images": keras.ops.stack([o[0] for o in outputs])}
                 return native_model(batched, training=False)
 
         def sig(out) -> Tuple[int, Any]:
@@ -253,13 +256,17 @@ def _make_fair_original_runner(
         import tensorflow as tf
 
         native_fn = detector.model.signatures["serving_default"]
+        resizer = tf.keras.Sequential([
+            tf.keras.layers.Resizing(320, 320, data_format="channels_last"),
+            tf.keras.layers.Lambda(tf.keras.ops.round),
+        ])
 
         def run_orig(imgs: List[Image.Image]):
-            # SavedModel signature requires batch=1; match Raw single-image tensor packing
             outs = []
             for im in imgs:
-                arr = np.asarray(im.resize((320, 320)), dtype=np.uint8)[None, ...]
-                outs.append(native_fn(tf.convert_to_tensor(arr)))
+                t = tf.convert_to_tensor(np.asarray(im), dtype=tf.float32)
+                resized = tf.cast(resizer(tf.expand_dims(t, 0)), tf.uint8)
+                outs.append(native_fn(resized))
             return outs
 
         def sig(out) -> Tuple[int, Any]:
@@ -342,6 +349,7 @@ def _make_fair_original_runner(
         return run_orig, sig
 
     if model_id == "paddledetection/ppyoloe-plus-s-coco":
+        import cv2
         import paddle
 
         native_model = detector.model
@@ -353,7 +361,7 @@ def _make_fair_original_runner(
         def run_orig(imgs: List[Image.Image]):
             n = len(imgs)
             img_arr = np.stack(
-                [np.asarray(im.resize((640, 640)), dtype=np.float32).transpose(2, 0, 1) / 255.0 for im in imgs],
+                [cv2.resize(np.asarray(im), (640, 640), interpolation=cv2.INTER_LINEAR).astype(np.float32).transpose(2, 0, 1) / 255.0 for im in imgs],
                 axis=0,
             )
             im_shape = np.tile(np.array([[640.0, 640.0]], dtype=np.float32), (n, 1))
