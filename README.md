@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://pypi.org/project/klygo/"><img src="https://img.shields.io/pypi/v/klygo.svg" alt="PyPI version"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.10+-blue.svg" alt="Python 3.10+"></a>
-  <a href="https://github.com/IchigoMazone/klygo/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT"></a>
+  <a href="https://github.com/IchigoMazone/klygo/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg" alt="License: AGPL-3.0-only"></a>
   <a href="https://deepwiki.com/IchigoMazone/klygo"><img src="https://img.shields.io/badge/Ask-DeepWiki-blue.svg" alt="Ask DeepWiki"></a>
   <a href="https://hub.xerj.org/contributors/IchigoMazone"><img src="https://hub.xerj.org/contributors/IchigoMazone/badge.svg" alt="XERJ Corpus Hub contributor"></a>
   <a href="https://pypistats.com/packages/klygo"><img src="https://pypistats.com/api/badges/klygo?period=month" alt="PyPI Stats"></a>
@@ -738,7 +738,7 @@ python analyzt/generate_charts.py
 
 ## License
 
-Klygo is released under the [MIT License](LICENSE).
+Klygo is released under the [GNU Affero General Public License v3.0 (AGPL-3.0-only)](LICENSE). Prior releases published under MIT remain under their original MIT terms, and Klygo's license does not replace third-party model backend or pretrained weight licenses.
 
 The [native training guide](docs/training/README.md) covers all 13 backend groups, dataset requirements, resume, checkpoint folders and report loading.
 
