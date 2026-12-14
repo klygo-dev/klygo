@@ -1,173 +1,172 @@
-# Release benchmark setup and interpretation
+# Refactor validation protocol
 
-## Environment preflight
+## Runtime and provenance
 
-Read `pyproject.toml` for the dependency extras required by each selected model.
-Use the same Klygo checkout in each interpreter. Capture exact installed versions
-instead of assuming the historical L4 package set is appropriate for a new GPU.
-Install a PyTorch build compatible with the device/driver and a compatible CuPy
-package for CUDA utility workloads. Avoid installing multiple CuPy variants.
-Set the Keras backend before importing Keras when running D-FINE.
+Verify GPU name/UUID/VRAM, driver and CUDA in the executing process. A visible
+Colab page is not proof of a connected T4. Do not substitute local GPU results.
+Set CUDA_VISIBLE_DEVICES before accelerator imports when isolating a physical
+GPU; visible device 0 is logical cuda:0. Record actual device/dtype, not requests.
+Inspect pyproject.toml, klygo/environments/profiles.toml and registry metadata;
+reuse existing environment/prefix mechanisms. Select Keras Torch/TensorFlow
+before import in separate fresh processes. Do not assume every dtype/backend
+fits T4. Preserve OOM/timeouts; reduced workloads are separate configurations.
 
-Check the runtime before a GPU run:
+Use public models.benchmark() for LV1 and matching-checkpoint resume support.
+Use resume=True only with compatible manifests. Preserve commit plus dirty
+patch, command, interpreter, exact versions, stdout/stderr, traceback and source
+hashes per attempt. Keep weights, datasets, environments and reports under the
+artifact/cache layout. Use owning public APIs for orchestration; direct native
+calls belong inside the independent Original reference boundary.
 
-```bash
-python -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.version.cuda)"
-python -c "import cupy; print(cupy.__version__, cupy.cuda.runtime.getDeviceCount())"
-```
+## Detector coverage
 
-Use a separate environment for Locate Anything when its Transformers requirement
-conflicts with the main environment. The current extra specifies
-`transformers==4.57.1`; inspect the current dependency definition before setup.
-Install Klygo and the Locate Anything extra there, then verify:
+Recount concrete classes and map them to real registry IDs and versions. The
+refactor baseline has 18 classes, excluding abstract Detector:
 
-```bash
-/path/to/locate/bin/python -c "import cv2, klygo, torch, transformers; print(transformers.__version__, torch.cuda.is_available())"
-```
-
-Pass that executable to `--locate-python`; this affects Locate Anything subprocesses
-only. Use `--locate-isolated` to force the managed environment instead. Known
-dependency failures automatically fall back to a managed venv; the main and
-supplied environments are never modified. Remote-code execution still requires the separate `--allow-remote-code` flag.
-Do not assume the isolated interpreter inherits packages from the main interpreter.
-
-## Select a physical GPU
-
-The orchestrator's utility code detects visible CUDA capabilities, and several
-utility paths use device 0. Isolate one physical GPU per fresh process rather than
-assuming `--device cuda:1` retargets all utility sections.
-
-```bash
-CUDA_VISIBLE_DEVICES=1 python .agents/skills/klygo-multi-gpu-benchmark/scripts/run_benchmark.py \
-  --device cuda:0 --dataset synthetic --repeats 1 \
-  --output artifacts/benchmarks/physical_gpu1_smoke
-```
-
-On PowerShell, set `$env:CUDA_VISIBLE_DEVICES="1"` before the command. The visible
-physical GPU is addressed as logical `cuda:0`. Repeat with a different visible GPU
-and a fresh output directory for each device. Keep comparisons sequential unless
-resource isolation has been verified. The release launcher does not implement an
-`all-gpus` option or a merged multi-GPU report.
-
-Use the CPU synthetic smoke profile from `SKILL.md` when CUDA is unavailable.
-For a CPU-only run on a GPU machine, hide CUDA devices with
-`CUDA_VISIBLE_DEVICES=""`; `--device cpu` controls model subprocesses, not
-utility auto-detection.
-Start with batch 1 on low-memory GPUs. Use the lower-level engine for explicit
-model-specific image size, iteration, batch, or video control; those flags are
-not forwarded by the release orchestrator:
-
-```bash
-PYTHONPATH=. python benchmarks/gpu_suite/run.py \
-  --model yolo --device cuda:0 --dtype float32 \
-  --imgsz 320 --batch 1 --workers 1 --prefetch 1 \
-  --iterations 2 --repeats 1 \
-  --output artifacts/benchmarks/low_memory_yolo
-```
-
-Consult `benchmarks/gpu_suite/README.md` before using the video profile. Do not
-promise constant memory use merely because a call uses streaming; inspect what
-the benchmark retains. Treat allocation failures as failed measurements and
-record any changes of precision, batch, image size, or workload used on reruns.
-
-## Dataset and workload boundaries
-
-`--dataset-dir` takes precedence over `--dataset`. Supply a prepared YOLO tree
-with matching image/label stems and `data.yaml`; a flat `images/`, `labels/` tree
-is supported. The runner also recognizes `images/train2017`, `labels/train2017`.
-Flatten/repartition other layouts with dataset APIs before benchmarking.
-
-- `--dataset synthetic`: no external dataset download; useful for validation.
-- `--dataset coco128`: request COCO128 explicitly; download failures must surface.
-- `--dataset auto`: may fall back to synthetic; inspect `dataset_source` before
-  describing a result as a real-data run.
-- `--dataset-dir /content/coco_val2017_yolo`: use local real data for loader,
-  quality, duplicate, clustering, and indexed/strided/random access workloads.
-- `--large-scale`: expand synthetic metrics/groups/mining and access workloads;
-  it is not a request to run every model across the supplied real dataset.
-
-`--include-cpu-utils` currently takes effect only on the synthetic dataset
-branch. With real data the runner returns before optional media.info, save_images,
-visual, and tabulate tests; cover these with a separate synthetic CPU run.
-
-The loader benchmark's eager/stream/indexed rows can include lazy containers;
-compare actual decoding rows separately. Record cache state and measurement order
-when comparing random access. `detections.random_jump_index` times metadata/index
-access, while `detections.random_jump_image_read` includes image reads.
-
-## Check output completeness
-
-Always retain:
-
-| Output | Purpose |
+| Family | Concrete classes |
 | --- | --- |
-| `environment.json` | Hardware capabilities, package versions, dataset source, Git state |
-| `metrics_benchmark.json` | Precision/device/size workloads and numerical drift |
-| `outputs_post_benchmark.json` | Group operations, postprocessing, combine, packing, transfers |
-| `mining_benchmark.json` | Synthetic annotation-based mining workloads |
-| `datasets_media_visual_benchmark.json` | Real/synthetic loaders, disk mining, access, optional CPU helpers |
-| `summary.json`, `REPORT.md` | Aggregated results and readable report |
+| Ultralytics | YOLODetect, YOLOWorldDetect |
+| Hugging Face | DETRDetect, GroundingDinoDetect, Florence2Detect, LocateAnythingDetect |
+| Torchvision / Torch | FasterRCNNDetect, TorchTinyYOLOV2Detect |
+| Keras | KerasTinyYOLOV2Detect, DFineDetect, KerasHubRetinaNetDetect, KerasCVYOLOV8Detect |
+| Other native backends | SuperGradientsYOLONASDetect, RFDETRDetect, Detectron2FasterRCNNDetect, MMDetRTMDetDetect, TensorFlowSSDMobileNetV2Detect, PaddlePPYOLOEDetect |
 
-When inference is enabled, retain `model_runs.json`, `model_modes.json`,
-`model_loads.json`, and `inference/<model>_<dtype>/`. When scaling is enabled,
-retain `scaling_runs.json` and `scaling/<configuration>/`. Retain generated charts
-and a complete ZIP when requested. Chart availability depends on plotting support;
-check actual files rather than assuming all five charts exist.
+These are class names, not invented load IDs. Cover supported Keras engines,
+presets and saved checkpoints explicitly. Keep missing classes in the coverage
+denominator with reasons; extra YOLO aliases do not cover absent backends.
 
-Inspect subprocess failures, per-case statuses, parity flags, actual dtype,
-missing models, and missing repetitions. Report unsupported upstream stream modes
-as `N/A`, not failures or successful zero-FPS cases. Scaling failure rows can
-contain zero FPS placeholders; exclude them from numeric rankings and show the
-failure separately. Do not use a successful orchestrator exit as the only gate.
+## LV1 refactor matrix
 
-`parity` compares implementations on the benchmark fixture; it is not a model
-accuracy score. For CUDA timing, retain the canonical runner's synchronization
-and warmup logic. Avoid additional synchronization or verbose output in timed
-regions. CPU versus CUDA speed depends on work granularity and transfer overhead;
-do not assume CUDA wins for small frames or many small operations.
+| Area | Required observations |
+| --- | --- |
+| Media | File/folder/ZIP/video/camera when available, PIL/ndarray/LazyImage/MediaFrames/list; stream/indexed exclusion, sampling/cache/reuse without decode, order/identity/FPS/capture cleanup; explicit tensor rejection |
+| Pixels | External NumPy RGB/RGBA default, internal BGR metadata; uint8/float32/grayscale/alpha, no mutation or RGB/BGR guesses from shape; explicit float-to-PIL behavior, correct image/video save colors |
+| Preprocessing | Recount transforms (target 66 in transforms.py); remove the specified 32 APIs and all stale exports/imports/examples/docs/tutorials; OpenCV/NumPy/SciPy executor, no Pillow pixel executor; rounding/padding/inverse geometry, soft masks/alpha/ranges/local RNG/lazy cache/empty-pipeline bypass |
+| Hooks | Eight Input Hooks, zero Transform Hooks; PIL/NumPy/list/native-supported NHWC, mixed sizes, metadata/device/dtype, no hidden grouping or duplicate processor; HF mapping keeps integer masks/tokens |
+| Managed / Native | Batch 1 and larger, partial batch, stream/materialized, workers/prefetch, lazy preprocessing and restored source identity/geometry |
+| Hybrid / Raw | Whole source collection, no Klygo Media/preprocessing/batching/workers/prefetch/indexed; native processors stay where required, existing prefix routing, native batch/stream only if supported |
+| Output | M/H standardized boxes/classes/scores; N/R native structure/count/order/dtype/values; prompt, threshold/IoU and source geometry |
+| Keras | Direct Detector inheritance without _KerasImageDetector; converter config, mixed sizes in one call or explicit error, saved preprocessor reuse, decoder state restored after exceptions |
+| Graphics | Independent RGB/BGR/alpha/Unicode rendering without source mutation; Detection.image PIL RGB, plot() PIL RGB, plot(format="rgb"/"bgr") arrays, show/save and collection save_images/save_video call sites |
 
-## Historical L4 baseline
+Do not claim camera coverage without an actual capture source. Never hide
+unsupported mixed-size batching by splitting it into inference groups. Check
+removed aliases and _render call sites against the specification; target APIs
+must not be assumed present before implementation.
 
-Use `benchmarks/gpu_suite/colab_l4_val2017_2026_11_15/` as historical evidence,
-not a template to copy result values. Its real-data section records 5,000 COCO
-images; inference has an independent fixture/iteration protocol. Its environment
-records a dirty checkout, and both Locate Anything precisions failed due to
-missing `cv2`. Do not describe that run as nine fully passing models.
-Re-run failed cases after fixing the environment in a new directory and retain
-both the original failure and the rerun provenance.
+Target hooks: TorchvisionInput, TorchImageInput, KerasImageInput,
+HuggingFaceTensorInput, Detectron2Input, MMDetectionInput, TFDetectionInput,
+PaddleDetectionInput. Native-predict backends need no symmetry-only hooks.
+Verify proposed hook signatures in source before calling them.
 
-## Current synthetic mining protocol
+## Ownership and independent reference
 
-The annotation-only mining fixture has no source images. Use explicit scoring
-weights `rarity=0.5`, `coverage=0.3`, `boxes=0.2`; its weighted-selection measurement
-includes recomputing these scores. Record `score_weights` and
-`select_includes_scoring` in each mining row. Keep image-quality scoring in the
-separate disk-backed section. This makes the current fixture runnable without
-source pixels; do not compare its scoring/selection timings directly with old
-rows whose scoring protocol is unrecorded.
+| Pipeline | Input ownership | Output ownership |
+| --- | --- | --- |
+| Original | Direct upstream API with native processor | Native |
+| Raw (R) | Backend-oriented through Klygo routing | Native |
+| Hybrid (H) | Backend-oriented through Klygo routing | Klygo |
+| Native (N) | Klygo Media/preprocessing/batching | Native |
+| Managed (M) | Klygo Media/preprocessing/batching | Klygo |
 
+Streaming is a capability/variant, not another ownership mode. Original must
+not call Klygo predict or Input Hooks. For tensor/record models independently
+call the native processor from the same PIL/NumPy input, then matching
+forward/generate/decode. Native-predict backends use their native API with the
+same parameters. Never compare Raw preprocessing plus inference against a
+tensor-only Original forward or preprocess already prepared inputs twice.
 
-## Locate repair and mandatory aggregation gate
+Check native structure/shape/dtype/count/order/values before timing, plus
+boxes/classes/scores/geometry where applicable. Record backend/dtype-appropriate
+tolerances and maximum drift; do not relax tolerances merely to hide mismatches.
+Parity is separate from model accuracy and cannot establish COCO mAP quality.
 
-For the full release recipe use `--require-locate-results --locate-isolated` and
-supply `--allow-remote-code` when authorized. The managed environment lives outside
-the report directory and reuses system site packages; local pinned overrides
-provide the required Transformers version. `--locate-auto-fix` is enabled by
-default, with two known-dependency retries per precision. It checks OpenCV and
-other imports, installs the current repository Locate extra, and can install
-headless OpenCV for missing `cv2`/libGL errors. It preserves all attempts and does
-not automatically alter the benchmark precision, input size or work count.
+## Raw Performance Gate
 
-Unknown errors remain explicit failures for the executing agent to investigate.
-After correcting the cause, `--locate-only --output <existing-run>` restores the
-original precision/device/repeat contract and merges Locate measurements with
-existing utility, model, and scaling records. It requires `run_config.json` and an
-unchanged inference engine hash. Use the same hardware/software protocol; old
-summary-only published runs need a fresh, provenance-complete run.
+Raw must reach 99% of Original throughput for each required detector and
+configuration. Cover single and multi-image inputs where supported, CPU/GPU and
+appropriate precision; disclose measured axes. H/N/M are diagnostic measurements
+without the Raw threshold. Do not average results across models for acceptance.
 
-`completion.json` is the machine-readable gate. If any requested Locate precision
-has missing/partial output, failed parity, incorrect actual dtype/device, missing
-mode records or repeat measurements, retain the partial summary and exit with an
-error before generating final charts/report/ZIP. The two unsupported upstream
-stream modes remain N/A. Archive previous final charts/reports during repair;
-never display a stale final artifact as the current completed result.
+Pin commit/patch, versions, weights/checksum, processor config, seed, device,
+dtype/device_map, thread policy, input digest/count/order/shapes/color and native
+parameters. Exclude loading/network/setup from steady-state timing; report cold
+start separately. Warm both sides (recommended at least 10 calls or until
+stable), synchronize the accelerator before/after timed regions, exhaust
+native generators, and disable progress/render/save/logging in timed regions.
+Alternate Original/Raw calls (recommended at least 30 pairs). Keep every pair
+ID and elapsed time; increase work or collect independent runs near the gate.
+Profile processor/conversion/transfer/inference/output/call counts separately.
+
+```text
+FPS = total_images / total_elapsed_seconds
+raw_efficiency_pct = 100 * FPS_raw / FPS_original
+latency_overhead_pct = 100 * (latency_raw / latency_original - 1)
+```
+
+Use equal work counts and aggregate elapsed time, not ratios of median FPS.
+Report median/p95 latency separately. Compute a 95% CI for the throughput ratio;
+for paired bootstrap resample pair indices jointly and recompute from summed
+images/times. Record method, seed/resamples and within-session limitations.
+Legacy median intervals or cross-mode overhead are not this acceptance gate.
+
+| Gate status | Condition |
+| --- | --- |
+| PASS | Equivalent output, compliant HR architecture, CI lower bound >= 99% |
+| FAIL | Output mismatch, HR architecture violation, or CI upper bound < 99% |
+| INCONCLUSIVE | CI crosses 99%; collect further evidence |
+| UNSUPPORTED / SKIPPED_ENVIRONMENT | Native capability/environment prevents comparison; state reason, never PASS |
+| TIMEOUT / runtime failure | Preserve error/partial samples; do not discard failures to improve ratios |
+
+Do not claim complete acceptance with required FAIL/INCONCLUSIVE cases or
+unmeasured cases. Document blockers for explicit review rather than counting
+unsupported/skipped rows as successful inference.
+
+## Repair and deliver evidence
+
+For each mismatch retain expected/observed output, maximum box/score drift,
+shape/count/color/identity differences, traceback and failing configuration.
+Inspect metadata/prefix routing, prompts, native processor counts, color/layout,
+copies/device transfer/synchronization and native passthrough. Fix wrapper
+contracts/overhead without changing model algorithms, precision, image count,
+native work or acceptance criteria to obtain a pass. Rerun failing cases,
+related regressions, LV1 and relevant measurements after each change.
+
+Save attempts separately with implementation hash/patch and predecessor ID.
+Reuse unaffected results only with matching implementation, fixtures, hardware,
+environment and protocol. Never combine pre-fix and post-fix timing samples in
+one CI. Isolate dependency repairs, retain unknown failures, and stop automatic
+retries when the same unexplained failure recurs.
+
+Deliver raw JSON/CSV/logs and a readable report with at least:
+
+```text
+model_id, detector_class, backend, backend_version, commit, patch_digest,
+weights, weights_checksum, device, actual_device, dtype, actual_dtype,
+input_type, image_count, input_shapes, input_digest, native_parameters,
+processor_configuration, seed, threads, warmup, repeats, original_fps,
+raw_fps, raw_efficiency_pct, original_latency_ms, raw_latency_ms, p95_ms,
+ci95_low, ci95_high, output_equivalent, status, reason, attempt_id
+```
+
+Include H/N/M rows with named boundaries, individual paired samples, coverage
+counts, missing cases and a before/after fix table. Preserve partial reports on
+failure. Keep failed rows visible without ranking zero placeholders as FPS.
+Preserve full evidence before Colab expires. If a ZIP is requested, use
+archive.compress outside the source report directory and exclude weights,
+datasets and environments. Do not auto-push results or publish a release.
+
+## Legacy component runner limits
+
+scripts/run_benchmark.py forwards the existing release CLI unchanged. Inspect
+help before dataset/scaling/Locate-repair/packaging options. Its dataset directory
+feeds loaders/mining, not necessarily full-dataset inference. include-cpu-utils
+currently applies only to the synthetic path; utility CUDA auto-detection may
+differ from model device and requires CuPy separately. Lazy setup is not decode.
+
+Locate-only repair and legacy completion.json validate that runner's protocol,
+not all detector classes or the refactor gate. Preserve matching run_config.json
+and runner hashes for supported resume paths. Historical evidence under
+benchmarks/results/performance/ has its own recorded limits; never reuse its
+measurements as current acceptance. A zero exit code, old six-path parity or a
+Locate-only aggregation gate cannot substitute for full matrix review.

@@ -13,9 +13,9 @@ Build a blend image preprocessing operation.
 - `other` (Any): Second image or value.
 - `alpha` (float; default `0.5`): Value passed to the operation or evaluator.
 
-**Returns and effects:** Operation; `from_input_spec` returns Compose. Image operations remain deferred when applied to a `media.LazyImage`; calling `materialize` decodes pixels.
+**Returns and effects:** Operation. Image operations remain deferred when applied to a `media.LazyImage`; calling `materialize` decodes pixels.
 
-**Errors:** Invalid options or shapes can raise `TypeError` or `ValueError` while building or executing the operation. Pillow, OpenCV, or Torch may report unsupported pixel data.
+**Errors:** Invalid options or shapes can raise `TypeError` or `ValueError` while building or executing the operation. OpenCV or SciPy may report unsupported pixel data.
 
 ```python
 from PIL import Image
@@ -27,3 +27,8 @@ print(operation.name, type(result).__name__)
 ```
 
 Run [the standalone example](../../../examples/preprocessing/blend.py) and see the [module index](../README.md).
+
+
+## Execution contract
+
+Pixel operations use NumPy/OpenCV/SciPy and return NumPy pixels when evaluated eagerly. LazyImage inputs retain deferred execution. uint8-only operations reject float arrays; numeric operations preserve explicit float ranges. Geometry traces use actual rounded dimensions.

@@ -9,7 +9,7 @@ from PIL import Image
 from klygo import models
 from klygo.models.detection import results as outputs
 from klygo.models import detection
-from klygo.models.detection.hooks import _restore_keras_boxes
+from klygo.models.detection._hooks_outputs import _restore_keras_boxes
 
 
 class NativeDFine:
@@ -27,7 +27,7 @@ class NativeDFine:
     def preprocess_samples(self, inputs):
         self.stages.append("preprocess")
         if self.failure == "preprocess": raise RuntimeError("preprocess failed")
-        return np.zeros((len(inputs),64,64,3), dtype=np.float32)
+        return np.zeros((64,64,3) if len(inputs.shape) == 3 else (len(inputs),64,64,3), dtype=np.float32)
     def __call__(self, inputs, training=False):
         self.stages.append("forward")
         if self.failure == "forward": raise RuntimeError("forward failed")
@@ -42,12 +42,17 @@ class NativeDFine:
 
 
 class TestDFine(unittest.TestCase):
+    def setUp(self):
+        dependencies = patch("klygo.models._environment._validate_profile_dependencies")
+        dependencies.start()
+        self.addCleanup(dependencies.stop)
+
     def detector(self, native=None):
         native=native or NativeDFine()
         keras=SimpleNamespace(backend=SimpleNamespace(backend=lambda:"torch"),
-            device=lambda device:nullcontext(), ops=SimpleNamespace(convert_to_tensor=lambda x,dtype:np.asarray(x,dtype=dtype)),
+            device=lambda device:nullcontext(), ops=SimpleNamespace(convert_to_tensor=lambda x,dtype:np.asarray(x,dtype=dtype), stack=np.stack, expand_dims=np.expand_dims),
             utils=SimpleNamespace(unpack_x_y_sample_weight=lambda x:(x,None,None)))
-        hub=SimpleNamespace(models=SimpleNamespace(DFineObjectDetector=SimpleNamespace(from_preset=Mock(return_value=native))))
+        hub=SimpleNamespace(layers=SimpleNamespace(DFineImageConverter=SimpleNamespace(from_preset=Mock(return_value=native.preprocessor.image_converter))), models=SimpleNamespace(DFineObjectDetectorPreprocessor=lambda **kwargs:native.preprocessor, DFineObjectDetector=SimpleNamespace(from_preset=Mock(return_value=native))))
         with patch.dict(sys.modules, {"keras": keras, "keras_hub": hub}):
             result = models.load('keras-hub/dfine-nano-coco', device="cpu")
         self.assertEqual(result.metadata.get("model", {}).get("device"), "cpu")
@@ -79,7 +84,7 @@ class TestDFine(unittest.TestCase):
         self.assertEqual(result[0].boxes[0],(25.,0.,75.,50.))
         self.assertEqual(result[1].boxes[0],(0.,25.,50.,75.))
         self.assertEqual(result[0].labels,["person","car"])
-        self.assertEqual(native.stages,["preprocess","forward","decode"]*2)
+        self.assertEqual(native.stages,["preprocess"]*3+["forward","decode"])
         self.assertEqual((native.prediction_decoder.confidence_threshold,native.prediction_decoder.iou_threshold),(.5,.5))
         managed = detector.predict(images, batch=3, threshold=.5, prompt=["person"], verbose=False)
         self.assertIsInstance(managed,outputs.Detections)
@@ -102,14 +107,14 @@ class TestDFine(unittest.TestCase):
         self.assertIs(raw, native.last_output)
         self.assertEqual(native.stages, ["preprocess", "forward"])
 
-    def test_raw_groups_numpy_images_by_dimensions(self):
+    def test_raw_mixed_sizes_use_one_native_inference(self):
         detector, native = self.detector()
-        images = [np.zeros((32, 40, 3)), np.zeros((40, 32, 3))]
+        images = [np.zeros((32, 40, 3), np.float32), np.zeros((40, 32, 3), np.float32)]
 
         result = detector.predict(images, mode="raw", verbose=False)
 
         self.assertEqual(len(result), 2)
-        self.assertEqual(native.stages, ["preprocess", "forward"] * 2)
+        self.assertEqual(native.stages, ["preprocess"] * 2 + ["forward"])
 
     def test_errors_propagate_and_decoder_state_is_restored(self):
         detector,native=self.detector()
@@ -119,7 +124,8 @@ class TestDFine(unittest.TestCase):
             self.assertEqual((native.prediction_decoder.confidence_threshold,native.prediction_decoder.iou_threshold),(.5,.5))
         native.failure=None
         with self.assertRaises(ValueError): detector.forward([Image.new("RGB",(64,64))],prompt=["unknown"])
-        self.assertEqual(list(detector.forward([])),[])
+        with self.assertRaises(TypeError):
+            detector.forward([])
 
     def test_inverse_resize_crop_pad_and_stretch(self):
         converter=SimpleNamespace(image_size=(64,64),crop_to_aspect_ratio=True,pad_to_aspect_ratio=False)

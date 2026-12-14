@@ -1,4 +1,4 @@
-"""Transform, input, prompt, and output hooks for object detection models."""
+"""Input, prompt, and output hooks for object detection models."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from .functional import (
 from .results import build_detections
 
 
-from ._hooks_transforms import _normalize_names
+from .functional import _normalize_names
 
 
 _EMPTY_BOXES = np.empty((0, 4), dtype=np.float64)
@@ -520,6 +520,8 @@ def _restore_keras_boxes(
     if boxes.size == 0 or converter is None:
         return boxes
     target = getattr(converter, "image_size", None)
+    if target is None and hasattr(converter, "height") and hasattr(converter, "width"):
+        target = (converter.height, converter.width)
     if target is None:
         return boxes
     width, height = size

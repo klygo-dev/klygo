@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import random
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import cv2 as cv
 import numpy as np
-from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+from PIL import Image
 
 from klygo import validators
 from .core import Compose, Operation, _to_array, _to_pil, compose, execute_operation
@@ -40,7 +39,7 @@ def crop(box: Sequence[int]) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("crop", "pil", True, box=tuple(int(v) for v in box))
+    return _operation("crop", "opencv", True, box=tuple(int(v) for v in box))
 
 
 def center_crop(size: Size) -> Operation:
@@ -56,7 +55,7 @@ def center_crop(size: Size) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("center_crop", "pil", True, size=_pair(size))
+    return _operation("center_crop", "opencv", True, size=_pair(size))
 
 
 def resize(size: Size, keep_ratio: bool = False, interpolation: str = "bilinear") -> Operation:
@@ -76,61 +75,13 @@ def resize(size: Size, keep_ratio: bool = False, interpolation: str = "bilinear"
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("resize", "pil", True, size=_pair(size), keep_ratio=keep_ratio, interpolation=interpolation)
+    return _operation("resize", "opencv", True, size=_pair(size), keep_ratio=keep_ratio, interpolation=interpolation)
 
 
-def thumbnail(size: Size, interpolation: str = "bilinear") -> Operation:
-    """Build a thumbnail image preprocessing operation.
-
-    Parameters
-    ----------
-    size : Size
-        Target width and height.
-    interpolation : str
-        Resampling algorithm.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("thumbnail", "pil", True, size=_pair(size), interpolation=interpolation)
 
 
-def contain(size: Size, interpolation: str = "bilinear") -> Operation:
-    """Build a contain image preprocessing operation.
-
-    Parameters
-    ----------
-    size : Size
-        Target width and height.
-    interpolation : str
-        Resampling algorithm.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("contain", "pil", True, size=_pair(size), interpolation=interpolation)
 
 
-def cover(size: Size, interpolation: str = "bilinear") -> Operation:
-    """Build a cover image preprocessing operation.
-
-    Parameters
-    ----------
-    size : Size
-        Target width and height.
-    interpolation : str
-        Resampling algorithm.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("cover", "pil", True, size=_pair(size), interpolation=interpolation)
 
 
 def fit(size: Size, interpolation: str = "bilinear", centering: Tuple[float, float] = (0.5, 0.5)) -> Operation:
@@ -150,7 +101,7 @@ def fit(size: Size, interpolation: str = "bilinear", centering: Tuple[float, flo
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("fit", "pil", True, size=_pair(size), interpolation=interpolation, centering=centering)
+    return _operation("fit", "opencv", True, size=_pair(size), interpolation=interpolation, centering=centering)
 
 
 def letterbox(size: Size, color: Any = (114, 114, 114), stride: Optional[int] = None) -> Operation:
@@ -170,7 +121,7 @@ def letterbox(size: Size, color: Any = (114, 114, 114), stride: Optional[int] = 
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("letterbox", "pil", True, size=_pair(size), color=color, stride=stride)
+    return _operation("letterbox", "opencv", True, size=_pair(size), color=color, stride=stride)
 
 
 def pad(padding: Union[int, Sequence[int]], color: Any = 0) -> Operation:
@@ -189,7 +140,7 @@ def pad(padding: Union[int, Sequence[int]], color: Any = 0) -> Operation:
         A reusable image transform; execution is deferred for lazy images.
     """
     normalized = padding if isinstance(padding, int) else tuple(int(v) for v in padding)
-    return _operation("pad", "pil", True, padding=normalized, color=color)
+    return _operation("pad", "opencv", True, padding=normalized, color=color)
 
 
 def flip(horizontal: bool = False, vertical: bool = False) -> Operation:
@@ -207,7 +158,7 @@ def flip(horizontal: bool = False, vertical: bool = False) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("flip", "pil", True, horizontal=horizontal, vertical=vertical)
+    return _operation("flip", "opencv", True, horizontal=horizontal, vertical=vertical)
 
 
 def rotate(angle: float, expand: bool = False, fill: Any = 0, interpolation: str = "bilinear") -> Operation:
@@ -229,23 +180,9 @@ def rotate(angle: float, expand: bool = False, fill: Any = 0, interpolation: str
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("rotate", "pil", True, angle=angle, expand=expand, fill=fill, interpolation=interpolation)
+    return _operation("rotate", "opencv", True, angle=angle, expand=expand, fill=fill, interpolation=interpolation)
 
 
-def transpose(method: str) -> Operation:
-    """Build a transpose image preprocessing operation.
-
-    Parameters
-    ----------
-    method : str
-        Named conversion or algorithm.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("transpose", "pil", True, method=method)
 
 
 def affine(matrix: Sequence[float], size: Optional[Size] = None, fill: Any = 0) -> Operation:
@@ -265,7 +202,7 @@ def affine(matrix: Sequence[float], size: Optional[Size] = None, fill: Any = 0) 
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("affine", "pil", True, matrix=tuple(matrix), size=_pair(size) if size is not None else None, fill=fill)
+    return _operation("affine", "opencv", True, matrix=tuple(matrix), size=_pair(size) if size is not None else None, fill=fill)
 
 
 def perspective(matrix: Sequence[float], size: Optional[Size] = None, fill: Any = 0) -> Operation:
@@ -285,27 +222,9 @@ def perspective(matrix: Sequence[float], size: Optional[Size] = None, fill: Any 
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("perspective", "pil", True, matrix=tuple(matrix), size=_pair(size) if size is not None else None, fill=fill)
+    return _operation("perspective", "opencv", True, matrix=tuple(matrix), size=_pair(size) if size is not None else None, fill=fill)
 
 
-def warp(matrix: Sequence[float], size: Optional[Size] = None, fill: Any = 0) -> Operation:
-    """Build a warp image preprocessing operation.
-
-    Parameters
-    ----------
-    matrix : Sequence[float]
-        Affine or perspective transform coefficients.
-    size : Optional[Size]
-        Target width and height.
-    fill : Any
-        Value passed to the operation or evaluator.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("warp", "pil", True, matrix=tuple(matrix), size=_pair(size) if size is not None else None, fill=fill)
 
 
 def tile(size: Size, overlap: float = 0.0) -> Operation:
@@ -323,30 +242,12 @@ def tile(size: Size, overlap: float = 0.0) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("tile", "pil", True, True, size=_pair(size), overlap=float(overlap))
+    return _operation("tile", "opencv", True, True, size=_pair(size), overlap=float(overlap))
 
 
 # Orientation / EXIF
-def auto_orient() -> Operation:
-    """Build a auto orient image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("auto_orient", "pil", True)
 
 
-def strip_exif() -> Operation:
-    """Build a strip exif image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("strip_exif", "pil")
 
 
 # Color and channels
@@ -384,56 +285,15 @@ def grayscale(channels: int = 1) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("grayscale", "pil", channels=int(channels))
+    return _operation("grayscale", "opencv", channels=int(channels))
 
 
-def rgb() -> Operation:
-    """Build a rgb image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return convert_color("RGB")
 
 
-def bgr() -> Operation:
-    """Build a bgr image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return convert_color("BGR")
 
 
-def rgba() -> Operation:
-    """Build a rgba image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return convert_color("RGBA")
 
 
-def add_alpha(value: int = 255) -> Operation:
-    """Build a add alpha image preprocessing operation.
-
-    Parameters
-    ----------
-    value : int
-        Input value or numeric setting.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("add_alpha", "numpy", value=int(value))
 
 
 def remove_alpha(background: Any = (255, 255, 255)) -> Operation:
@@ -449,39 +309,11 @@ def remove_alpha(background: Any = (255, 255, 255)) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("remove_alpha", "pil", background=background)
+    return _operation("remove_alpha", "opencv", background=background)
 
 
-def select_channels(channels: Sequence[int]) -> Operation:
-    """Build a select channels image preprocessing operation.
-
-    Parameters
-    ----------
-    channels : Sequence[int]
-        Channel count or selected channel indexes.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("select_channels", "numpy", channels=tuple(channels))
 
 
-def swap_channels(order: Sequence[int]) -> Operation:
-    """Build a swap channels image preprocessing operation.
-
-    Parameters
-    ----------
-    order : Sequence[int]
-        Output channel order.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("swap_channels", "numpy", order=tuple(order))
 
 
 # Tone and enhancement
@@ -498,7 +330,7 @@ def brightness(factor: float) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("brightness", "pil", factor=float(factor))
+    return _operation("brightness", "opencv", factor=float(factor))
 
 
 def contrast(factor: float) -> Operation:
@@ -514,7 +346,7 @@ def contrast(factor: float) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("contrast", "pil", factor=float(factor))
+    return _operation("contrast", "opencv", factor=float(factor))
 
 
 def saturation(factor: float) -> Operation:
@@ -530,7 +362,7 @@ def saturation(factor: float) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("saturation", "pil", factor=float(factor))
+    return _operation("saturation", "opencv", factor=float(factor))
 
 
 def hue(value: float) -> Operation:
@@ -626,7 +458,7 @@ def autocontrast(cutoff: Union[int, float, Tuple[float, float]] = 0) -> Operatio
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("autocontrast", "pil", cutoff=cutoff)
+    return _operation("autocontrast", "opencv", cutoff=cutoff)
 
 
 def equalize() -> Operation:
@@ -637,7 +469,7 @@ def equalize() -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("equalize", "pil")
+    return _operation("equalize", "opencv")
 
 
 def clahe(clip_limit: float = 2.0, grid_size: Tuple[int, int] = (8, 8)) -> Operation:
@@ -666,7 +498,7 @@ def invert() -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("invert", "pil")
+    return _operation("invert", "opencv")
 
 
 def solarize(threshold: int = 128) -> Operation:
@@ -682,7 +514,7 @@ def solarize(threshold: int = 128) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("solarize", "pil", threshold=int(threshold))
+    return _operation("solarize", "opencv", threshold=int(threshold))
 
 
 def posterize(bits: int) -> Operation:
@@ -698,44 +530,12 @@ def posterize(bits: int) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("posterize", "pil", bits=int(bits))
+    return _operation("posterize", "opencv", bits=int(bits))
 
 
-def colorize(black: Any, white: Any, mid: Any = None) -> Operation:
-    """Build a colorize image preprocessing operation.
-
-    Parameters
-    ----------
-    black : Any
-        Value passed to the operation or evaluator.
-    white : Any
-        Value passed to the operation or evaluator.
-    mid : Any
-        Value passed to the operation or evaluator.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("colorize", "pil", black=black, white=white, mid=mid)
 
 
 # Filters
-def blur(radius: float = 1) -> Operation:
-    """Build a blur image preprocessing operation.
-
-    Parameters
-    ----------
-    radius : float
-        Value passed to the operation or evaluator.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return box_blur(radius)
 
 
 def box_blur(radius: float = 1) -> Operation:
@@ -751,7 +551,7 @@ def box_blur(radius: float = 1) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("box_blur", "pil", radius=float(radius))
+    return _operation("box_blur", "opencv", radius=float(radius))
 
 
 def gaussian_blur(kernel: int = 3, sigma: float = 0) -> Operation:
@@ -821,7 +621,7 @@ def sharpen(amount: float = 1.0) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("sharpen", "pil", amount=float(amount))
+    return _operation("sharpen", "opencv", amount=float(amount))
 
 
 def unsharp_mask(radius: float = 2, amount: float = 1.0, threshold: int = 0) -> Operation:
@@ -841,7 +641,7 @@ def unsharp_mask(radius: float = 2, amount: float = 1.0, threshold: int = 0) -> 
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("unsharp_mask", "pil", radius=float(radius), amount=float(amount), threshold=int(threshold))
+    return _operation("unsharp_mask", "opencv", radius=float(radius), amount=float(amount), threshold=int(threshold))
 
 
 def denoise(strength: float = 5) -> Operation:
@@ -860,37 +660,10 @@ def denoise(strength: float = 5) -> Operation:
     return _operation("denoise", "opencv", strength=float(strength))
 
 
-def detail() -> Operation:
-    """Build a detail image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("detail", "pil")
 
 
-def smooth() -> Operation:
-    """Build a smooth image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("smooth", "pil")
 
 
-def emboss() -> Operation:
-    """Build a emboss image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("emboss", "pil")
 
 
 def convolve(kernel: Sequence[Sequence[float]], scale: Optional[float] = None, offset: float = 0) -> Operation:
@@ -1009,124 +782,18 @@ def morphology(operation: str, kernel: Union[int, Sequence[Sequence[int]]] = 3, 
     return _operation("morphology", "opencv", operation=operation, kernel=kernel, iterations=int(iterations))
 
 
-def erode(kernel: Any = 3, iterations: int = 1) -> Operation:
-    """Build a erode image preprocessing operation.
-
-    Parameters
-    ----------
-    kernel : Any
-        Filter or morphology kernel.
-    iterations : int
-        Value passed to the operation or evaluator.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return morphology("erode", kernel, iterations)
 
 
-def dilate(kernel: Any = 3, iterations: int = 1) -> Operation:
-    """Build a dilate image preprocessing operation.
-
-    Parameters
-    ----------
-    kernel : Any
-        Filter or morphology kernel.
-    iterations : int
-        Value passed to the operation or evaluator.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return morphology("dilate", kernel, iterations)
 
 
-def opening(kernel: Any = 3, iterations: int = 1) -> Operation:
-    """Build a opening image preprocessing operation.
-
-    Parameters
-    ----------
-    kernel : Any
-        Filter or morphology kernel.
-    iterations : int
-        Value passed to the operation or evaluator.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return morphology("open", kernel, iterations)
 
 
-def closing(kernel: Any = 3, iterations: int = 1) -> Operation:
-    """Build a closing image preprocessing operation.
-
-    Parameters
-    ----------
-    kernel : Any
-        Filter or morphology kernel.
-    iterations : int
-        Value passed to the operation or evaluator.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return morphology("close", kernel, iterations)
 
 
-def morphological_gradient(kernel: Any = 3) -> Operation:
-    """Build a morphological gradient image preprocessing operation.
-
-    Parameters
-    ----------
-    kernel : Any
-        Filter or morphology kernel.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return morphology("gradient", kernel)
 
 
-def tophat(kernel: Any = 3) -> Operation:
-    """Build a tophat image preprocessing operation.
-
-    Parameters
-    ----------
-    kernel : Any
-        Filter or morphology kernel.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return morphology("tophat", kernel)
 
 
-def blackhat(kernel: Any = 3) -> Operation:
-    """Build a blackhat image preprocessing operation.
-
-    Parameters
-    ----------
-    kernel : Any
-        Filter or morphology kernel.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return morphology("blackhat", kernel)
 
 
 # Edges
@@ -1204,15 +871,6 @@ def laplacian(kernel: int = 3) -> Operation:
     return _operation("laplacian", "opencv", kernel=int(kernel))
 
 
-def find_edges() -> Operation:
-    """Build a find edges image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("find_edges", "pil")
 
 
 # Model input
@@ -1286,100 +944,16 @@ def clamp(min_value: float = 0, max_value: float = 1) -> Operation:
     return _operation("clamp", "numpy", min_value=min_value, max_value=max_value)
 
 
-def channels_first() -> Operation:
-    """Build a channels first image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("channels_first", "numpy")
 
 
-def channels_last() -> Operation:
-    """Build a channels last image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("channels_last", "numpy")
 
 
-def add_batch_dimension() -> Operation:
-    """Build a add batch dimension image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("add_batch_dimension", "numpy")
 
 
-def remove_batch_dimension() -> Operation:
-    """Build a remove batch dimension image preprocessing operation.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("remove_batch_dimension", "numpy")
 
 
-def tensor(dtype: str = "float32", device: Optional[str] = None) -> Operation:
-    """Build a tensor image preprocessing operation.
-
-    Parameters
-    ----------
-    dtype : str
-        Value passed to the operation or evaluator.
-    device : Optional[str]
-        Value passed to the operation or evaluator.
-
-    Returns
-    -------
-    Operation
-        A reusable image transform; execution is deferred for lazy images.
-    """
-    return _operation("tensor", "torch", dtype=dtype, device=device)
 
 
-def from_input_spec(input_spec: Any) -> Compose:
-    """Build a preprocessing pipeline from a model input specification.
-
-    Parameters
-    ----------
-    input_spec : Any
-        Value passed to the operation or evaluator.
-
-    Returns
-    -------
-    Compose
-        Ordered preprocessing operations.
-    """
-    getter = input_spec.get if isinstance(input_spec, dict) else lambda key, default=None: getattr(input_spec, key, default)
-    operations: List[Operation] = []
-    size = getter("size")
-    if size:
-        operations.append(letterbox(size) if getter("letterbox", False) else resize(size))
-    color = getter("color", getter("color_space"))
-    if color:
-        operations.append(convert_color(color))
-    mean, std = getter("mean"), getter("std")
-    scale = getter("scale")
-    if mean is not None or std is not None or scale is not None:
-        operations.append(normalize(mean, std, scale))
-    layout = str(getter("layout", "")).upper()
-    if layout in ("CHW", "NCHW"):
-        operations.append(channels_first())
-    dtype = getter("dtype")
-    if dtype:
-        operations.append(cast(str(dtype)))
-    return compose(operations)
 
 
 # Multiple images
@@ -1396,7 +970,7 @@ def apply_mask(mask: Any) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("apply_mask", "pil", mask=mask)
+    return _operation("apply_mask", "opencv", mask=mask)
 
 
 def composite(foreground: Any, background: Any, mask: Any) -> Operation:
@@ -1416,7 +990,7 @@ def composite(foreground: Any, background: Any, mask: Any) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("composite", "pil", True, foreground=foreground, background=background, mask=mask)
+    return _operation("composite", "opencv", True, foreground=foreground, background=background, mask=mask)
 
 
 def blend(other: Any, alpha: float = 0.5) -> Operation:
@@ -1434,7 +1008,7 @@ def blend(other: Any, alpha: float = 0.5) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("blend", "pil", other=other, alpha=float(alpha))
+    return _operation("blend", "opencv", other=other, alpha=float(alpha))
 
 
 def add(other: Any, scale: float = 1.0) -> Operation:
@@ -1516,7 +1090,7 @@ def alpha_composite(other: Any) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("alpha_composite", "pil", other=other)
+    return _operation("alpha_composite", "opencv", other=other)
 
 
 # Augmentation
@@ -1567,7 +1141,7 @@ def random_crop(size: Size) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("random_crop", "pil", True, size=_pair(size))
+    return _operation("random_crop", "opencv", True, size=_pair(size))
 
 
 def random_resize(min_size: Size, max_size: Size) -> Operation:
@@ -1585,7 +1159,7 @@ def random_resize(min_size: Size, max_size: Size) -> Operation:
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("random_resize", "pil", True, min_size=_pair(min_size), max_size=_pair(max_size))
+    return _operation("random_resize", "opencv", True, min_size=_pair(min_size), max_size=_pair(max_size))
 
 
 def random_flip(probability: float = 0.5, horizontal: bool = True, vertical: bool = False) -> Operation:
@@ -1605,7 +1179,7 @@ def random_flip(probability: float = 0.5, horizontal: bool = True, vertical: boo
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("random_flip", "pil", True, probability=float(probability), horizontal=horizontal, vertical=vertical)
+    return _operation("random_flip", "opencv", True, probability=float(probability), horizontal=horizontal, vertical=vertical)
 
 
 def random_rotate(angle_range: Tuple[float, float] = (-10, 10), expand: bool = False) -> Operation:
@@ -1623,7 +1197,7 @@ def random_rotate(angle_range: Tuple[float, float] = (-10, 10), expand: bool = F
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("random_rotate", "pil", True, angle_range=tuple(angle_range), expand=expand)
+    return _operation("random_rotate", "opencv", True, angle_range=tuple(angle_range), expand=expand)
 
 
 def color_jitter(brightness: float = 0, contrast: float = 0, saturation: float = 0, hue: float = 0) -> Operation:
@@ -1645,7 +1219,7 @@ def color_jitter(brightness: float = 0, contrast: float = 0, saturation: float =
     Operation
         A reusable image transform; execution is deferred for lazy images.
     """
-    return _operation("color_jitter", "pil", brightness=brightness, contrast=contrast, saturation=saturation, hue=hue)
+    return _operation("color_jitter", "opencv", brightness=brightness, contrast=contrast, saturation=saturation, hue=hue)
 
 
 def random_erasing(probability: float = 0.5, scale: Tuple[float, float] = (0.02, 0.33), value: Any = 0) -> Operation:
@@ -1687,15 +1261,6 @@ def seed(value: int) -> Operation:
     return Operation("seed", {"value": int(value)}, "auto", False)
 
 
-def _resampling(name: str) -> Image.Resampling:
-    return {
-        "nearest": Image.Resampling.NEAREST,
-        "bilinear": Image.Resampling.BILINEAR,
-        "bicubic": Image.Resampling.BICUBIC,
-        "lanczos": Image.Resampling.LANCZOS,
-    }.get(str(name).lower(), Image.Resampling.BILINEAR)
-
-
 def _size(value: Any) -> Tuple[int, int]:
     if isinstance(value, Image.Image):
         return value.size
@@ -1722,22 +1287,4 @@ def _gray_array(value: Any) -> np.ndarray:
 from ._builtin_exec import execute_builtin, _kernel, _resolve_other
 
 
-__all__ = [
-    "crop", "center_crop", "resize", "thumbnail", "contain", "cover", "fit",
-    "letterbox", "pad", "flip", "rotate", "transpose", "affine", "perspective",
-    "warp", "tile", "auto_orient", "strip_exif", "convert_color",
-    "grayscale", "rgb", "bgr", "rgba", "add_alpha", "remove_alpha",
-    "select_channels", "swap_channels", "brightness", "contrast", "saturation", "hue",
-    "gamma", "temperature", "tint", "white_balance", "autocontrast", "equalize",
-    "clahe", "invert", "solarize", "posterize", "colorize", "blur", "box_blur",
-    "gaussian_blur", "median_blur", "bilateral_filter", "sharpen", "unsharp_mask",
-    "denoise", "detail", "smooth", "emboss", "convolve", "threshold",
-    "adaptive_threshold", "otsu_threshold", "triangle_threshold", "morphology", "erode",
-    "dilate", "opening", "closing", "morphological_gradient", "tophat", "blackhat",
-    "canny", "sobel", "scharr", "laplacian", "find_edges", "cast", "rescale",
-    "normalize", "clamp", "channels_first", "channels_last", "add_batch_dimension",
-    "remove_batch_dimension", "tensor", "from_input_spec", "apply_mask", "composite",
-    "blend", "add", "subtract", "difference", "multiply", "alpha_composite",
-    "random_apply", "random_choice", "random_crop", "random_resize", "random_flip",
-    "random_rotate", "color_jitter", "random_erasing", "seed",
-]
+__all__ = ['crop', 'center_crop', 'resize', 'fit', 'letterbox', 'pad', 'flip', 'rotate', 'affine', 'perspective', 'tile', 'convert_color', 'grayscale', 'remove_alpha', 'brightness', 'contrast', 'saturation', 'hue', 'gamma', 'temperature', 'tint', 'white_balance', 'autocontrast', 'equalize', 'clahe', 'invert', 'solarize', 'posterize', 'box_blur', 'gaussian_blur', 'median_blur', 'bilateral_filter', 'sharpen', 'unsharp_mask', 'denoise', 'convolve', 'threshold', 'adaptive_threshold', 'otsu_threshold', 'triangle_threshold', 'morphology', 'canny', 'sobel', 'scharr', 'laplacian', 'cast', 'rescale', 'normalize', 'clamp', 'apply_mask', 'composite', 'blend', 'add', 'subtract', 'difference', 'multiply', 'alpha_composite', 'random_apply', 'random_choice', 'random_crop', 'random_resize', 'random_flip', 'random_rotate', 'color_jitter', 'random_erasing', 'seed']

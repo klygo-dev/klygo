@@ -30,6 +30,10 @@ class DETRDetect(Detector):
         Additional Detector initialization options.
     """
 
+    input_format = "rgb"
+
+    _supports_hybrid = True
+
     _supports_device_map = True
 
     def __init__(self, metadata: Dict[str, Any], **kwargs: Any) -> None:
@@ -58,6 +62,7 @@ class DETRDetect(Detector):
 
     def forward(self, images, prompt=None, native: bool = False, **kwargs):
         """Return upstream outputs or convert native postprocessed detections."""
+        images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
         post = {**self.metadata["post"], **kwargs}
@@ -76,7 +81,7 @@ class DETRDetect(Detector):
 
         predictions = self.processor.post_process_object_detection(
             raw,
-            target_sizes=[image.size[::-1] for image in images],
+            target_sizes=[source_size(image)[::-1] for image in images],
             **post,
         )
 
@@ -88,5 +93,8 @@ class DETRDetect(Detector):
             metadata={"prompt": prompt, **post},
         )
 
+
+from ..functional import source_size
+from .._hooks_inputs import _images
 
 __all__ = ["DETRDetect"]

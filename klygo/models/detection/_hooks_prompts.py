@@ -1,4 +1,4 @@
-"""Transform, input, prompt, and output hooks for object detection models."""
+"""Input, prompt, and output hooks for object detection models."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from .functional import (
 from .results import build_detections
 
 
-from ._hooks_transforms import _normalize_names
+from .functional import _normalize_names
 
 
 

@@ -19,19 +19,21 @@ from PIL import Image
 from klygo.utils.progress import ProgressBar
 from klygo.validators import validate_type, validate_count
 from klygo import archive, files
+from ._pixels import _tag, _color, _convert, _pil, _validate_array
 
 
 def _optional_torch(required: bool = False):
-    """Load PyTorch only for media operations that explicitly need tensors."""
+    """Load PyTorch only for explicit format conversion."""
     try:
         return importlib.import_module("torch")
     except ImportError as exc:
         if required:
             raise ImportError(
-                "PyTorch tensor conversion requires the 'torch' extra. "
+                "PyTorch conversion requires the 'torch' extra. "
                 "Install it using 'pip install \"klygo[torch]\"'."
             ) from exc
         return None
+
 
 IMAGE_SUFFIXES = {
     ".bmp",
@@ -276,6 +278,9 @@ class LazyImage(Image.Image):
         self._image: Optional[Union[Image.Image, np.ndarray]] = None
         self._capture_pixels: Optional[np.ndarray] = None
         self._capture_id: Optional[str] = None
+        self._memory_id = f"memory:{uuid.uuid4().hex}"
+        self._source_pixels = None
+        self._source_color = "BGR" if backend == "opencv" else "RGB"
         self._processed_cache: Optional[Any] = None
         self._cached_size: Optional[Tuple[int, int]] = None
         self._cached_mode: str = "RGB"
@@ -291,6 +296,9 @@ class LazyImage(Image.Image):
             self.frame_index = path.frame_index if frame_index is None else frame_index
             self.reader = path.reader if reader is None else reader
             self._capture_pixels = path._capture_pixels
+            self._memory_id = path._memory_id
+            self._source_pixels = path._source_pixels
+            self._source_color = path._source_color
             self._capture_id = path._capture_id
             self._instructions = list(path._instructions)
             self._preprocessing_ops = list(path._preprocessing_ops)
@@ -304,7 +312,23 @@ class LazyImage(Image.Image):
                 self._crop_box = (ox1 + x1, oy1 + y1, ox1 + x2, oy1 + y2)
             else:
                 self._crop_box = crop_box or path.crop_box
+        elif isinstance(path, (Image.Image, np.ndarray)):
+            if isinstance(path, np.ndarray):
+                _validate_array(path)
+            origin = getattr(path, "path", None) or getattr(path, "filename", None)
+            self._path = files.path(origin) if isinstance(origin, (str, os.PathLike)) else None
+            self._url = str(self._path) if self._path is not None else ""
+            self.backend = backend.lower()
+            self.frame_index = frame_index
+            self.reader = reader
+            self._crop_box = crop_box
+            self._source_pixels = path
+            self._source_color = _color(path) if isinstance(path, np.ndarray) else path.mode
+            self._cached_mode = self._source_color
+            self._cached_size = (path.shape[1], path.shape[0]) if isinstance(path, np.ndarray) else path.size
         else:
+            if path is not None and not isinstance(path, (str, os.PathLike)):
+                raise TypeError("Image source must be a path, PIL image, NumPy array, or LazyImage")
             self._path = files.resolve(path) if path is not None else None
             self._url = str(self._path) if self._path is not None else ""
             self.backend = backend.lower()
@@ -331,6 +355,7 @@ class LazyImage(Image.Image):
         self._path = files.resolve(new_path)
         self._url = str(self._path)
         self._image = None
+        self._source_pixels = None
         self._capture_pixels = None
         self._capture_id = None
         self._processed_cache = None
@@ -360,10 +385,15 @@ class LazyImage(Image.Image):
     def load(self, cache: bool = True) -> Union[Image.Image, np.ndarray]:
         """Materialize image or video frame pixels from disk into RAM."""
         if self._image is not None:
-            return self._image
+            return _tag(self._image, self._source_color) if isinstance(self._image, np.ndarray) and getattr(self._image, "_color_space", None) is None else self._image
 
         result = None
-        if self._capture_pixels is not None or self.frame_index is not None:
+        if self._source_pixels is not None:
+            result = self._source_pixels
+            if self.crop_box is not None:
+                from klygo import preprocessing as p
+                result = p.crop(self.crop_box)(result)
+        elif self._capture_pixels is not None or self.frame_index is not None:
             # Video frame decoding via reader
             frame = self._capture_pixels
             if frame is None:
@@ -383,7 +413,7 @@ class LazyImage(Image.Image):
             else:
                 result = Image.fromarray(cv.cvtColor(frame, cv.COLOR_BGR2RGB))
         elif self.backend == "opencv":
-            arr = cv.imread(str(self.path), cv.IMREAD_COLOR)
+            arr = cv.imread(str(self.path), cv.IMREAD_UNCHANGED)
             if arr is None:
                 raise FileNotFoundError(f"Could not read image file: {self.path}")
             if self.crop_box is not None:
@@ -392,11 +422,13 @@ class LazyImage(Image.Image):
             result = arr
         else:
             with Image.open(self.path) as source_image:
-                source_image = source_image.convert("RGB")
+                source_image = source_image.copy()
                 if self.crop_box is not None:
                     source_image = source_image.crop(self.crop_box)
                 result = source_image
 
+        if isinstance(result, np.ndarray):
+            result = _tag(result, self._source_color if self._source_pixels is not None else ("GRAY" if result.ndim == 2 else "BGRA" if result.shape[-1] == 4 else "BGR"))
         if cache:
             self._image = result
             if not self._preprocessing_ops:
@@ -404,6 +436,7 @@ class LazyImage(Image.Image):
                     self._cached_size = (result.shape[1], result.shape[0])
                 else:
                     self._cached_size = result.size
+                    self._cached_mode = result.mode
         return result
 
     def unload(self) -> None:
@@ -425,19 +458,20 @@ class LazyImage(Image.Image):
     def image(self, value: Union[Image.Image, np.ndarray, "LazyImage"]) -> None:
         self._processed_cache = None
         if isinstance(value, LazyImage):
-            self._image = value.load()
-            self.path = value.path
-            self.url = value.url
-            self.frame_index = value.frame_index
-            self.reader = value.reader
-            self._cached_size = value.size
-            self.crop_box = value.crop_box
+            cloned = LazyImage(value)
+            self.__dict__.update(cloned.__dict__)
+            self._image = value.load(cache=False)
         elif isinstance(value, Image.Image):
+            self._source_pixels = value
+            self._source_color = value.mode
             self._image = value
             self._cached_size = value.size
             self._crop_box = None
         elif isinstance(value, np.ndarray):
-            self._image = value
+            _validate_array(value)
+            self._source_pixels = value
+            self._source_color = _color(value)
+            self._image = _tag(value, self._source_color)
             self._cached_size = (value.shape[1], value.shape[0])
             self._crop_box = None
         else:
@@ -489,6 +523,7 @@ class LazyImage(Image.Image):
         try:
             with Image.open(self.path) as im:
                 self._cached_size = im.size
+                self._cached_mode = im.mode
                 return self._cached_size
         except Exception:
             return (0, 0)
@@ -513,29 +548,35 @@ class LazyImage(Image.Image):
     @property
     def dtype(self) -> np.dtype:
         """NumPy data type (uint8)."""
-        return np.dtype("uint8")
+        dtype = self._source_pixels.dtype if isinstance(self._source_pixels, np.ndarray) else np.dtype("uint8")
+        for operation in self._preprocessing_ops:
+            if operation.name == "cast":
+                dtype = np.dtype(operation.params["dtype"])
+            elif operation.name in ("rescale", "normalize"):
+                dtype = np.dtype("float32")
+        return dtype
 
     @property
     def mode(self) -> str:
         return self._cached_mode
 
-    def to_pil(self, cache: bool = False) -> Image.Image:
-        """Materialize the pipeline as a PIL image; optionally cache its result."""
-        if not self._instructions and not self._preprocessing_ops:
-            loaded = self.load(cache=cache)
-            if isinstance(loaded, Image.Image):
-                return loaded.copy()
-            return Image.fromarray(cv.cvtColor(loaded, cv.COLOR_BGR2RGB))
+    def to_pil(self, cache: bool = False, *, color: str = "rgb") -> Image.Image:
+        """Materialize RGB/RGBA PIL pixels without silently quantizing floats."""
+        value = self._execute_preprocessing(cache=cache)
+        if isinstance(value, Image.Image):
+            if color.lower() not in ("rgb", "rgba"):
+                raise ValueError("PIL output color must be 'rgb' or 'rgba'")
+            return value if cache and value.mode == color.upper() else value.convert(color.upper())
+        return _pil(value, color)
 
-        from klygo.preprocessing.core import _to_pil
-
-        return _to_pil(self._execute_preprocessing(cache=cache))
-
-    def to_array(self, cache: bool = False) -> np.ndarray:
-        """Materialize the pipeline as a NumPy array; optionally cache its result."""
-        from klygo.preprocessing.core import _to_array
-
-        return _to_array(self._execute_preprocessing(cache=cache))
+    def to_array(self, cache: bool = False, *, color: str = "rgb") -> np.ndarray:
+        """Materialize the requested RGB/BGR/RGBA/BGRA channel order."""
+        value = self._execute_preprocessing(cache=cache)
+        if isinstance(value, Image.Image):
+            if value.mode not in ("RGB", "RGBA", "L", "F", "I"):
+                value = value.convert("RGBA" if "transparency" in value.info else "RGB")
+            value = _tag(np.asarray(value), "GRAY" if value.mode in ("L", "F", "I") else value.mode)
+        return _convert(value, color)
 
     def _execute_preprocessing(self, cache: bool = False) -> Any:
         """Decode and apply queued operations, reusing the result when cached."""
@@ -545,9 +586,11 @@ class LazyImage(Image.Image):
         if isinstance(loaded, Image.Image):
             result: Any = loaded
         else:
-            result = Image.fromarray(cv.cvtColor(loaded, cv.COLOR_BGR2RGB))
+            result = _convert(loaded, "RGB") if self._preprocessing_ops else loaded
 
         for op, args, kwargs in self._instructions:
+            if not isinstance(result, Image.Image):
+                result = _pil(result)
             result = getattr(result, op)(*args, **kwargs)
 
         if self._preprocessing_ops:
@@ -628,19 +671,24 @@ class LazyImage(Image.Image):
 
         return self.to_pil().crop(*args, **kwargs)
 
-    def __array__(self, dtype=None) -> np.ndarray:
+    def __array__(self, dtype=None, copy=None) -> np.ndarray:
         """Support automatic conversion via np.array(lazy_img)."""
         arr = self.to_array()
-        if dtype is not None:
+        if dtype is not None and np.dtype(dtype) != arr.dtype:
+            if copy is False:
+                raise ValueError("The requested dtype requires a copy")
             return arr.astype(dtype)
-        return arr
+        return arr.copy() if copy is True else arr
 
     @property
     def __array_interface__(self):
-        return self.to_pil(cache=False).__array_interface__
+        # Pillow's inherited interface would force float pixels through PIL.
+        raise AttributeError("__array_interface__")
 
     def __getattr__(self, name: str) -> Any:
         """Forward attribute and method lookups to the materialized image."""
+        if name in {"__array_interface__", "__array_struct__"}:
+            raise AttributeError(name)
         loaded = self.load()
         return getattr(loaded, name)
 

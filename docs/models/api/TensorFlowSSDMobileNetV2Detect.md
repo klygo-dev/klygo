@@ -11,8 +11,8 @@ Registered names: `tensorflow/ssd-mobilenet-v2-320-coco`, `tensorflow/ssd-mobile
 
 This Detector subclass builds the concrete architecture described in the
 [backend guide](../execution/additional-backends.md). Its registered defaults
-load official pretrained weights and require TensorFlow. `transform_hook` is a
-`TFDetectionTransform`. For fixed signature height/width, the wrapper builds
+load official pretrained weights and require TensorFlow. `input_hook` is a
+`TFDetectionInput`. For fixed signature height/width, the wrapper builds
 `tf.keras.Sequential` with `Resizing` directly in its constructor. Dynamic
 signatures keep graph-owned resize. Pixel values remain in [0, 255] because
 the SavedModel expects uint8 RGB and owns normalization.

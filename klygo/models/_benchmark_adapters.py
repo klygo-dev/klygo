@@ -180,13 +180,10 @@ class NativeAdapter:
         if kind == "keras":
             return self._keras(images, trace, post)
         with self.scope():
-            transformed = trace.call("preprocess", m.transform_hook, images)
-            if kind == "mmdet" or kind in ("tensorflow", "keras_dense"):
-                inputs = trace.call("transfer", m.input_hook, transformed)
+            if kind in ("mmdet", "tensorflow", "keras_dense"):
+                inputs = trace.call("preprocess", m.input_hook, images)
             else:
-                inputs = trace.call(
-                    "transfer", m.input_hook, transformed, model=m.model
-                )
+                inputs = trace.call("preprocess", m.input_hook, images, model=m.model)
 
         def call():
             with self.scope():
@@ -242,18 +239,10 @@ class NativeAdapter:
 
     def _keras(self, images, trace, post):
         m = self.detector
-        groups = defaultdict(list)
-        for index, image in enumerate(images):
-            groups[source_size(image)].append((index, image))
-        contexts = []
         with self.scope():
-            for size, items in groups.items():
-                indices, batch = zip(*items)
-                inputs = trace.call("transfer", m.input_hook, batch)
-                prepared, converter = trace.call(
-                    "preprocess", m._prepare_inputs, inputs
-                )
-                contexts.append((indices, batch, prepared, converter, size))
+            prepared = trace.call("preprocess", m.input_hook, images)
+        converter = getattr(getattr(m.model, "preprocessor", None), "image_converter", getattr(m, "image_converter", None))
+        contexts = [(tuple(range(len(images))), images, prepared, converter, None)]
 
         def call():
             outputs = []
@@ -294,7 +283,7 @@ class NativeAdapter:
                                 if hasattr(m.model, "bounding_box_format")
                                 else decoder.bounding_box_format
                             ),
-                            image_sizes=[size] * len(batch),
+                            image_sizes=[source_size(image) for image in batch],
                             image_converter=converter,
                         )
                         for index, frame in zip(indices, output, strict=True):

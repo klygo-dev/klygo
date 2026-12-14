@@ -92,8 +92,7 @@ class StageTiming:
             setattr(model, name, _CallProxy(value, self, stage, methods))
 
         try:
-            replace("transform_hook", "preprocess")
-            replace("input_hook", "transfer")
+            replace("input_hook", "preprocess")
             replace(
                 "prompt_hook",
                 "preprocess",

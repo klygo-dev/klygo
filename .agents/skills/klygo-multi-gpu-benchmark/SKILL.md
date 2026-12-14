@@ -1,195 +1,111 @@
 ---
 name: klygo-multi-gpu-benchmark
-description: Run and interpret the Klygo release benchmark suite for models, metrics, mining, outputs, postprocessing, datasets, and media. Use for release validation, GPU comparisons, six-mode inference, batch/worker/prefetch scaling, or reproducing the NVIDIA L4 COCO val2017 report. Use the canonical evaluate_release.py suite and preserve raw results, environment metadata, parity checks, charts, and failures.
+description: Validate the Klygo Media, Preprocessing and Inference refactor across current detector backends on T4 or other runtimes. Cover LV1 correctness, independent Original versus managed/native/hybrid/raw, the per-detector 99% Raw throughput gate, and discrepancy repair with preserved evidence.
 ---
 
-# Klygo release benchmarking
+# Klygo refactor validation and benchmarking
 
-## Use one implementation
+## Establish implementation and target separately
 
-Run from the Klygo repository root. Read `AGENTS.md`, then inspect the current CLI
-before choosing a run. Treat these files as the source of truth:
+Read root `AGENTS.md` and the refactor specification supplied for the task.
+Treat the specification as the target contract, not proof of implementation or
+permission to publish, relicense, or execute unapproved remote code. Use current
+source/signatures and CLI help for executable calls. Record implementation gaps
+explicitly; never weaken the target to match an old runner or present proposed
+hook signatures as implemented APIs.
 
-- `benchmarks/gpu_suite/evaluate_release.py`: comprehensive release orchestrator.
-- `benchmarks/gpu_suite/run.py`: per-model six-mode inference and scaling engine.
-- `benchmarks/gpu_suite/README.md`: inference protocol and report field definitions.
-- [references/multi-gpu-guide.md](references/multi-gpu-guide.md): setup, hardware
-  selection, reproduction limits, and result validation.
+Inspect these sources before choosing the matrix:
 
-Keep `scripts/run_benchmark.py` as a thin launcher for the orchestrator. Do not
-copy benchmark logic into this skill or introduce a second release entry point.
-The launcher forwards the canonical CLI unchanged and resolves relative paths
-from the repository root, including output and dataset paths.
+- `klygo/models/detection/__init__.py`, `models.json` and concrete detectors:
+  current classes, concrete registry IDs, native capabilities and environments.
+- `klygo/models/benchmark.py` and `klygo/models/_benchmark*.py`: public LV1,
+  representative performance, independent references and checkpoint behavior.
+- `klygo/models/detection/_inference.py`, `base.py`, hooks and call sites:
+  four ownership modes, parameter routing and capability validation.
+- `klygo/media/`, `klygo/preprocessing/`, `klygo/graphics/` and detection results:
+  current exports and the refactored contracts.
+- `benchmarks/gpu_suite/run.py`, `evaluate_release.py`, `raw_statistics.py` and
+  current CLI help: legacy coverage and measurement gaps.
+
+Read [the validation protocol](references/multi-gpu-guide.md) for the detailed
+matrix, native comparison, statistical gate, reporting and repair rules.
+
+## Choose the owning public API
+
+Start LV1 with `models.benchmark()`. Its default compatibility preset selects
+concrete registry candidates, all four modes and supported stream/packed cases.
+Use concrete `backend/model-name` IDs when selecting a subset. Inspect the
+manifest: registry candidates, detector classes and backend families are
+separate coverage counts. Do not replace all-backend coverage with a fixed
+historical nine-model allowlist.
+
+```python
+from klygo import models
+
+report = models.benchmark(
+    device="cuda:0",
+    save="artifacts/benchmarks/t4_refactor_lv1",
+    cache_dir="artifacts/benchmarks/input_cache",
+)
+```
+
+This example requires a verified CUDA runtime and may provision environments
+and download fixtures/weights. It is LV1 validation, not proof of native
+parity or the 99% gate. Do not restate default preset, seed or mode arguments.
+Start with one verified registry ID for smoke testing; retain every requested
+detector for an all-backend run, including unavailable environments.
+
+Use `models.benchmark(..., preset="representative")` only for its implemented
+performance/accuracy coverage. Inspect its paths and references before claiming
+Hybrid or independent Original coverage. If no public surface implements the
+required paired Original/Raw experiment, extend the existing engine only at
+that verified measurement gap, and validate it before running. Do not create a
+parallel suite or wrap a single existing public call under a new name.
+
+## Legacy runner boundary
+
+`scripts/run_benchmark.py` stays a thin launcher for the existing release
+orchestrator, useful for component measurements and historical reproduction:
 
 ```bash
 python .agents/skills/klygo-multi-gpu-benchmark/scripts/run_benchmark.py --help
 ```
 
-## API selection inside benchmarks
+At the inspected baseline its engine has nine aliases and six raw/native/managed
+stream variants, omits Hybrid, and calls Klygo `predict(mode="raw")` on the raw
+path. That is not independent Original or full refactor acceptance. Reinspect
+after runner changes. Do not invent all-detector, Hybrid or gate CLI flags, or
+label a supported legacy command as full acceptance.
 
-Apply root `AGENTS.md` Rule 0 and `docs/API_LEVELS.md`. Time the owning module's
-public API for a public-API benchmark rather than reimplementing it from smaller
-operations. Keep direct upstream/backend calls only in the explicitly named raw
-reference cases where using a Klygo wrapper would invalidate the comparison.
-That benchmark-specific exception is not an ordinary application usage example.
+## Execution and acceptance
 
-## Establish the run contract
+1. Record commit/dirty patch, environment versions, hardware identity, weights
+   checksums, fixtures and native settings. Verify T4 in the executing runtime,
+   not the local computer. Transfer the exact checkout/patch by an authorized
+   route; testing does not require an automatic commit, push or release upload.
+2. Recount classes and hooks. The supplied refactor targets 18 concrete detector
+   classes, eight Input Hooks and zero Transform Hooks. Test supported Keras
+   engines separately; aliases of one class do not cover other classes.
+3. Run regression tests and LV1 before LV2. Cover media/color/identity,
+   preprocessing/trace/RNG, hooks, four-mode inference, outputs and graphics,
+   including removed exports and updated examples/docs/tutorials/call sites.
+4. Compare independent Original with R/H/N/M on equivalent work. Raw/Hybrid
+   receive the entire backend-oriented source; Managed/Native own media and
+   batching. Keep native processors, output payloads and capability errors.
+5. Apply the 99% Raw throughput gate per required detector/configuration using
+   paired samples and a 95% interval. Never average away a failing model or
+   substitute cross-mode parity for independent native equivalence.
+6. Save raw samples, failures and before/after fixes under `artifacts/`. Resume
+   only matching provenance; changed implementations get separate attempts.
+   Deliver JSON/CSV, logs and a readable matrix with missing cases visible.
 
-1. Record the branch, commit, dirty state, Python executable, package versions,
-   physical GPU selection, dataset provenance, image count, and run parameters.
-   Preserve a patch for a dirty checkout alongside the run metadata.
-2. Create a fresh, explicitly named output directory under `artifacts/benchmarks/`.
-   Existing paths are overwritten by the runner; do not reuse an earlier result.
-3. Start with CPU synthetic validation or one model before a full GPU run. Check
-   the selected model's optional dependencies in `pyproject.toml`.
-4. Use matching source, model weights, precision, image size, batch, repeats,
-   worker/prefetch settings, and packed state for comparisons. Keep progress
-   disabled in timed mining/metrics/combine calls (`verbose=False` by default).
-5. Read `environment.json` after the run. CUDA utility workloads depend on CuPy
-   availability; PyTorch CUDA alone does not enable them. Never label CPU results
-   as GPU measurements or claim unsupported modes succeeded.
+LV1 statuses: `PASS`, `UNSUPPORTED`, `EXPECTED_ERROR`, `FAIL`, `TIMEOUT`,
+`SKIPPED_ENVIRONMENT`. The Raw gate additionally uses `INCONCLUSIVE`. Expected
+rejection validates only that assertion; unsupported/skipped cases never count
+as successful inference. Preserve original runner statuses alongside normalized
+ones; do not imply the current runner already emits the target schema.
 
-## Choose an execution profile
-
-### CPU validation without downloads or models
-
-```bash
-CUDA_VISIBLE_DEVICES="" python .agents/skills/klygo-multi-gpu-benchmark/scripts/run_benchmark.py \
-  --device cpu --dataset synthetic --repeats 1 --include-cpu-utils \
-  --output artifacts/benchmarks/cpu_smoke
-```
-
-This is a correctness/smoke profile, not a published throughput result.
-Omit `--include-models` and `--include-scaling` to avoid model inference.
-Hide CUDA devices as shown: `--device cpu` alone does not disable utility CUDA
-auto-detection. On PowerShell set `$env:CUDA_VISIBLE_DEVICES=""` first.
-
-### GPU preflight with one model
-
-```bash
-CUDA_VISIBLE_DEVICES=0 python .agents/skills/klygo-multi-gpu-benchmark/scripts/run_benchmark.py \
-  --device cuda:0 --dataset synthetic --repeats 1 \
-  --include-models --models yolo --dtypes float32 \
-  --output artifacts/benchmarks/gpu_preflight
-```
-
-### Real-dataset release evaluation
-
-Use a prepared YOLO dataset containing `data.yaml`, images, and matching labels.
-For COCO val2017, supply the prepared 5,000-image dataset; the runner does not
-convert or download val2017 for this option.
-
-```bash
-CUDA_VISIBLE_DEVICES=0 python .agents/skills/klygo-multi-gpu-benchmark/scripts/run_benchmark.py \
-  --device cuda:0 --repeats 3 --large-scale \
-  --dataset-dir /content/coco_val2017_yolo \
-  --include-models \
-  --models yolo,yolo11,yolo26,yolo-world,grounding-dino,grounding-dino-base,faster-rcnn,d-fine,locate-anything \
-  --dtypes float32,float16 \
-  --require-locate-results --locate-isolated --allow-remote-code \
-  --include-scaling --scaling-models yolo,yolo11,yolo26,yolo-world \
-  --output artifacts/benchmarks/release_gpu0_val2017 \
-  --zip artifacts/benchmarks/release_gpu0_val2017.zip
-```
-
-For a full release, require Locate Anything before generating the combined
-report and charts. `--require-locate-results` adds the model if omitted and
-implies `--include-models`. It validates every requested precision: complete raw
-report, matching dtype/device/repeats, four measured supported modes with positive
-FPS and passing parity, and two explicit upstream-stream `N/A` modes.
-A requested Locate model is gated even without the explicit require flag.
-CPU and single-model smoke profiles intentionally do not require it.
-
-Use `--locate-isolated` to force a managed venv. Alternatively supply
-`--locate-python /absolute/path/to/venv/bin/python`. The preflight checks `cv2`,
-PyTorch, torchvision, Klygo, Transformers and Locate dependencies before inference.
-`--locate-auto-fix` defaults to enabled: on known dependency errors, create a
-managed venv, install the repository's Locate extra with Transformers 4.57.1,
-repair headless OpenCV if necessary, and retry up to `--locate-retries 2` per
-precision. Never modify the main or supplied interpreter's installed packages.
-The managed venv shares system site packages to reuse PyTorch, but dependency
-overrides are installed inside the venv. Keep it outside the report/ZIP tree;
-use `--locate-venv` to choose a location. Use `--no-locate-auto-fix` to prohibit
-automatic dependency installation.
-
-Use `--allow-remote-code` only when execution of the model's remote code is within
-the user's authorized task. The runner refuses Locate inference without it.
-Retain every stdout/stderr log, command, raw attempt, and interpreter preflight in
-`locate_runtime/run_<id>/`. Missing `cv2` is repaired as a known dependency failure.
-For an unknown model/driver/OOM error, inspect the preserved traceback and fix the
-cause; do not silently change dtype, batch, workload, repeats or parity criteria.
-If the cause cannot be fixed, leave the release incomplete and report the error.
-
-### Repair only Locate and merge before chart generation
-
-When a full run reaches Locate but fails, keep the completed utility and other
-model results. Re-run only Locate in the same output directory:
-
-```bash
-CUDA_VISIBLE_DEVICES=0 python .agents/skills/klygo-multi-gpu-benchmark/scripts/run_benchmark.py \
-  --locate-only --locate-isolated --allow-remote-code \
-  --output artifacts/benchmarks/release_gpu0_val2017
-```
-
-This restores dtype/device/repeats from `run_config.json`, retains other models
-and scaling rows, replaces failed Locate rows, and regenerates all combined charts
-and the report only after every required Locate precision passes. Repeat on the
-same physical GPU and compatible software environment. The inference runner hash
-must match. This recovery needs the configuration/raw outputs retained by the new
-runner; old published summary-only folders cannot establish that provenance.
-Do not merge unrelated GPUs or silently fabricate a configuration for old results.
-
-On failure, retain `summary.partial.json` and `completion.json` with status
-`incomplete`; final `summary.json`, `REPORT.md`, charts, and the final ZIP are not
-created. Previous finalized artifacts are archived before an in-place repair.
-The original ZIP destination is remembered for successful recovery. A venv or ZIP
-inside the source report directory is rejected to avoid bundling environments or
-recursively packaging output.
-
-## Respect the actual scope
-
-- Expect nine model IDs, two requested precisions, and six named modes. Some
-  upstream stream modes are `N/A`; preserve that distinction from failures.
-- Expect scaling configurations `(batch, workers, prefetch, packed)` of
-  `(1,1,1,True)`, `(4,2,2,False)`, `(4,2,2,True)`, `(8,4,4,False)`,
-  `(8,4,4,True)`. Check the current source before assuming they are unchanged.
-- Treat `--include-cpu-utils` as effective only on the synthetic dataset path in
-  the current runner. The real-data branch returns before those optional helpers;
-  run the synthetic CPU profile separately to cover them.
-- Treat `--dataset-dir` as the source for loader, disk-mining, and access tests.
-  Model inference uses its own fixtures and default iterations in `run.py`.
-  Never describe the report as 5,000-image inference per model without evidence.
-- Treat `--device` as the requested model device. Utility GPU workloads are
-  auto-detected and use the visible GPU. For comparable per-GPU runs, expose one
-  physical device with `CUDA_VISIBLE_DEVICES` and use logical `cuda:0`.
-- Do not pass legacy `--device all-gpus`, `--device auto`, `--models all`, or
-  `--modes` to this launcher. The release CLI does not implement those aliases.
-  Do not claim MPS support from the old skill; this utility suite targets CPU/CUDA.
-
-## Validate and deliver evidence
-
-Check `summary.json`, `REPORT.md`, `environment.json`, per-module JSON files,
-`model_runs.json`, `model_modes.json`, `model_loads.json`, `scaling_runs.json`,
-per-model `inference/` and `scaling/` results, and `charts/` when generated.
-Model/scaling files are conditional on the corresponding include flags.
-
-Inspect every requested model/dtype, case status, parity result, actual dtype,
-missing result, and scaling error. A zero orchestrator exit code or the word
-`passed` on a subprocess row is insufficient evidence of release correctness.
-Report failures explicitly; never replace missing measurements with zeros from
-error rows or silently remove failed models from a comparison.
-
-Separate output parity from detector accuracy; this suite does not establish
-COCO mAP quality for every model. Distinguish throughput FPS, first-result
-latency, and ready intervals: the report's `p50_ms` is a ready interval, not an
-independent per-frame inference latency. Batch/worker/prefetch scaling changes
-several parameters together and cannot isolate each parameter's contribution.
-Distinguish lazy media setup from actual decoding and cache-warm access tests.
-
-Preserve the complete run and optional ZIP before a Colab runtime expires.
-For the historical baseline inspect
-`benchmarks/gpu_suite/colab_l4_val2017_2026_11_15/REPORT.md` and adjacent JSONs.
-Copy only deliberately selected reports/charts into a versioned benchmark
-folder when authorized; keep weights, datasets, and generated runtime artifacts
-out of source commits. Do not claim benchmark execution when only the skill,
-CLI, or launcher has been validated.
+Do not claim full acceptance while required Raw cases fail or remain
+inconclusive. Explicitly report unmeasured cases and environmental blockers.
+License changes require their separate rights audit. Skill/CLI validation is
+not a T4 benchmark result.

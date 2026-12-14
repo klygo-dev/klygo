@@ -1340,9 +1340,12 @@ class Detection:
                 raise RuntimeError("Cannot access frame pixels: source frame is unavailable")
             return media.to_pil(frames[position]).copy()
 
-    def _render(self, mode: str = "default", *, show_labels: bool = True,
+    def plot(self, mode: str = "default", *, show_labels: bool = True,
                 show_scores: bool = True, line_width: Optional[int] = None,
-                font_size: Optional[int] = None) -> Any:
+                font_size: Optional[int] = None, format: str = "pil") -> Any:
+        """Render annotations as PIL RGB (default) or RGB/BGR NumPy pixels."""
+        if format not in ("pil", "rgb", "bgr"):
+            raise ValueError("format must be pil, rgb, or bgr")
         if mode not in {"default", "index", "uid"}:
             raise ValueError("mode must be 'default', 'index', or 'uid'")
         validators.validate_type(show_labels, bool, "show_labels")
@@ -1354,11 +1357,18 @@ class Detection:
                   if mode == "index"
                   else [f"{uid} {label}" for uid, label in zip(self._uids.tolist(), self._labels)])
         )
+        from klygo import media
+        source = self.image if format == "pil" else media.to_array(self._resolve_source(), color=format)
         return graphics.draw(
-            self._resolve_source(), self.boxes, labels=labels, scores=self.scores,
+            source, self.boxes, labels=labels, scores=self.scores,
             class_ids=self.class_ids, line_width=line_width, font_size=font_size,
-            show_labels=show_labels, show_scores=show_scores,
+            show_labels=show_labels, show_scores=show_scores, color="rgb" if format == "pil" else format,
         )
+
+    def show(self, mode: str = "default", **kwargs) -> None:
+        """Display this frame through the public graphics.show API."""
+        from klygo import graphics
+        graphics.show(self.plot(mode, **kwargs))
 
     def save(self, output_path: Any, mode: str = "default", *, show_labels: bool = True,
              show_scores: bool = True, line_width: Optional[int] = None,
@@ -1366,7 +1376,7 @@ class Detection:
              verbose: bool = False) -> None:
         """Draw this frame's boxes and save the annotated image."""
         from klygo import media
-        annotated = self._render(
+        annotated = self.plot(
             mode, show_labels=show_labels, show_scores=show_scores,
             line_width=line_width, font_size=font_size,
         )
@@ -3020,7 +3030,7 @@ class Detections:
         from klygo import media
 
         rendered = (
-            frame._render(mode, show_labels=show_labels, show_scores=show_scores, line_width=line_width, font_size=font_size)
+            frame.plot(mode, show_labels=show_labels, show_scores=show_scores, line_width=line_width, font_size=font_size)
             for frame in self
         )
         media.save_images(
@@ -3043,7 +3053,7 @@ class Detections:
         from klygo import media
 
         rendered = (
-            frame._render(mode, show_labels=show_labels, show_scores=show_scores, line_width=line_width, font_size=font_size)
+            frame.plot(mode, show_labels=show_labels, show_scores=show_scores, line_width=line_width, font_size=font_size)
             for frame in self
         )
         media.save_video(

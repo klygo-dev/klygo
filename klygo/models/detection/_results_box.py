@@ -130,7 +130,7 @@ def _source(source: Any, source_id: Optional[str]) -> tuple[str, Optional[str]]:
         return capture_id, source_path
     if source_path:
         return files.as_posix(files.resolve(source_path)), source_path
-    return f"memory:{uuid.uuid4().hex}", None
+    return getattr(source, "_memory_id", None) or f"memory:{uuid.uuid4().hex}", None
 
 
 def _list(value: Any, name: str) -> list[Any]:

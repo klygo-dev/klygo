@@ -17,7 +17,6 @@ from klygo.models.detection.base import Detector
 from klygo.models.detection.detectors.torch_tiny_yolov2 import TorchTinyYOLOV2Detect
 from klygo.models.detection.hooks import (
     ClassPrompt,
-    TorchImageBatchTransform,
     TorchImageInput,
     DenseDetectionOutput,
 )
@@ -73,7 +72,7 @@ class RepresentativeDetector(TorchTinyYOLOV2Detect):
         ).eval()
         self.names = {0: "cat"}
         self.prompt_hook = ClassPrompt()
-        self.transform_hook = TorchImageBatchTransform(
+        self.input_hook = TorchImageInput(
             processor=v2.Compose(
                 [
                     v2.ToImage(),
@@ -82,7 +81,6 @@ class RepresentativeDetector(TorchTinyYOLOV2Detect):
                 ]
             )
         )
-        self.input_hook = TorchImageInput()
         self.output_hook = DenseDetectionOutput()
 
 

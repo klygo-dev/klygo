@@ -172,9 +172,10 @@ class TestMedia(unittest.TestCase):
         if torch is not None:
             tensor = torch.from_numpy(arr.copy()).permute(2, 0, 1).to(torch.float32) / 255.0
             # 3. to_pil from tensor & array
-            pil_from_tensor = media.to_pil(tensor)
-            assert isinstance(pil_from_tensor, Image.Image)
-            assert pil_from_tensor.size == (20, 10)
+            with self.assertRaises(TypeError):
+                media.to_pil(tensor)
+            with self.assertRaises(TypeError):
+                media.load(tensor)
 
         pil_from_arr = media.to_pil(arr)
         assert isinstance(pil_from_arr, Image.Image)

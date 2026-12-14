@@ -149,7 +149,6 @@ from klygo.models.detection.hooks import (
     ClassPrompt,
     DetectionOutput,
     TorchvisionInput,
-    TorchvisionTransform,
 )
 
 
@@ -161,8 +160,7 @@ class CustomDetector(models.Detector):
         self.names = {0: "person", 1: "car"}
 
         self.prompt_hook = ClassPrompt()
-        self.transform_hook = TorchvisionTransform(processor=my_image_processor)
-        self.input_hook = TorchvisionInput()
+        self.input_hook = TorchvisionInput(processor=my_image_processor)
         self.output_hook = DetectionOutput()
 
     def forward(self, images, prompt=None, native=False, **kwargs):
@@ -170,8 +168,7 @@ class CustomDetector(models.Detector):
 
         self.prompt_hook(prompt, names=self.names)
 
-        batch = self.transform_hook(images)
-        tensors = self.input_hook(batch, model=self.model)
+        tensors = self.input_hook(images, model=self.model)
 
         with torch.inference_mode():
             raw = self.model(tensors, **kwargs)

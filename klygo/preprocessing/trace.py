@@ -40,6 +40,8 @@ def original_size(image: Any) -> Tuple[int, int]:
     trace = get_trace(image)
     if trace:
         return tuple(trace[0]["before"])
+    if isinstance(image, np.ndarray):
+        return (image.shape[1], image.shape[0])
     return tuple(image.size)
 
 
@@ -59,6 +61,8 @@ def processed_size(image: Any) -> Tuple[int, int]:
     trace = get_trace(image)
     if trace:
         return tuple(trace[-1]["after"])
+    if isinstance(image, np.ndarray):
+        return (image.shape[1], image.shape[0])
     return tuple(image.size)
 
 
@@ -100,6 +104,10 @@ def _restore_point(point: Sequence[float], item: Dict[str, Any]) -> Tuple[float,
         if not np.isfinite((rx, ry)).all():
             raise ValueError("custom inverse must return finite coordinates")
         return rx, ry
+    matrix = item.get("inverse_matrix")
+    if matrix is not None:
+        mapped = np.asarray(matrix) @ np.array([x, y, 1.0])
+        return float(mapped[0]), float(mapped[1])
     name = item["name"]
     before = tuple(item["before"])
     after = tuple(item["after"])
@@ -110,14 +118,16 @@ def _restore_point(point: Sequence[float], item: Dict[str, Any]) -> Tuple[float,
     if name in ("cover", "fit"):
         crop_left, crop_top = item["crop"]
         scale = item["scale"]
-        return (x + crop_left) / scale, (y + crop_top) / scale
+        sx, sy = scale if isinstance(scale, (tuple, list)) else (scale, scale)
+        return (x + crop_left) / sx, (y + crop_top) / sy
     if name in ("crop", "center_crop", "random_crop"):
         left, top, _, _ = item["box"]
         return x + left, y + top
     if name in ("letterbox",):
         left, top, _, _ = item["padding"]
         scale = item["scale"]
-        return (x - left) / scale, (y - top) / scale
+        sx, sy = scale if isinstance(scale, (tuple, list)) else (scale, scale)
+        return (x - left) / sx, (y - top) / sy
     if name == "pad":
         left, top, _, _ = item["padding"]
         return x - left, y - top
@@ -224,8 +234,9 @@ def restore_boxes(boxes: Iterable[Sequence[float]], trace: Iterable[Dict[str, An
             elif name in ("cover", "fit"):
                 crop_left, crop_top = item["crop"]
                 scale = item["scale"]
-                xyxy[:, [0, 2]] = (xyxy[:, [0, 2]] + crop_left) / scale
-                xyxy[:, [1, 3]] = (xyxy[:, [1, 3]] + crop_top) / scale
+                sx, sy = scale if isinstance(scale, (list, tuple)) else (scale, scale)
+                xyxy[:, [0, 2]] = (xyxy[:, [0, 2]] + crop_left) / sx
+                xyxy[:, [1, 3]] = (xyxy[:, [1, 3]] + crop_top) / sy
             elif name in ("crop", "center_crop", "random_crop"):
                 left, top = item["box"][:2]
                 xyxy[:, [0, 2]] += left
@@ -233,8 +244,9 @@ def restore_boxes(boxes: Iterable[Sequence[float]], trace: Iterable[Dict[str, An
             elif name == "letterbox":
                 left, top = item["padding"][:2]
                 scale = item["scale"]
-                xyxy[:, [0, 2]] = (xyxy[:, [0, 2]] - left) / scale
-                xyxy[:, [1, 3]] = (xyxy[:, [1, 3]] - top) / scale
+                sx, sy = scale if isinstance(scale, (list, tuple)) else (scale, scale)
+                xyxy[:, [0, 2]] = (xyxy[:, [0, 2]] - left) / sx
+                xyxy[:, [1, 3]] = (xyxy[:, [1, 3]] - top) / sy
             elif name == "pad":
                 left, top = item["padding"][:2]
                 xyxy[:, [0, 2]] -= left

@@ -99,3 +99,14 @@ frame's CUDA device and retain storage precision. Editing these copies does not
 modify annotations. No images are decoded and no CUDA annotation arrays are
 copied to CPU by this method. Metrics uses this public array export rather than
 iterating Box objects.
+
+
+## Rendering
+
+frame.image returns unannotated PIL RGB pixels. frame.plot() returns an annotated
+PIL RGB copy. frame.plot(format="rgb") and frame.plot(format="bgr") return NumPy
+arrays in the requested order. The mode argument retains default/index/uid label
+formatting. show_labels, show_scores, line_width and font_size apply to plotting.
+frame.show() displays through graphics.show; frame.save(path) saves through
+media.save. Collection save_images/save_video use the same plot method. Source
+pixels and annotations are unchanged. The old private _render method is removed.

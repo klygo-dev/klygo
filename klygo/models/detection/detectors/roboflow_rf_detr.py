@@ -22,6 +22,8 @@ from .._checkpoint import checkpoint_metadata, class_names
 from .._labels import COCO, COCO_CATEGORY_NAMES
 from ..hooks import ClassPrompt, SupervisionDetectionOutput
 
+from .._hooks_inputs import _images
+
 __all__ = ["RFDETRDetect"]
 
 
@@ -35,6 +37,10 @@ class RFDETRDetect(Detector):
     **kwargs : object
         Additional Detector initialization options.
     """
+
+    input_format = "rgb"
+
+    _supports_hybrid = True
 
     native_source = True
 
@@ -83,6 +89,7 @@ class RFDETRDetect(Detector):
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Call the original RF-DETR predictor, including its processor/postprocessor."""
 
+        images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
         options = {**self.metadata["post"], **kwargs}

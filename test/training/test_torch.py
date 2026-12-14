@@ -773,7 +773,7 @@ class TestTorchTraining(unittest.TestCase):
         )
         self.assertEqual(loaded.names, {0: "red", 1: "blue"})
         self.assertEqual(
-            list(loaded.transform_hook.processor.transforms[1].size), [32, 32]
+            list(loaded.input_hook.processor.transforms[1].size), [32, 32]
         )
         self.assertEqual(
             len(loaded.predict(Image.new("RGB", (32, 32)), verbose=False)), 1
@@ -787,7 +787,7 @@ class TestTorchTraining(unittest.TestCase):
         )
         self.assertEqual(changed.names, {0: "truck", 1: "bus"})
         self.assertEqual(
-            list(changed.transform_hook.processor.transforms[1].size), [64, 64]
+            list(changed.input_hook.processor.transforms[1].size), [64, 64]
         )
 
     def test_real_faster_rcnn_native_detection_loss(self):

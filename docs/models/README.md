@@ -179,7 +179,6 @@ from klygo.models.detection.hooks import (
     ClassPrompt,
     DetectionOutput,
     TorchvisionInput,
-    TorchvisionTransform,
 )
 
 
@@ -191,8 +190,7 @@ class CustomDetector(models.Detector):
         self.names = dict(names)
 
         self.prompt_hook = ClassPrompt()
-        self.transform_hook = TorchvisionTransform(processor=processor)
-        self.input_hook = TorchvisionInput()
+        self.input_hook = TorchvisionInput(processor=processor)
         self.output_hook = DetectionOutput()
 
     def forward(self, images, prompt=None, native=False, **kwargs):
@@ -200,8 +198,7 @@ class CustomDetector(models.Detector):
 
         self.prompt_hook(prompt, names=self.names)
 
-        batch = self.transform_hook(images)
-        tensors = self.input_hook(batch, model=self.model)
+        tensors = self.input_hook(images, model=self.model)
 
         with torch.inference_mode():
             raw = self.model(tensors, **kwargs)
@@ -227,9 +224,9 @@ handle surrounding spaces and case consistently; result-only labels never update
 `model.names`. See the [prompt and vocabulary contract](execution/README.md#prompt-and-vocabulary-contract).
 
 KerasCV configures `keras.Sequential([keras.layers.Resizing(...)])` externally and
-passes it into `KerasImageTransform(image_size=..., processor=...)`. Native
+passes it into `KerasImageInput(image_size=..., processor=...)`. Native
 processor/Compose objects are likewise supplied to the supported transform hooks.
-Tiny YOLOv2 uses `TorchImageBatchTransform` or `KerasImageBatchTransform` to retain
+Tiny YOLOv2 uses `TorchImageInput` or `KerasImageInput` to retain
 native float32 NHWC batches. The Keras hook supports TensorFlow/tf.keras as well.
 KerasHub supplies its native `preprocess_samples`; TensorFlow SSD keeps its
 exported preprocessing graph.

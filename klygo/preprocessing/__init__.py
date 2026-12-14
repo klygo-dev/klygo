@@ -1,16 +1,16 @@
-"""Lazy, backend-aware image preprocessing for :class:`klygo.media.LazyImage`.
+"""Lazy NumPy/OpenCV/SciPy image preprocessing for :class:`klygo.media.LazyImage`.
 
 Colab tutorial:
     https://colab.research.google.com/github/IchigoMazone/klygo/blob/v2-release/tutorials/preprocessing/Document_Preprocessing_Overview.ipynb
 
-Public API (130 functions, 4 classes across 4 submodules):
+Public API (98 functions, 4 classes across 4 submodules):
     Core pipeline & composition (`core.py`):
         - Operation, Compose, Metric, Predicate
         - compose(...), apply(...), materialize(...), inspect(...), optimize(...)
         - custom(...), register(...), execute_pipeline(...), all_of(...), any_of(...), not_(...), between(...)
 
     Transforms (`transforms.py`):
-        - Geometry, color, filtering, thresholding, morphology, edge detection, tensor prep,
+        - Geometry, color, filtering, thresholding, morphology, edge detection, numeric conversion,
           blending, and seeded random augmentations.
 
     Image quality metrics (`metrics.py`):

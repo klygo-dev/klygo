@@ -50,19 +50,16 @@ Built-in Keras detectors support Torch and TensorFlow. Torch uses native
 `.to(device)`; TensorFlow builds variables in a `keras.device()` scope. The architecture remains self-built; Torchvision supplies preprocessing only.
 Install `klygo[torch]` to include both Torch and Torchvision.
 
-`TorchImageBatchTransform` and `KerasImageBatchTransform` preserve native tensors,
-convert source images to RGB, and stack the resized results as float32 NHWC in
-[0, 1]. They accept mixed source dimensions. The input hooks then place tensors
-beside the model and use its required layout. Source images are converted by the supplied processors; resized/scaled tensors are not converted back to NumPy.
-Native bilinear preprocessing does not reproduce PIL's uint8 rounding exactly.
+`TorchImageInput` calls a native Torchvision processor and stacks NCHW directly;
+`KerasImageInput` calls the configured native Keras processor and stacks NHWC.
+Both prepare one inference batch, including mixed source dimensions when the
+processor resizes each image to a common shape. No NCHW/NHWC round trip occurs.
+Native bilinear preprocessing may differ from Pillow's uint8 rounding.
 
 The two self-built architectures share a required native I/O contract:
 
-- `TorchImageBatchTransform` and `KerasImageBatchTransform` produce native RGB
-  float32 NHWC batches with values in [0, 1].
-  Resize and scaling are configured in its processor; invalid layouts/ranges
-  raise ValueError. TorchImageInput changes layout/device for Torch; KerasImageInput
-  preserves the native batch or casts it to the requested input dtype.
+- Processors own resizing and scaling. Torch inputs are NCHW; Keras inputs are
+  NHWC. The Tiny YOLOv2 processors produce float pixels in [0, 1].
 - Each model includes its own differentiable region head and returns a dense
   `(B, N, 4+C)` tensor: normalized xyxy coordinates followed by final per-class
   confidences. For VOC, C=20 and the last dimension is 24. Input size 416 gives
@@ -74,8 +71,8 @@ The two self-built architectures share a required native I/O contract:
   can use `DenseDetectionOutput(normalized=False)` explicitly.
 
 ```python
-self.transform_hook = KerasImageBatchTransform(processor=processor)
-# For native Torch processors, use TorchImageBatchTransform instead.
+self.input_hook = KerasImageInput(processor=processor)
+# For native Torch processors, use TorchImageInput instead.
 self.output_hook = DenseDetectionOutput()
 ```
 

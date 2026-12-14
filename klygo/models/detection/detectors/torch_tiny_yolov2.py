@@ -14,10 +14,11 @@ from .._checkpoint import checkpoint_metadata, class_names
 from .._labels import PASCAL_VOC
 from ..hooks import (
     ClassPrompt,
-    TorchImageBatchTransform,
     TorchImageInput,
     DenseDetectionOutput,
 )
+
+from .._hooks_inputs import _images
 
 __all__ = ["TinyYOLOV2", "TorchTinyYOLOV2Detect"]
 
@@ -132,6 +133,10 @@ class TorchTinyYOLOV2Detect(Detector):
     initialized. Native returns dense normalized xyxy boxes and class scores.
     """
 
+    input_format = "rgb"
+
+    _supports_hybrid = True
+
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="PyTorch", **kwargs)
 
@@ -177,18 +182,17 @@ class TorchTinyYOLOV2Detect(Detector):
             transforms.ToDtype(torch.float32, scale=True),
         ])
 
-        self.transform_hook = TorchImageBatchTransform(processor=processor)
-        self.input_hook = TorchImageInput()
+        self.input_hook = TorchImageInput(processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = DenseDetectionOutput()
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run the raw nn.Module, then convert its output without postprocessing."""
+        images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
 
-        batch = self.transform_hook(images)
-        inputs = self.input_hook(batch, model=self.model)
+        inputs = self.input_hook(images, model=self.model)
 
         with torch.inference_mode():
             predictions = self.model(inputs, **kwargs)

@@ -11,8 +11,7 @@ from PIL import Image
 
 from klygo import files, models, postprocessing as post
 from klygo.models.detection.hooks import (
-    DenseDetectionOutput, ImageBatchTransform, TorchImageBatchTransform,
-    KerasImageBatchTransform, KerasImageInput,
+    DenseDetectionOutput, TorchImageInput, KerasImageInput,
 )
 
 
@@ -56,19 +55,11 @@ class TestDenseDetectionOutput(unittest.TestCase):
         with self.assertRaises(ValueError):
             hook.format(np.zeros((1, 1, 6)), image_sizes=[])
 
-    def test_image_batch_transform_enforces_the_native_input_contract(self):
-        images = [Image.new("RGB", (4, 2), "white")]
-        transform = ImageBatchTransform(processor=lambda image: np.asarray(image) / 255)
-        batch = transform(images)
-        self.assertEqual(batch.shape, (1, 2, 4, 3))
-        self.assertEqual(batch.dtype, np.float32)
-        for processor in (
-            np.asarray,
-            lambda image: np.zeros((3, 2, 4)),
-            lambda image: np.full((2, 4, 3), np.nan),
-        ):
-            with self.subTest(processor=processor), self.assertRaises(ValueError):
-                ImageBatchTransform(processor=processor)(images)
+    def test_image_hook_rejects_unmaterialized_sources(self):
+        from klygo import media
+        image = media.load(Image.new("RGB", (4, 2)))[0]
+        with self.assertRaises(TypeError):
+            KerasImageInput()([image])
 
 
 class TestNativeImageProcessors(unittest.TestCase):
@@ -86,19 +77,19 @@ class TestNativeImageProcessors(unittest.TestCase):
             transforms.ToDtype(torch.float32, scale=True),
             transforms.Resize((8, 8), antialias=False),
         ])
-        transform = TorchImageBatchTransform(processor=processor)
+        transform = TorchImageInput(processor=processor)
         images = [Image.new("RGB", (20, 10), "white"), Image.new("L", (5, 9), 255)]
-        with self.assertRaises(ValueError):
-            transform([])
-        batch = transform(images)
+        with self.assertRaises(TypeError):
+            transform([], model=torch.nn.Linear(1, 1))
+        batch = transform(images, model=torch.nn.Linear(1, 1))
         self.assertIsInstance(batch, torch.Tensor)
-        self.assertEqual(tuple(batch.shape), (2, 8, 8, 3))
+        self.assertEqual(tuple(batch.shape), (2, 3, 8, 8))
         self.assertEqual(batch.dtype, torch.float32)
         torch.testing.assert_close(batch, torch.ones_like(batch))
         with self.assertRaises(ValueError):
-            TorchImageBatchTransform(processor=transforms.Compose([
+            TorchImageInput(processor=transforms.Compose([
                 transforms.ToImage(), transforms.ToDtype(torch.float32),
-            ]))(images[:1])
+            ]))(images[:1], model=torch.nn.Linear(1, 1))
 
     @unittest.skipUnless(importlib.util.find_spec("keras"), "Keras is not installed")
     def test_keras_native_composition_and_input_preserve_tensor(self):
@@ -108,17 +99,17 @@ class TestNativeImageProcessors(unittest.TestCase):
             keras.layers.Resizing(8, 8, data_format="channels_last"),
             keras.layers.Rescaling(1.0 / 255),
         ])
-        transform = KerasImageBatchTransform(processor=processor)
+        transform = KerasImageInput(processor=processor)
         images = [Image.new("RGB", (20, 10), "white"), Image.new("L", (5, 9), 255)]
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             transform([])
         batch = transform(images)
         self.assertNotIsInstance(batch, np.ndarray)
         self.assertEqual(tuple(batch.shape), (2, 8, 8, 3))
-        self.assertIs(KerasImageInput()(batch), batch)
+        with self.assertRaises(TypeError):
+            KerasImageInput()(batch)
         np.testing.assert_allclose(keras.ops.convert_to_numpy(batch), 1)
-        with self.assertRaises(ValueError):
-            KerasImageBatchTransform(processor=lambda image: image + 1)(images[:1])
+        np.testing.assert_allclose(keras.ops.convert_to_numpy(transform(images[:1])), 1)
 
 
 @unittest.skipUnless(
@@ -322,7 +313,7 @@ class TestNativeKeras(unittest.TestCase):
             path = files.path(directory) / "model.keras"
             detector.model.save(path)
             restored = keras.models.load_model(path)
-            inputs = detector.input_hook(detector.transform_hook([image]))
+            inputs = detector.input_hook([image])
             np.testing.assert_allclose(
                 keras.ops.convert_to_numpy(restored(inputs, training=False)),
                 expected,

@@ -27,6 +27,7 @@ __all__ = [
 ]
 
 
+from ._pixels import _convert, _pil, _tag
 from ._lazy_media import (
     IMAGE_SUFFIXES,
     LazyImage,
@@ -274,13 +275,16 @@ class MediaFrames:
         if position < 0 or position >= length:
             raise IndexError("list index out of range")
         entry = self._indexed_entries[position]
-        if not isinstance(entry, (str, os.PathLike, int)) or isinstance(entry, bool):
+        in_memory = not isinstance(entry, (str, os.PathLike, int)) or isinstance(entry, bool)
+        if in_memory and not self._preprocessing_ops:
             return entry
         key = (self._indexed_generation, position)
         cached = self._indexed_cache.get(key)
         if cached is not None:
             return cached
-        if self.source_type == "video":
+        if in_memory:
+            proxy = LazyImage(entry)
+        elif self.source_type == "video":
             proxy = LazyImage(
                 self.path,
                 backend=self.backend,
@@ -320,10 +324,7 @@ class MediaFrames:
                     continue
                 shape = getattr(item, "shape", ())
                 if len(shape) >= 2:
-                    if len(shape) == 3 and shape[0] in (1, 3, 4):
-                        sizes.add((int(shape[2]), int(shape[1])))
-                    else:
-                        sizes.add((int(shape[1]), int(shape[0])))
+                    sizes.add((int(shape[1]), int(shape[0])))
             width, height = next(iter(sizes)) if len(sizes) == 1 else (None, None)
         return type(self)._from_items(
             materialized,
@@ -792,6 +793,17 @@ class MediaFrames:
                 return res
             return frame
 
+        if getattr(self, "_memory_frames", False):
+            emitted = 0
+            for frame in self._items[::self.sample_rate]:
+                if self.max_frames is not None and emitted >= self.max_frames:
+                    break
+                prepared = prepare(frame)
+                if prepared is not None:
+                    emitted += 1
+                    yield prepared
+            return
+
         capture = getattr(self, "_capture_source", None)
         if capture is not None:
             if self._capture_started:
@@ -1164,6 +1176,46 @@ def load(
     >>> streamed = media.load("video.mp4", stream=True, sample_rate=2)
     >>> first_sampled = next(iter(streamed))
     """
+    validate_count(sample_rate, "sample_rate")
+    if max_frames is not None:
+        validate_count(max_frames, "max_frames")
+    if isinstance(source, (MediaFrames, LazyImage, Image.Image, np.ndarray, list, tuple)):
+        validate_type(stream, bool, "stream")
+        validate_type(indexed, bool, "indexed")
+        validate_type(backend, str, "backend")
+        if backend.lower() not in ("pil", "opencv"):
+            raise ValueError("backend must be 'pil' or 'opencv'")
+        if stream and indexed:
+            raise ValueError("stream and indexed modes are mutually exclusive")
+        if not stream and (sample_rate != 1 or max_frames is not None):
+            raise ValueError("sample_rate and max_frames require stream=True")
+        if isinstance(source, MediaFrames):
+            if sample_rate == 1 and max_frames is None and (not stream or source.is_stream) and (not indexed or source.is_indexed):
+                return source
+            if source.is_stream:
+                raise ValueError("A streaming MediaFrames source cannot be reconfigured; configure its original source")
+            items = list(source)
+        else:
+            items = list(source) if isinstance(source, (list, tuple)) else [source]
+        frames = []
+        for item in items:
+            if not isinstance(item, (LazyImage, Image.Image, np.ndarray)):
+                raise TypeError("In-memory media must contain PIL images, NumPy arrays, or LazyImage frames")
+            frames.append(item if isinstance(item, LazyImage) else LazyImage(item))
+        result = MediaFrames._from_items(frames, source_type="image" if len(frames) == 1 else "frames")
+        if isinstance(source, MediaFrames):
+            result.fps = source.fps
+            result.source_path = source.source_path
+        if stream:
+            result.sample_rate = sample_rate
+            result.max_frames = max_frames
+            result.is_stream = True
+            result._memory_frames = True
+            result._total_frames = min((len(frames) + sample_rate - 1) // sample_rate, max_frames) if max_frames is not None else (len(frames) + sample_rate - 1) // sample_rate
+            result.fps /= sample_rate
+        if indexed:
+            result = MediaFrames._from_index(frames, source_type=result.source_type)
+        return result
     live = _is_capture_source(source)
     if not live:
         validate_type(source, (str, os.PathLike), "source")
@@ -1314,7 +1366,8 @@ TypeError
         if isinstance(image, Image.Image):
             image.save(p)
         elif isinstance(image, np.ndarray):
-            res = cv.imwrite(str(p), image)
+            encoded = _convert(image, "BGRA" if image.ndim == 3 and image.shape[-1] == 4 else "BGR")
+            res = cv.imwrite(str(p), encoded)
             if not res:
                 raise ValueError(f"Failed to save image to {p}")
         else:
@@ -1974,84 +2027,60 @@ def info(path: Union[int, str, Path]) -> Dict[str, Any]:
 # 2. Format Conversions (to_array, to_pil)
 # =========================================================================
 
-def to_array(image: Any) -> np.ndarray:
-    """Convert supported image data to a NumPy array.
+def to_array(image: Any, *, color: str = "rgb") -> np.ndarray:
+    """Convert a PIL, NumPy or lazy image to the requested channel order.
 
     Parameters
     ----------
-    image : PIL image, numpy.ndarray, LazyImage, or torch.Tensor
-        Input image representation.
+    image : PIL.Image.Image, numpy.ndarray or LazyImage
+        Source pixels. External arrays default to RGB/RGBA.
+    color : str, default="rgb"
+        Output RGB, BGR, RGBA or BGRA channel order.
 
     Returns
     -------
     numpy.ndarray
-        Independent pixel array.
+        Converted pixels; the source is unchanged.
 
     Raises
     ------
     TypeError
-        Image representation is unsupported."""
+        Unsupported image representation or dtype.
+    """
     if isinstance(image, LazyImage):
-        return image.to_array()
-
-    if isinstance(image, np.ndarray):
-        return image.copy()
-
-    if isinstance(image, Image.Image):
-        return np.array(image)
-
-    torch = _optional_torch()
-    if torch is not None and isinstance(image, torch.Tensor):
-        t = image.detach().cpu()
-        if t.ndim == 4:
-            t = t.squeeze(0)
-        if t.ndim == 3 and t.shape[0] in (1, 3, 4):
-            t = t.permute(1, 2, 0)
-        arr = t.numpy()
-        if np.issubdtype(arr.dtype, np.floating) and arr.max() <= 1.0:
-            arr = (arr * 255).clip(0, 255).astype(np.uint8)
-        return arr
-
-    raise TypeError(f"Unsupported image type for to_array: {type(image)}")
+        return image.to_array(color=color)
+    if isinstance(image, (Image.Image, np.ndarray)):
+        return LazyImage(image).to_array(color=color)
+    raise TypeError("image must be a PIL image, NumPy array, or LazyImage")
 
 
-def to_pil(image: Any) -> Image.Image:
-    """Convert supported image data to a PIL image.
+def to_pil(image: Any, *, color: str = "rgb") -> Image.Image:
+    """Convert a PIL, NumPy or lazy image to RGB/RGBA without float quantization.
 
     Parameters
     ----------
-    image : PIL image, numpy.ndarray, LazyImage, or torch.Tensor
-        Input image representation.
+    image : PIL.Image.Image, numpy.ndarray or LazyImage
+        Source pixels. External arrays default to RGB/RGBA.
+    color : str, default="rgb"
+        PIL output mode: RGB or RGBA.
 
     Returns
     -------
     PIL.Image.Image
-        Independent PIL image.
+        Converted PIL image.
 
     Raises
     ------
     TypeError
-        Image representation is unsupported.
-ValueError
-        Array shape is unsupported."""
+        Unsupported image representation or multichannel float pixels.
+    ValueError
+        Requested PIL color is not RGB or RGBA.
+    """
     if isinstance(image, LazyImage):
-        return image.to_pil()
-
-    if isinstance(image, Image.Image):
-        return image.copy()
-
-    arr = to_array(image)
-    if arr.ndim == 2:
-        return Image.fromarray(arr)
-    elif arr.ndim == 3:
-        if arr.shape[2] == 3:
-            return Image.fromarray(arr, mode="RGB")
-        elif arr.shape[2] == 4:
-            return Image.fromarray(arr, mode="RGBA")
-        elif arr.shape[2] == 1:
-            return Image.fromarray(arr.squeeze(2))
-
-    raise ValueError(f"Unsupported array shape for to_pil: {arr.shape}")
+        return image.to_pil(color=color)
+    if isinstance(image, (Image.Image, np.ndarray)):
+        return LazyImage(image).to_pil(color=color)
+    raise TypeError("image must be a PIL image, NumPy array, or LazyImage")
 
 # =========================================================================
 # Lazy Pipeline Auto-Binding (Dynamic Proxy for PIL.Image.Image)

@@ -13,6 +13,7 @@ graphics.draw(
     text_color=None,
     show_labels=True,
     show_scores=True,
+    color="rgb",
     **kwargs,
 )
 ```
@@ -29,7 +30,7 @@ Rendering proceeds in two passes using OpenCV (`cv2.LINE_AA`) by default for ASC
 
 ## Parameters
 
-- `image`: `PIL.Image.Image | numpy.ndarray` — source image to annotate (NumPy arrays use RGB channel order).
+- `image`: `PIL.Image.Image | numpy.ndarray` — source image to annotate (NumPy arrays use the channel order selected by color).
 - `bboxes`: ` list[list[float] | tuple[float, float, float, float]]` — sequence of bounding boxes in `[xmin, ymin, xmax, ymax]` pixel coordinates.
 - `labels`: `list[str] | None`, default `None` — class label strings matched to `bboxes` by index.
 - `scores`: `list[float] | None`, default `None` — confidence scores matched to `bboxes` by index and formatted to two decimal places (`0.92`).
@@ -99,3 +100,6 @@ assert annotated.shape == (80, 120, 3)
 assert np.all(image == 255)
 assert not np.all(annotated == 255)
 ```
+
+
+The color argument identifies source RGB/BGR/RGBA/BGRA channel order; ndarray output preserves that order and alpha. Palette and text colors are specified in RGB. Unicode captions use Pillow fallback while ASCII captions use OpenCV. Source pixels remain unchanged.

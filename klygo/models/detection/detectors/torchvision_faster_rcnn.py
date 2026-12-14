@@ -26,16 +26,21 @@ from klygo.models.detection.base import Detector
 from klygo.models.detection._checkpoint import checkpoint_metadata, class_names
 from klygo.models.detection.hooks import (
     TorchvisionInput,
-    TorchvisionTransform,
     ClassPrompt,
     DetectionOutput,
 )
+
+from .._hooks_inputs import _images
 
 __all__ = ["FasterRCNNDetect"]
 
 
 class FasterRCNNDetect(Detector):
     """Run Torchvision Faster R-CNN MobileNetV3-Large FPN."""
+
+    input_format = "rgb"
+
+    _supports_hybrid = True
 
     def __init__(self, metadata: Dict[str, Any], **kwargs: Any) -> None:
         super().__init__(metadata=metadata, backend="Torchvision", **kwargs)
@@ -116,18 +121,17 @@ class FasterRCNNDetect(Detector):
         self.prompt_hook = ClassPrompt()
         processor = Compose([ToTensor()])
 
-        self.transform_hook = TorchvisionTransform(processor=processor)
-        self.input_hook = TorchvisionInput()
+        self.input_hook = TorchvisionInput(processor=processor)
         self.output_hook = DetectionOutput()
 
     def forward(self, images, prompt=None, native: bool = False, **kwargs):
         """Run Faster R-CNN and delegate output formatting/native passthrough to ``output_hook``."""
+        images = _images(images)
         kwargs.pop("verbose", None)
         post_config = dict(self.metadata.get("post", {}))
         self._class_prompt(prompt)
 
-        transformed = self.transform_hook(images)
-        tensors = self.input_hook(transformed, model=self.model)
+        tensors = self.input_hook(images, model=self.model)
 
         with torch.inference_mode():
             predictions = self.model(tensors, **kwargs)

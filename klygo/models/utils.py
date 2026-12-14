@@ -462,6 +462,7 @@ def resolve_images(
     Supports ``stream=True`` to return a lazy generator for large videos or
     image sequences without loading all frames into memory at once.
     """
+    import numpy as np
     from klygo import media
     from klygo.media._lazy_media import _is_capture_source
 
@@ -480,169 +481,49 @@ def resolve_images(
             frames = frames.limit(max_frames)
         return frames, False
 
-    # Streaming / generator path
-    if stream:
-        raw_stream = None
-        total_frames = None
-        fps_val = 30.0
-        if isinstance(source, (str, Path)):
-            raw_stream = media.load(
-                source,
-                stream=True,
-                backend=pixel_backend,
-                sample_rate=step,
-                max_frames=max_frames,
-                verbose=False,
-            )
-            is_single = raw_stream.source_type == "image"
-            return raw_stream, is_single
-        elif hasattr(source, "shape") and getattr(source, "ndim", 0) in (2, 3):
-            raw_stream = [source]
-            total_frames = 1
-        elif getattr(source, "is_stream", False) or (
-            hasattr(source, "__iter__") and not isinstance(source, (list, tuple))
-        ):
-            raw_stream = source
-            total_frames = None
-            fps_val = getattr(source, "fps", 30.0)
+    if not isinstance(source, (str, Path, media.MediaFrames, PIL.Image.Image, list, tuple)) and not hasattr(source, "shape") and hasattr(source, "__iter__"):
+        if not stream:
+            source = list(source)
         else:
-            raw_stream = source if isinstance(source, (list, tuple)) else [source]
-            total_frames = len(raw_stream)
-
-        def _build_generator():
-            count = 0
-            iterator = iter(raw_stream)
-            try:
-                for idx, item in enumerate(iterator):
-                    if max_frames is not None and count >= max_frames:
-                        break
-                    if idx % step == 0:
-                        count += 1
-                        if isinstance(item, media.LazyImage):
-                            yield item
-                        else:
-                            if isinstance(item, (str, Path)):
-                                loaded = media.load(
-                                    item, backend=pixel_backend, verbose=False
-                                )
-                                item = (
-                                    loaded[0]
-                                    if isinstance(loaded, (list, media.MediaFrames))
-                                    else loaded
-                                )
-                                if isinstance(item, media.LazyImage):
-                                    yield item
-                                    continue
-                            if (
-                                isinstance(item, PIL.Image.Image)
-                                and not copy_pil
-                                and item.mode == "RGB"
-                            ):
-                                yield item
-                                continue
-                            pil_img = media.to_pil(item)
-                            if pil_img.mode != "RGB":
-                                pil_img = pil_img.convert("RGB")
-                            if hasattr(item, "path"):
-                                pil_img.path = item.path
-                            elif isinstance(item, (str, Path)):
-                                pil_img.path = files.path(item)
-                            yield pil_img
-            finally:
-                close = getattr(iterator, "close", None)
-                if callable(close):
-                    close()
-
-        is_single = False
-        if isinstance(source, (str, Path)):
-            is_single = files.extension(str(source)).lower() not in media.VIDEO_SUFFIXES
-        elif isinstance(source, PIL.Image.Image):
-            is_single = True
-        elif hasattr(source, "shape") and getattr(source, "ndim", 0) in (2, 3):
-            is_single = True
-
-        if total_frames is not None:
-            expected = (int(total_frames) + step - 1) // step
-            if max_frames is not None:
-                expected = min(expected, int(max_frames))
-            return _SizedStream(_build_generator, expected), is_single
-        return _build_generator(), is_single
-
-    # In-memory list path (standard RAM mode)
+            def images_from_iterator():
+                iterator = iter(source)
+                try:
+                    emitted = 0
+                    for index, item in enumerate(iterator):
+                        if max_frames is not None and emitted >= max_frames:
+                            break
+                        if index % step == 0:
+                            emitted += 1
+                            yield media.load(item)[0]
+                finally:
+                    close = getattr(iterator, "close", None)
+                    if callable(close):
+                        close()
+            return images_from_iterator(), False
+    if isinstance(source, (list, tuple)):
+        source = [media.load(item)[0] if isinstance(item, (str, Path)) else item for item in source]
+    elif isinstance(source, np.ndarray) and source.ndim == 4:
+        source = list(source)
     if isinstance(source, (str, Path)):
-        raw_list = media.load(
-            source, backend=pixel_backend, indexed=True if indexed is None else indexed, verbose=False
+        frames = media.load(
+            source, stream=stream, backend=pixel_backend,
+            indexed=(True if indexed is None else indexed) if not stream else False,
+            sample_rate=step if stream else 1, max_frames=max_frames if stream else None,
         )
-        is_single = raw_list.source_type == "image"
     elif isinstance(source, media.MediaFrames):
         if indexed is not None and indexed != source.is_indexed:
             raise ValueError("indexed conflicts with the existing MediaFrames reader")
-        raw_list = source
-        is_single = source.source_type == "image"
-    elif isinstance(source, media.LazyImage):
-        return [source], True
-    elif isinstance(source, PIL.Image.Image):
-        return [
-            source if (not copy_pil and source.mode == "RGB") else source.convert("RGB")
-        ], True
-    elif hasattr(source, "shape"):
-        if getattr(source, "ndim", 0) in (2, 3):
-            return [media.to_pil(source).convert("RGB")], True
-        elif getattr(source, "ndim", 0) == 4:
-            batch_list = [media.to_pil(img).convert("RGB") for img in source]
-            if step > 1:
-                batch_list = batch_list[::step]
-            if max_frames is not None and max_frames > 0:
-                batch_list = batch_list[:max_frames]
-            return batch_list, False
-        raw_list = list(source)
-        is_single = False
-    elif isinstance(source, (list, tuple)):
-        raw_list = list(source)
-        is_single = len(raw_list) == 1
-    elif hasattr(source, "__iter__"):
-        raw_list = list(source)
-        is_single = len(raw_list) == 1
+        frames = source
     else:
-        raise TypeError(f"Invalid source input type '{type(source).__name__}'.")
+        frames = media.load(source, stream=stream, sample_rate=step if stream else 1,
+                            max_frames=max_frames if stream else None)
+    if not stream:
+        if step != 1:
+            frames = frames[::step]
+        if max_frames is not None:
+            frames = frames[:max_frames]
+    return frames, frames.source_type == "image"
 
-    if not raw_list:
-        return [], is_single
-
-    if step > 1:
-        raw_list = raw_list[::step]
-    if max_frames is not None and max_frames > 0:
-        raw_list = raw_list[:max_frames]
-
-    if isinstance(raw_list, media.MediaFrames):
-        return raw_list, is_single
-
-    cleaned_images = []
-    for item in raw_list:
-        if isinstance(item, media.LazyImage):
-            cleaned_images.append(item)
-            continue
-        if isinstance(item, (str, Path)):
-            loaded = media.load(item, backend=pixel_backend, verbose=False)
-            item = (
-                loaded[0] if isinstance(loaded, (list, media.MediaFrames)) else loaded
-            )
-            if isinstance(item, media.LazyImage):
-                cleaned_images.append(item)
-                continue
-        if isinstance(item, PIL.Image.Image) and not copy_pil and item.mode == "RGB":
-            cleaned_images.append(item)
-            continue
-        pil_img = media.to_pil(item)
-        if pil_img.mode != "RGB":
-            pil_img = pil_img.convert("RGB")
-        if hasattr(item, "path"):
-            pil_img.path = item.path
-        elif isinstance(item, (str, Path)):
-            pil_img.path = files.path(item)
-        cleaned_images.append(pil_img)
-
-    return cleaned_images, is_single
 
 
 def normalize_prompt(text_prompt: Union[str, List[str]]) -> List[str]:
