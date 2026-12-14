@@ -280,8 +280,12 @@ class TestNativeImageInputs(unittest.TestCase):
         hook = TFDetectionInput(spec=tf.TensorSpec((None, 2, 3, 3), tf.float32), input_name="images", processor=processor)
         output = hook([Image.new("RGB", (9, 5), "white"), Image.new("L", (3, 7), 255)])
         np.testing.assert_allclose(output["images"].numpy(), np.ones((2, 2, 3, 3)))
-        with self.assertRaisesRegex(ValueError, "Mixed-size"):
+        with self.assertRaisesRegex(NotImplementedError, "Mixed-size"):
             TFDetectionInput(spec=tf.TensorSpec((None, None, None, 3), tf.uint8))([Image.new("RGB", (3, 2)), Image.new("RGB", (2, 3))])
+        with self.assertRaisesRegex(NotImplementedError, "batch of 1"):
+            TFDetectionInput(spec=tf.TensorSpec((1, None, None, 3), tf.uint8))(
+                [Image.new("RGB", (3, 2))] * 2
+            )
 
     def test_paddle_native_batch_policy_and_model_place(self):
         calls = []

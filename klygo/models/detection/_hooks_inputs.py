@@ -216,8 +216,19 @@ class TFDetectionInput:
             if self.processor is not None:
                 tensor = self.processor(tf.expand_dims(tensor, 0))[0]
             tensors.append(tensor)
+        from ._inference import UnsupportedInference
+
+        batch_size = self.spec.shape[0]
+        if batch_size is not None and len(tensors) != batch_size:
+            raise UnsupportedInference(
+                f"This SavedModel signature requires a batch of {batch_size}; "
+                f"received {len(tensors)} images"
+            )
         if len({tuple(t.shape) for t in tensors}) != 1:
-            raise ValueError("Mixed-size TensorFlow inputs require a native resizing processor")
+            raise UnsupportedInference(
+                "Mixed-size TensorFlow inputs require a native resizing processor; "
+                "this SavedModel cannot pack them into one inference call"
+            )
         tensor = tf.ensure_shape(tf.cast(tf.stack(tensors), self.spec.dtype), self.spec.shape)
         return {self.input_name: tensor} if self.input_name is not None else tensor
 

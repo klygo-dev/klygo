@@ -17,6 +17,12 @@ load official pretrained weights and require TensorFlow. `input_hook` is a
 signatures keep graph-owned resize. Pixel values remain in [0, 255] because
 the SavedModel expects uint8 RGB and owns normalization.
 
+The signature's batch dimension is authoritative. A fixed batch of one cannot
+accept two images in one call. A dynamic spatial signature without an external
+native resize cannot pack mixed image sizes. Both cases raise
+`NotImplementedError` and are recorded as `UNSUPPORTED` by compatibility tests;
+the wrapper does not split them into hidden inference groups.
+
 ## Contract
 
 `TensorFlowSSDMobileNetV2Detect(metadata, **kwargs)` accepts the resolved model schema. Config and
