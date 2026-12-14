@@ -196,9 +196,10 @@ def _make_fair_original_runner(
         rescaler = keras.layers.Rescaling(1.0 / 255)
 
         def run_orig(imgs: List[Image.Image]):
-            tensors = [rescaler(resizer(np.asarray(im, dtype=np.float32))) for im in imgs]
-            x = torch.stack([t if isinstance(t, torch.Tensor) else torch.as_tensor(t) for t in tensors], dim=0)
-            return native_model(x, training=False)
+            with keras.device(device), torch.no_grad():
+                tensors = [rescaler(resizer(keras.ops.convert_to_tensor(np.asarray(im), dtype="float32"))) for im in imgs]
+                x = keras.ops.stack(tensors)
+                return native_model(x, training=False)
 
         def sig(out) -> Tuple[int, Any]:
             return int(out.shape[0]), tuple(out.shape)
@@ -206,17 +207,19 @@ def _make_fair_original_runner(
         return run_orig, sig
 
     if model_id == "keras-hub/dfine-nano-coco":
+        import keras
         import torch
         native_model = detector.model
 
         def run_orig(imgs: List[Image.Image]):
-            arr = [np.asarray(im, dtype=np.float32) for im in imgs]
-            processed = [native_model.preprocessor(a[None, ...]) for a in arr]
-            if isinstance(processed[0], dict):
-                batched = {k: torch.cat([p[k] for p in processed], dim=0) for k in processed[0]}
-            else:
-                batched = {"images": torch.cat([p[0] if isinstance(p, tuple) else p for p in processed], dim=0)}
-            return native_model(batched, training=False)
+            with keras.device(device), torch.no_grad():
+                tensors = [keras.ops.convert_to_tensor(np.asarray(im), dtype="float32") for im in imgs]
+                processed = [native_model.preprocessor(keras.ops.expand_dims(t, 0)) for t in tensors]
+                if isinstance(processed[0], dict):
+                    batched = {k: torch.cat([p[k] for p in processed], dim=0) for k in processed[0]}
+                else:
+                    batched = {"images": torch.cat([p[0] if isinstance(p, tuple) else p for p in processed], dim=0)}
+                return native_model(batched, training=False)
 
         def sig(out) -> Tuple[int, Any]:
             if isinstance(out, dict) and "boxes" in out:
@@ -234,9 +237,10 @@ def _make_fair_original_runner(
         resizer = keras.layers.Resizing(h, w, data_format="channels_last")
 
         def run_orig(imgs: List[Image.Image]):
-            tensors = [resizer(np.asarray(im, dtype=np.float32)) for im in imgs]
-            x = torch.stack([t if isinstance(t, torch.Tensor) else torch.as_tensor(t) for t in tensors], dim=0)
-            return native_model(x, training=False)
+            with keras.device(device), torch.no_grad():
+                tensors = [resizer(keras.ops.convert_to_tensor(np.asarray(im), dtype="float32")) for im in imgs]
+                x = keras.ops.stack(tensors)
+                return native_model(x, training=False)
 
         def sig(out) -> Tuple[int, Any]:
             if isinstance(out, dict) and "boxes" in out:
@@ -300,13 +304,37 @@ def _make_fair_original_runner(
         return run_orig, sig
 
     if model_id == "mmdet/rtmdet-tiny":
-        from mmdet.apis import inference_detector
+        import torch
+        from mmcv.transforms import Compose
+        from mmengine.dataset import pseudo_collate
+        from mmdet.utils import get_test_pipeline_cfg
 
         native_model = detector.model
+        pipeline_cfg = [
+            dict(step)
+            for step in get_test_pipeline_cfg(native_model.cfg)
+            if isinstance(step, dict) and step.get("type") != "LoadImageFromFile"
+        ]
+        # Replace LoadImageFromFile with ndarray pipeline matching MMDetectionInput
+        for step in pipeline_cfg:
+            if step.get("type") == "LoadAnnotations":
+                pipeline_cfg.remove(step)
+        pipeline = Compose(pipeline_cfg)
 
         def run_orig(imgs: List[Image.Image]):
-            arrs = [np.asarray(im)[:, :, ::-1].copy() for im in imgs]
-            return inference_detector(native_model, arrs)
+            samples = []
+            for idx, im in enumerate(imgs):
+                bgr = np.asarray(im)[:, :, ::-1].copy()
+                h, w = bgr.shape[:2]
+                samples.append(pipeline({
+                    "img": bgr,
+                    "img_shape": (h, w),
+                    "ori_shape": (h, w),
+                    "img_id": idx,
+                }))
+            batch = pseudo_collate(samples)
+            with torch.inference_mode():
+                return native_model.test_step(batch)
 
         def sig(out) -> Tuple[int, Any]:
             return len(out), [int(len(r.pred_instances)) for r in out]
@@ -541,6 +569,8 @@ def _run_in_klygo_env(model_id: str, args: argparse.Namespace) -> Dict[str, Any]
         str(args.warmup),
         "--repeats",
         str(args.repeats),
+        "--runs",
+        str(args.runs),
         "--limit",
         str(args.limit),
         "--output-json",
@@ -570,16 +600,17 @@ def main() -> None:
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=30)
+    parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--limit", type=int, default=4)
     parser.add_argument("--use-klygo-envs", action="store_true")
     parser.add_argument("--output-json", type=Path, default=None)
     args = parser.parse_args()
 
-    if args.use_klygo_envs:
-        results = [_run_in_klygo_env(mid, args) for mid in args.models]
-    else:
+    def _run_once() -> List[Dict[str, Any]]:
+        if args.use_klygo_envs:
+            return [_run_in_klygo_env(mid, args) for mid in args.models]
         pil_images = _load_real_images(args.images_dir, limit=args.limit)
-        results = [
+        return [
             benchmark_origin_vs_raw(
                 mid,
                 pil_images,
@@ -589,6 +620,36 @@ def main() -> None:
             )
             for mid in args.models
         ]
+
+    if args.runs <= 1 or args.use_klygo_envs:
+        results = _run_once()
+    else:
+        per_model: Dict[str, List[Dict[str, Any]]] = {mid: [] for mid in args.models}
+        for _ in range(args.runs):
+            for entry in _run_once():
+                per_model[entry["model_id"]].append(entry)
+        results = []
+        for mid in args.models:
+            runs_list = per_model[mid]
+            effs = [r["raw_efficiency_pct"] for r in runs_list if "raw_efficiency_pct" in r]
+            if len(effs) == args.runs and all(r.get("parity_ok") for r in runs_list):
+                mean_eff = round(float(np.mean(effs)), 2)
+                min_eff = round(float(min(effs)), 2)
+                max_eff = round(float(max(effs)), 2)
+                in_band = all(95.0 <= e <= 102.0 for e in effs)
+                summary = dict(runs_list[-1])
+                summary.update({
+                    "runs": args.runs,
+                    "run_efficiencies_pct": effs,
+                    "mean_efficiency_pct": mean_eff,
+                    "min_efficiency_pct": min_eff,
+                    "max_efficiency_pct": max_eff,
+                    "status": "PASS" if in_band else ("WARN" if min_eff >= 95.0 else "NEEDS_FIX"),
+                    "reason": f"3-run range [{min_eff:.2f}%, {max_eff:.2f}%], target [95%, 102%]",
+                })
+                results.append(summary)
+            else:
+                results.append(runs_list[-1])
     payload = {"results": results}
     print(json.dumps(payload, indent=2))
     if args.output_json is not None:

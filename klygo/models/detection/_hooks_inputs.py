@@ -103,7 +103,7 @@ class TorchImageInput:
             raise ValueError("TorchImageInput processor must return three-channel CHW tensors")
         batch = batch.to(device=device, dtype=dtype)
         min_val, max_val = torch.aminmax(batch)
-        if not torch.isfinite(batch).all() or min_val < 0 or max_val > 1:
+        if not (min_val >= 0 and max_val <= 1):
             raise ValueError("TorchImageInput processor must return finite pixels in [0, 1]")
         return batch
 
