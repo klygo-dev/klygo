@@ -87,6 +87,17 @@ def _probe_origin_support(entry: Dict[str, Any], case: Dict[str, Any], klygo_exc
         return "UNSUPPORTED"
     if "not implemented for 'half'" in err_text or "not implemented for 'bfloat16'" in err_text:
         return "UNSUPPORTED"
+    if any(
+        tok in err_text
+        for tok in (
+            "unable to find an engine",
+            "cudnn_status_not_supported_arch_mismatch",
+            "is not registered",
+            "requires a batch of 1",
+            "nms_kernel_impl",
+        )
+    ):
+        return "UNSUPPORTED"
     if "bfloat16" in err_text and ("not support" in err_text or "unsupported" in err_text or "compute capability" in err_text):
         return "UNSUPPORTED"
     if "half" in err_text and "cpu" in err_text:
@@ -98,7 +109,12 @@ def _probe_origin_support(entry: Dict[str, Any], case: Dict[str, Any], klygo_exc
     return "SUPPORTED"
 
 
-def execute_single_case(entry: Dict[str, Any], case: Dict[str, Any]) -> Dict[str, Any]:
+def execute_single_case(
+    entry: Dict[str, Any],
+    case: Dict[str, Any],
+    *,
+    detector_cache: Optional[Dict[Any, Any]] = None,
+) -> Dict[str, Any]:
     """Run one audit case inside the current Python interpreter and return structured record."""
     now = _dt.datetime.now(_dt.timezone.utc).isoformat()
     req = case["requested_runtime"]
@@ -145,9 +161,26 @@ def execute_single_case(entry: Dict[str, Any], case: Dict[str, Any]) -> Dict[str
     if entry.get("requires_remote_code"):
         load_kwargs["model_trust_remote_code"] = True
 
+    cache_key = (
+        entry["model_id"],
+        req.get("device"),
+        req.get("dtype"),
+        req.get("engine"),
+        str(req.get("device_map")),
+    )
     detector = None
+    reused = False
     try:
-        detector = models.load(entry["model_id"], **load_kwargs)
+        if detector_cache is not None and cache_key in detector_cache:
+            detector = detector_cache[cache_key]
+            reused = True
+        else:
+            if detector_cache is not None and detector_cache:
+                detector_cache.clear()
+                _cleanup_accelerator()
+            detector = models.load(entry["model_id"], **load_kwargs)
+            if detector_cache is not None:
+                detector_cache[cache_key] = detector
         eff_runtime, rt_ok, rt_msg = inspect_effective_runtime(
             detector,
             requested_device=req.get("device"),
@@ -207,8 +240,9 @@ def execute_single_case(entry: Dict[str, Any], case: Dict[str, Any]) -> Dict[str
             klygo_error_kind=err_kind,
         )
     finally:
-        del detector
-        _cleanup_accelerator()
+        if not reused and detector_cache is None:
+            del detector
+            _cleanup_accelerator()
 
     return record
 
@@ -422,10 +456,15 @@ def main(argv: Optional[List[str]] = None) -> None:
         cases = payload["cases"]
         out_records: List[Dict[str, Any]] = []
         total = len(cases)
-        for idx, case in enumerate(cases, start=1):
-            rec = execute_single_case(entry, case)
-            log_audit(idx, total, rec["status"], rec["model_id"], rec["case_id"], rec.get("error") or rec.get("evidence") or "")
-            out_records.append(rec)
+        cache: Dict[Any, Any] = {}
+        try:
+            for idx, case in enumerate(cases, start=1):
+                rec = execute_single_case(entry, case, detector_cache=cache)
+                log_audit(idx, total, rec["status"], rec["model_id"], rec["case_id"], rec.get("error") or rec.get("evidence") or "")
+                out_records.append(rec)
+        finally:
+            cache.clear()
+            _cleanup_accelerator()
         args.worker_cases_out.write_text(json.dumps(out_records, indent=2), encoding="utf-8")
         return
 

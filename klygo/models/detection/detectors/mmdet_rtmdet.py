@@ -60,14 +60,23 @@ class MMDetRTMDetDetect(Detector):
         )
 
         self.model = inferencer.model
-        self.model.to(
-            device=options["device"],
-            dtype=(
-                getattr(torch, options["dtype"].removeprefix("torch."))
-                if isinstance(options["dtype"], str)
-                else options["dtype"]
-            ),
-        ).eval()
+        dtype_opt = str(options.get("dtype") or "").lower().replace("torch.", "")
+        self._amp_dtype = (
+            getattr(torch, dtype_opt)
+            if dtype_opt in ("float16", "bfloat16")
+            else None
+        )
+        if self._amp_dtype is not None:
+            self.model.to(device=options["device"]).eval()
+        else:
+            self.model.to(
+                device=options["device"],
+                dtype=(
+                    getattr(torch, dtype_opt)
+                    if dtype_opt
+                    else options["dtype"]
+                ),
+            ).eval()
 
         self.names = class_names(saved.get("names", self.model.dataset_meta.get("classes")))
         pipeline = options.get("pipeline")
@@ -103,12 +112,13 @@ class MMDetRTMDetDetect(Detector):
         with torch.inference_mode():
             param = next(iter(self.model.parameters()), None)
             dev_type = param.device.type if param is not None else str(self.metadata["model"].get("device") or "")
-            t_dtype = getattr(param, "dtype", None)
-            autocast = (
-                torch.amp.autocast("cuda", dtype=t_dtype)
-                if str(dev_type).startswith("cuda") and t_dtype in (torch.float16, torch.bfloat16)
-                else nullcontext()
-            )
+            t_dtype = getattr(self, "_amp_dtype", None) or getattr(param, "dtype", None)
+            if str(dev_type).startswith("cuda") and t_dtype in (torch.float16, torch.bfloat16):
+                autocast = torch.amp.autocast("cuda", dtype=t_dtype)
+            elif str(dev_type) == "cpu" and t_dtype == torch.bfloat16:
+                autocast = torch.amp.autocast("cpu", dtype=torch.bfloat16)
+            else:
+                autocast = nullcontext()
             with autocast:
                 predictions = self.model.test_step(inputs, **kwargs)
 

@@ -74,6 +74,7 @@ keras = [
 florence2 = [
     "torch>=2.7,<3.0",
     "transformers>=4.56,<6.0",
+    "accelerate>=1.5.2",
 ]
 torch = [
     "torch>=2.7,<3.0",

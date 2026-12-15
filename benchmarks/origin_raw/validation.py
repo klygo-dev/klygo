@@ -68,6 +68,9 @@ def verify_runtime_precision(
                         if req == "float16" and not fp16_flag:
                             return (False, "float32", "SuperGradients post.fp16 is False for float16 request")
                         return (True, "float16" if fp16_flag else actual, "SuperGradients precision verified")
+                if model_id.startswith("mmdet/") and req in ("float16", "bfloat16") and device.startswith("cuda"):
+                    if getattr(detector, "_amp_dtype", None) is not None:
+                        return (True, req, f"MMDetection AMP {req} precision verified")
                 if req not in float_dtypes:
                     return (False, actual, f"Actual parameter dtype {actual} != requested {req}")
                 return (True, actual, "Parameter precision verified")

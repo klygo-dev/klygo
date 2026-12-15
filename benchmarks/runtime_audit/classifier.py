@@ -108,6 +108,9 @@ def inspect_effective_runtime(
     elif cls_name == "PaddlePPYOLOEDetect" and _norm_dtype(meta_model.get("dtype")) == "float16":
         eff_dtype = "float16"
         eff_policy = "paddle.amp.O1"
+    elif cls_name == "MMDetRTMDetDetect" and getattr(detector, "_amp_dtype", None) is not None:
+        eff_dtype = _norm_dtype(getattr(detector, "_amp_dtype", None))
+        eff_policy = f"torch.amp.{eff_dtype}"
 
     effective = {
         "device": eff_device,
