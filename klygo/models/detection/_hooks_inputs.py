@@ -28,12 +28,27 @@ from .results import build_detections
 def _torch_model_device_dtype(model: Any) -> tuple[Any, Any]:
     import torch
 
+    if model is not None:
+        hf_map = getattr(model, "hf_device_map", None)
+        if isinstance(hf_map, Mapping) and hf_map:
+            first_dev = next(
+                (v for v in hf_map.values() if str(v) not in ("disk", "meta")),
+                None,
+            )
+            if first_dev is not None:
+                dev_obj = torch.device(f"cuda:{first_dev}" if isinstance(first_dev, int) else first_dev)
+                dtype = getattr(model, "dtype", None)
+                if dtype is None and hasattr(model, "parameters"):
+                    for param in model.parameters():
+                        if param.device.type != "meta":
+                            dtype = param.dtype
+                            break
+                return dev_obj, (dtype or torch.float32)
+
     if model is not None and hasattr(model, "parameters"):
-        try:
-            param = next(model.parameters())
-            return param.device, param.dtype
-        except StopIteration:
-            pass
+        for param in model.parameters():
+            if param.device.type != "meta":
+                return param.device, param.dtype
     dev = getattr(model, "device", "cpu") if model is not None else "cpu"
     dtype = (
         getattr(model, "dtype", torch.float32) if model is not None else torch.float32
@@ -295,14 +310,15 @@ class HuggingFaceTensorInput:
 
     @contextmanager
     def inference_context(self, device: Any, dtype: Any):
-        """Run inference with autocast for CUDA models using reduced precision."""
+        """Run inference with autocast for CUDA FP16/BF16 or CPU BF16."""
         import torch
 
-        autocast = (
-            torch.amp.autocast("cuda", dtype=dtype)
-            if device.type == "cuda" and dtype in (torch.float16, torch.bfloat16)
-            else nullcontext()
-        )
+        if device.type == "cuda" and dtype in (torch.float16, torch.bfloat16):
+            autocast = torch.amp.autocast("cuda", dtype=dtype)
+        elif device.type == "cpu" and dtype == torch.bfloat16:
+            autocast = torch.amp.autocast("cpu", dtype=torch.bfloat16)
+        else:
+            autocast = nullcontext()
         with torch.inference_mode(), autocast:
             yield
 
@@ -332,12 +348,11 @@ class HuggingFaceTensorInput:
             device = device or m_dev
             dtype = dtype or m_dtype
         dev = torch.device(device)
-        is_cpu = dev.type == "cpu"
         is_cuda = dev.type == "cuda"
         target_float = (
-            torch.float32
-            if is_cpu or dtype not in (torch.float16, torch.bfloat16)
-            else dtype
+            dtype
+            if dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64)
+            else torch.float32
         )
 
         if hasattr(inputs, "keys"):

@@ -47,9 +47,9 @@ class KerasCVYOLOV8Detect(Detector):
         options = self.metadata["model"]
         engine = keras.backend.backend()
 
-        if engine not in ("torch", "tensorflow"):
+        if engine not in ("torch", "tensorflow", "jax"):
             raise ValueError(
-                "Select KERAS_BACKEND=torch or tensorflow before importing Keras"
+                "Select KERAS_BACKEND=torch, tensorflow or jax before importing Keras"
             )
 
         scope = (
@@ -69,10 +69,10 @@ class KerasCVYOLOV8Detect(Detector):
                 )
 
         if engine == "torch":
-            if options.get("dtype") is not None:
+            dtype_name = str(options.get("dtype") or "").removeprefix("torch.")
+            if dtype_name in ("float16", "bfloat16", "float32", "float64"):
                 import torch
-                torch_dtype = getattr(torch, str(options["dtype"]).removeprefix("torch."))
-                self.model.to(device=options["device"], dtype=torch_dtype)
+                self.model.to(device=options["device"], dtype=getattr(torch, dtype_name))
             else:
                 self.model.to(options["device"])
 

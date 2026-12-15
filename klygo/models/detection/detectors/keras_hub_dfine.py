@@ -38,9 +38,9 @@ class DFineDetect(Detector):
         self._keras = keras
         options = self.metadata["model"]
         engine = keras.backend.backend()
-        if engine not in ("torch", "tensorflow"):
+        if engine not in ("torch", "tensorflow", "jax"):
             raise ValueError(
-                "Select KERAS_BACKEND=torch or tensorflow before importing Keras"
+                "Select KERAS_BACKEND=torch, tensorflow or jax before importing Keras"
             )
 
         scope = (

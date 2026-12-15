@@ -85,8 +85,13 @@ class YOLOWorldDetect(Detector):
             **kwargs,
         }
         dtype_opt = str(model_options.get("dtype") or "").lower().replace("torch.", "")
-        if "half" not in options and dtype_opt == "float16":
-            options["half"] = True
+        if "device" not in options and model_options.get("device") is not None:
+            options["device"] = model_options["device"]
+        if "half" not in options:
+            if dtype_opt == "float16":
+                options["half"] = True
+            elif dtype_opt == "float32":
+                options["half"] = False
 
         if list(self.model.names.values()) != classes:
             self.model.set_classes(classes)
