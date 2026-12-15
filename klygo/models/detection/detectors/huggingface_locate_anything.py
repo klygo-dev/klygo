@@ -171,13 +171,14 @@ class LocateAnythingDetect(Detector):
 
         raw_answers = []
         for image in images:
+            pil_image = image if isinstance(image, Image.Image) else Image.fromarray(image)
             image_responses = []
             for label in prompt_list:
                 messages = [
                     {
                         "role": "user",
                         "content": [
-                            {"type": "image", "image": image},
+                            {"type": "image", "image": pil_image},
                             {"type": "text", "text": self.prompt_hook.format(label)},
                         ],
                     }
