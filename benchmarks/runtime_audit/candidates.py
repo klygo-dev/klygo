@@ -104,11 +104,12 @@ def build_candidates_for_model(
 
     # 6. Modes & Execution on primary verified device
     exec_device = "cuda:0" if cuda_available else "cpu"
+    exec_dtype = "float16" if (entry["detector_class"] == "LocateAnythingDetect" and cuda_available) else "float32"
     for mode in ("managed", "native", "hybrid", "raw"):
-        _add(f"mode:{mode}", axis="mode", device=exec_device, dtype="float32", engine=primary_engine, mode=mode, execution="single")
-    _add("exec:batch2", axis="execution", device=exec_device, dtype="float32", engine=primary_engine, mode="managed", execution="batch2")
-    _add("exec:stream", axis="execution", device=exec_device, dtype="float32", engine=primary_engine, mode="managed", execution="stream")
-    _add("exec:packed", axis="execution", device=exec_device, dtype="float32", engine=primary_engine, mode="managed", execution="packed")
+        _add(f"mode:{mode}", axis="mode", device=exec_device, dtype=exec_dtype, engine=primary_engine, mode=mode, execution="single")
+    _add("exec:batch2", axis="execution", device=exec_device, dtype=exec_dtype, engine=primary_engine, mode="managed", execution="batch2")
+    _add("exec:stream", axis="execution", device=exec_device, dtype=exec_dtype, engine=primary_engine, mode="managed", execution="stream")
+    _add("exec:packed", axis="execution", device=exec_device, dtype=exec_dtype, engine=primary_engine, mode="managed", execution="packed")
 
     # 7. Explicit SKIP entries for hardware unavailable on this host
     if include_hardware_skips:

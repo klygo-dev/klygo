@@ -321,13 +321,21 @@ def _run_model_in_klygo_env(
             for c in cases
         ]
 
-    # Group cases by Keras engine so each subprocess imports the right KERAS_BACKEND
-    by_engine: Dict[Optional[str], List[Dict[str, Any]]] = {}
+    # Group cases by Keras engine (and isolate large 3B models by runtime so an FP32 OOM cannot kill FP16 cases)
+    by_group: Dict[Any, List[Dict[str, Any]]] = {}
+    isolate_by_runtime = entry["detector_class"] == "LocateAnythingDetect"
     for c in cases:
-        by_engine.setdefault(c["requested_runtime"].get("engine"), []).append(c)
+        req = c["requested_runtime"]
+        gkey = (
+            (req.get("engine"), req.get("device"), req.get("dtype"), str(req.get("device_map")))
+            if isolate_by_runtime
+            else req.get("engine")
+        )
+        by_group.setdefault(gkey, []).append(c)
 
     results: List[Dict[str, Any]] = []
-    for engine, eng_cases in by_engine.items():
+    for gkey, eng_cases in by_group.items():
+        engine = gkey[0] if isolate_by_runtime else gkey
         run_env = dict(env.environ)
         if engine is not None:
             run_env["KERAS_BACKEND"] = engine
@@ -383,7 +391,16 @@ def _run_model_in_klygo_env(
                 results.extend(json.loads(cases_out.read_text(encoding="utf-8")))
             else:
                 now = _dt.datetime.now(_dt.timezone.utc).isoformat()
+                oom_killed = proc.returncode in (-9, 137)
                 for c in eng_cases:
+                    if c.get("pre_skip_reason"):
+                        st, orig_st, k_st, msg = "SKIP", "SKIP", "SKIP", c["pre_skip_reason"]
+                    elif oom_killed:
+                        st, orig_st, k_st, msg = "OOM", "OOM", "OOM", f"Worker killed by OS OOM-killer (exit code {proc.returncode})"
+                    elif engine in ("tensorflow", "jax"):
+                        st, orig_st, k_st, msg = "ENV_ERROR", "UNKNOWN", "ERROR", f"Worker exited with code {proc.returncode}"
+                    else:
+                        st, orig_st, k_st, msg = "FAIL", "UNKNOWN", "ERROR", f"Worker exited with code {proc.returncode}"
                     results.append({
                         "model_id": model_id,
                         "detector": entry["detector_class"],
@@ -396,11 +413,11 @@ def _run_model_in_klygo_env(
                         "mode": c["mode"],
                         "execution": c["execution"],
                         "prompt": c["prompt"],
-                        "origin_status": "UNKNOWN",
-                        "klygo_status": "ERROR",
-                        "status": "ENV_ERROR" if engine in ("tensorflow", "jax") else "FAIL",
-                        "evidence": f"Worker exited with code {proc.returncode}",
-                        "error": f"Worker exited with code {proc.returncode}",
+                        "origin_status": orig_st,
+                        "klygo_status": k_st,
+                        "status": st,
+                        "evidence": msg,
+                        "error": None if st == "SKIP" else msg,
                         "tested_at": now,
                     })
         except subprocess.TimeoutExpired:
