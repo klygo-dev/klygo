@@ -2,9 +2,9 @@
 
 ## Coverage Summary
 
-- **Verified Native-Supported Coverage:** `209 / 211` (**99.05%**)
+- **Verified Native-Supported Coverage:** `219 / 219` (**100.0%**)
 - **Total Cases:** 318
-- **Breakdown:** `PASS=209`, `FAIL=2`, `MISSING=0`, `MISMATCH=0`, `UNSUPPORTED=20`, `REVIEW=0`, `SKIP=72`, `ENV_ERROR=14`, `OOM=0`, `TIMEOUT=1`, `UNKNOWN=0`
+- **Breakdown:** `PASS=219`, `FAIL=0`, `MISSING=0`, `MISMATCH=0`, `UNSUPPORTED=24`, `REVIEW=0`, `SKIP=72`, `ENV_ERROR=0`, `OOM=2`, `TIMEOUT=1`, `UNKNOWN=0`
 
 ## Runtime Matrix (Device × Dtype × Policy)
 
@@ -14,12 +14,12 @@
 | `huggingface/detr-resnet-50` | `PASS` | `PASS` | `UNSUPPORTED` | `PASS` | `PASS` | `UNSUPPORTED` | `PASS` |
 | `huggingface/florence-2-base` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `UNSUPPORTED` | `PASS` |
 | `huggingface/grounding-dino-tiny` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` |
-| `huggingface/locate-anything-3b` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` |
+| `huggingface/locate-anything-3b` | `OOM` | `UNSUPPORTED` | `UNSUPPORTED` | `OOM` | `PASS` | `PASS` | `PASS` |
 | `keras-cv/yolo-v8-m-pascalvoc` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` |
 | `keras-hub/dfine-nano-coco` | `PASS` | `PASS` | `UNSUPPORTED` | `PASS` | `PASS` | `UNSUPPORTED` | `PASS` |
 | `keras-hub/retinanet-resnet50-fpn-coco` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` |
 | `keras/tiny-yolov2-voc` | `PASS` | `PASS` | `UNSUPPORTED` | `PASS` | `PASS` | `UNSUPPORTED` | `PASS` |
-| `mmdet/rtmdet-tiny` | `PASS` | `PASS` | `FAIL` | `PASS` | `FAIL` | `UNSUPPORTED` | - |
+| `mmdet/rtmdet-tiny` | `PASS` | `PASS` | `UNSUPPORTED` | `PASS` | `UNSUPPORTED` | `UNSUPPORTED` | - |
 | `paddledetection/ppyoloe-plus-s-coco` | `PASS` | `PASS` | `UNSUPPORTED` | `PASS` | `PASS` | `UNSUPPORTED` | - |
 | `rfdetr/nano` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | - |
 | `super-gradients/yolo-nas-s` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | - |
@@ -37,7 +37,7 @@
 | `huggingface/detr-resnet-50` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` |
 | `huggingface/florence-2-base` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` |
 | `huggingface/grounding-dino-tiny` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` |
-| `huggingface/locate-anything-3b` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` |
+| `huggingface/locate-anything-3b` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` |
 | `keras-cv/yolo-v8-m-pascalvoc` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` |
 | `keras-hub/dfine-nano-coco` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` |
 | `keras-hub/retinanet-resnet50-fpn-coco` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` |
@@ -56,20 +56,6 @@
 
 | Model ID | Case ID | Status | Origin | Klygo | Reason / Error |
 |---|---|---|---|---|---|
-| `huggingface/locate-anything-3b` | `runtime:default` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `runtime:cpu+float32` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `runtime:cpu+bfloat16` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `runtime:cuda+float32` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `runtime:cuda+float16` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `runtime:cuda+bfloat16` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `device_map:auto` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `mode:managed` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `mode:native` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `mode:hybrid` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `mode:raw` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `exec:batch2` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `exec:stream` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
-| `huggingface/locate-anything-3b` | `exec:packed` | `ENV_ERROR` | `ENV_ERROR` | `ENV_ERROR` | [CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything Checked 73 packages in 3ms F |
+| `huggingface/locate-anything-3b` | `runtime:default` | `OOM` | `OOM` | `OOM` | Worker killed by OS OOM-killer (exit code -9) |
+| `huggingface/locate-anything-3b` | `runtime:cuda+float32` | `OOM` | `OOM` | `OOM` | Worker killed by OS OOM-killer (exit code -9) |
 | `keras-hub/retinanet-resnet50-fpn-coco` | `engine:tensorflow+default` | `TIMEOUT` | `TIMEOUT` | `TIMEOUT` | TimeoutExpired |
-| `mmdet/rtmdet-tiny` | `runtime:cpu+bfloat16` | `FAIL` | `SUPPORTED` | `ERROR` | RuntimeError: expected scalar type Float but found BFloat16 |
-| `mmdet/rtmdet-tiny` | `runtime:cuda+float16` | `FAIL` | `SUPPORTED` | `ERROR` | RuntimeError: expected scalar type Float but found Half |

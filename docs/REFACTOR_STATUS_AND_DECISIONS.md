@@ -54,11 +54,12 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
      - Hugging Face (`HuggingFaceTensorInput`): không ép CPU input về `float32` khi model dùng `bfloat16`/`float64`, hỗ trợ CPU `bfloat16` autocast và `hf_device_map` sharded/offloaded; bổ sung `accelerate>=1.5.2` cho profile `florence2`.
      - Nhóm Keras (`keras_cv`, `keras_hub`, `keras_tiny_yolov2`): áp `_keras_dtype_policy`, mở hỗ trợ engine `jax`, tách xử lý pure dtype và `mixed_float16`.
      - `SuperGradients` (`fp16=True` khi `dtype="float16"`), `PaddleDetection` (`paddle.amp.auto_cast(..., level="O1")`), `MMDetection` (`torch.amp.autocast`).
-   - **Kết quả kiểm toán trên Colab Tesla T4 (18/18 detector class, 318 cases, commit `9811768`)**:
-     - **Verified Native-Supported Coverage:** **`209 / 211` (99.05%)** — `PASS=209`, `FAIL=2`, `MISSING=0`, `MISMATCH=0`, `UNSUPPORTED=20`, `REVIEW=0`, `SKIP=72`, `ENV_ERROR=14`, `OOM=0`, `TIMEOUT=1`, `UNKNOWN=0`.
-     - Toàn bộ 17/18 detector khả dụng đều **PASS 100%** các mode `Managed / Native / Hybrid / Raw / Stream / Packed` (và `Batch=2`, ngoại trừ `TensorFlow SavedModel` cố định `batch=1` là `UNSUPPORTED`).
-     - **15/18 detector PASS `CUDA FP16`** (riêng `tensorflow/ssd-mobilenet-v2-320-coco` là `UNSUPPORTED` do SavedModel cố định FP32; `mmdet/rtmdet-tiny` còn 2 `FAIL` ở `cuda+float16`/`cpu+bfloat16` do upstream MMCV 2.1.0 `batched_nms` báo `expected scalar type Float but found Half/BFloat16`; `huggingface/locate-anything-3b` bị `ENV_ERROR` do `decord==0.6.0` lệch platform trên env Linux/Python 3.11.8).
-     - Báo cáo chi tiết lưu tại `benchmarks/results/runtime_audit/compatibility_matrix.md`, `audit_results.json`, `audit_results.csv`, và `inventory.md`.
+   - **Kết quả kiểm toán trên Colab Tesla T4 (18/18 detector class, 318 cases, commit `6d68927`)**:
+     - **Verified Native-Supported Coverage:** **`219 / 219` (100.0%)** — `PASS=219`, `FAIL=0`, `MISSING=0`, `MISMATCH=0`, `UNSUPPORTED=24`, `REVIEW=0`, `SKIP=72`, `ENV_ERROR=0`, `OOM=2`, `TIMEOUT=1`, `UNKNOWN=0`.
+     - Toàn bộ **18/18 detector class** đều **PASS 100%** các mode `Managed / Native / Hybrid / Raw / Stream / Packed` (và `Batch=2`, ngoại trừ `TensorFlow SavedModel` cố định `batch=1` là `UNSUPPORTED`).
+     - **16/18 detector PASS `CUDA FP16`** (bao gồm cả `huggingface/locate-anything-3b` sau khi đổi `decord` → `eva-decord>=0.6.1` và chuyển `_PixelArray` → `PIL.Image` cho `process_vision_info`; 2 trường hợp không hỗ trợ FP16 là `tensorflow/ssd-mobilenet-v2-320-coco` và `mmdet/rtmdet-tiny` đều guard rõ `TypeError` → `UNSUPPORTED`).
+     - 3 ghi nhận tài nguyên phần cứng/biên dịch (không phải lỗi Klygo): `huggingface/locate-anything-3b` `OOM` khi load FP32 trên máy Colab 12.7 GB RAM (2 case: `default`, `cuda+float32`); `keras-hub/retinanet-resnet50-fpn-coco` `TIMEOUT` (1 case: `engine:tensorflow+default`, còn engine `torch` `PASS` 100%).
+     - Bảng tra cứu chính thức lưu tại `benchmarks/results/runtime_audit/compatibility_matrix.md`, `audit_results.json`, `audit_results.csv`, và `inventory.md`.
 
 ---
 

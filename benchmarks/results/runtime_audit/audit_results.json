@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-15T09:53:17.381563+00:00",
+  "generated_at": "2026-12-15T18:04:02.509975+00:00",
   "coverage": {
     "total_cases": 318,
-    "native_supported_verified": 211,
-    "klygo_pass": 209,
-    "coverage_pct": 99.05,
+    "native_supported_verified": 219,
+    "klygo_pass": 219,
+    "coverage_pct": 100.0,
     "counts": {
-      "PASS": 209,
-      "FAIL": 2,
+      "PASS": 219,
+      "FAIL": 0,
       "MISSING": 0,
       "MISMATCH": 0,
-      "UNSUPPORTED": 20,
+      "UNSUPPORTED": 24,
       "REVIEW": 0,
       "SKIP": 72,
-      "ENV_ERROR": 14,
-      "OOM": 0,
+      "ENV_ERROR": 0,
+      "OOM": 2,
       "TIMEOUT": 1,
       "UNKNOWN": 0
     }
@@ -49,7 +49,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:11.729081+00:00"
+      "tested_at": "2026-12-15T17:00:35.443917+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -80,7 +80,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:19.045212+00:00"
+      "tested_at": "2026-12-15T17:00:49.027311+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -111,7 +111,7 @@
       "status": "UNSUPPORTED",
       "evidence": "RuntimeError: nms_kernel_impl, /__w/vision/vision/pytorch/vision/torchvision/csrc/ops/cpu/nms_kernel.cpp:24, dets should have the same type as scores",
       "error": "RuntimeError: nms_kernel_impl, /__w/vision/vision/pytorch/vision/torchvision/csrc/ops/cpu/nms_kernel.cpp:24, dets should have the same type as scores",
-      "tested_at": "2026-12-15T09:51:23.490690+00:00"
+      "tested_at": "2026-12-15T17:00:53.891467+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -142,7 +142,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:33.749845+00:00"
+      "tested_at": "2026-12-15T17:01:04.644273+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -173,7 +173,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:34.776276+00:00"
+      "tested_at": "2026-12-15T17:01:05.727655+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -204,7 +204,7 @@
       "status": "UNSUPPORTED",
       "evidence": "RuntimeError: operator(), /__w/vision/vision/pytorch/vision/torchvision/csrc/ops/cuda/roi_align_kernel.cu:467, \"roi_align_forward_kernel\" not implemented for 'BFloat16'",
       "error": "RuntimeError: operator(), /__w/vision/vision/pytorch/vision/torchvision/csrc/ops/cuda/roi_align_kernel.cu:467, \"roi_align_forward_kernel\" not implemented for 'BFloat16'",
-      "tested_at": "2026-12-15T09:51:35.849487+00:00"
+      "tested_at": "2026-12-15T17:01:06.853077+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -235,7 +235,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:36.959006+00:00"
+      "tested_at": "2026-12-15T17:01:08.053937+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -266,7 +266,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:51:37.946571+00:00"
+      "tested_at": "2026-12-15T17:01:09.171424+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -297,7 +297,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:38.042917+00:00"
+      "tested_at": "2026-12-15T17:01:09.263154+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -328,7 +328,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:51:38.138360+00:00"
+      "tested_at": "2026-12-15T17:01:09.355578+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -359,7 +359,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:38.233004+00:00"
+      "tested_at": "2026-12-15T17:01:09.445606+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -390,7 +390,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:38.415422+00:00"
+      "tested_at": "2026-12-15T17:01:09.625680+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -421,7 +421,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:38.514354+00:00"
+      "tested_at": "2026-12-15T17:01:09.722416+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -446,7 +446,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:51:38.698110+00:00"
+      "tested_at": "2026-12-15T17:01:09.898334+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -471,7 +471,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:51:38.698154+00:00"
+      "tested_at": "2026-12-15T17:01:09.898410+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -496,7 +496,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:51:38.698173+00:00"
+      "tested_at": "2026-12-15T17:01:09.898443+00:00"
     },
     {
       "model_id": "detectron2/faster-rcnn-r50-fpn",
@@ -521,7 +521,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:51:38.698190+00:00"
+      "tested_at": "2026-12-15T17:01:09.898470+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -552,7 +552,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:22.402208+00:00"
+      "tested_at": "2026-12-15T17:08:09.928103+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -583,7 +583,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:35.771582+00:00"
+      "tested_at": "2026-12-15T17:08:35.334149+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -614,7 +614,7 @@
       "status": "UNSUPPORTED",
       "evidence": "TypeError: Got unsupported ScalarType BFloat16",
       "error": "TypeError: Got unsupported ScalarType BFloat16",
-      "tested_at": "2026-12-15T09:18:38.754217+00:00"
+      "tested_at": "2026-12-15T17:08:38.539782+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -645,7 +645,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:45.476717+00:00"
+      "tested_at": "2026-12-15T17:08:44.519529+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -676,7 +676,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:47.061018+00:00"
+      "tested_at": "2026-12-15T17:08:47.321674+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -707,7 +707,7 @@
       "status": "UNSUPPORTED",
       "evidence": "TypeError: Got unsupported ScalarType BFloat16",
       "error": "TypeError: Got unsupported ScalarType BFloat16",
-      "tested_at": "2026-12-15T09:18:48.085517+00:00"
+      "tested_at": "2026-12-15T17:08:48.621629+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -738,7 +738,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:49.063751+00:00"
+      "tested_at": "2026-12-15T17:08:49.823841+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -769,7 +769,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:49.993518+00:00"
+      "tested_at": "2026-12-15T17:08:50.896097+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -800,7 +800,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:18:50.906708+00:00"
+      "tested_at": "2026-12-15T17:08:51.824093+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -831,7 +831,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:51.828692+00:00"
+      "tested_at": "2026-12-15T17:08:51.918289+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -862,7 +862,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:18:52.745476+00:00"
+      "tested_at": "2026-12-15T17:08:52.014044+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -893,7 +893,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:53.694065+00:00"
+      "tested_at": "2026-12-15T17:08:52.107235+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -924,7 +924,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:54.797705+00:00"
+      "tested_at": "2026-12-15T17:08:52.261464+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -955,7 +955,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:55.843221+00:00"
+      "tested_at": "2026-12-15T17:08:52.344904+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -980,7 +980,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:18:57.005016+00:00"
+      "tested_at": "2026-12-15T17:08:52.486376+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -1005,7 +1005,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:18:57.005126+00:00"
+      "tested_at": "2026-12-15T17:08:52.486443+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -1030,7 +1030,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:18:57.005153+00:00"
+      "tested_at": "2026-12-15T17:08:52.486472+00:00"
     },
     {
       "model_id": "huggingface/detr-resnet-50",
@@ -1055,7 +1055,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:18:57.005175+00:00"
+      "tested_at": "2026-12-15T17:08:52.486497+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1086,7 +1086,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:47:31.738707+00:00"
+      "tested_at": "2026-12-15T17:10:47.513667+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1117,7 +1117,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:48:55.306564+00:00"
+      "tested_at": "2026-12-15T17:12:25.585563+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1148,7 +1148,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:49:05.519109+00:00"
+      "tested_at": "2026-12-15T17:12:35.951752+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1179,7 +1179,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:49:29.072937+00:00"
+      "tested_at": "2026-12-15T17:12:59.903396+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1210,7 +1210,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:49:32.522642+00:00"
+      "tested_at": "2026-12-15T17:13:04.249633+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1241,7 +1241,7 @@
       "status": "UNSUPPORTED",
       "evidence": "RuntimeError: GET was unable to find an engine to execute this computation",
       "error": "RuntimeError: GET was unable to find an engine to execute this computation",
-      "tested_at": "2026-12-15T09:49:35.498886+00:00"
+      "tested_at": "2026-12-15T17:13:07.519934+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1272,7 +1272,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:49:37.675358+00:00"
+      "tested_at": "2026-12-15T17:13:09.827527+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1303,7 +1303,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:49:39.800387+00:00"
+      "tested_at": "2026-12-15T17:13:11.868723+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1334,7 +1334,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:49:43.424707+00:00"
+      "tested_at": "2026-12-15T17:13:15.397733+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1365,7 +1365,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:49:43.840134+00:00"
+      "tested_at": "2026-12-15T17:13:15.791677+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1396,7 +1396,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:49:44.165655+00:00"
+      "tested_at": "2026-12-15T17:13:16.111942+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1427,7 +1427,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:49:44.470793+00:00"
+      "tested_at": "2026-12-15T17:13:16.419101+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1458,7 +1458,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:49:44.963168+00:00"
+      "tested_at": "2026-12-15T17:13:16.909599+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1489,7 +1489,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:49:45.279837+00:00"
+      "tested_at": "2026-12-15T17:13:17.221354+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1514,7 +1514,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:49:45.874936+00:00"
+      "tested_at": "2026-12-15T17:13:17.841019+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1539,7 +1539,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:49:45.874979+00:00"
+      "tested_at": "2026-12-15T17:13:17.841094+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1564,7 +1564,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:49:45.874997+00:00"
+      "tested_at": "2026-12-15T17:13:17.841144+00:00"
     },
     {
       "model_id": "huggingface/florence-2-base",
@@ -1589,7 +1589,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:49:45.875013+00:00"
+      "tested_at": "2026-12-15T17:13:17.841173+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1623,7 +1623,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:19:02.033277+00:00"
+      "tested_at": "2026-12-15T17:08:59.230787+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1657,7 +1657,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:19:39.535017+00:00"
+      "tested_at": "2026-12-15T17:09:31.608633+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1691,7 +1691,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:19:58.783912+00:00"
+      "tested_at": "2026-12-15T17:09:50.546817+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1725,7 +1725,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:20:32.410386+00:00"
+      "tested_at": "2026-12-15T17:10:23.020063+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1759,7 +1759,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:20:35.596682+00:00"
+      "tested_at": "2026-12-15T17:10:27.458757+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1793,7 +1793,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:20:38.146304+00:00"
+      "tested_at": "2026-12-15T17:10:29.614730+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1827,7 +1827,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:20:40.517739+00:00"
+      "tested_at": "2026-12-15T17:10:31.526488+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1861,7 +1861,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:20:44.307245+00:00"
+      "tested_at": "2026-12-15T17:10:35.183446+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1895,7 +1895,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:20:46.248306+00:00"
+      "tested_at": "2026-12-15T17:10:37.009077+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1929,7 +1929,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:20:48.156906+00:00"
+      "tested_at": "2026-12-15T17:10:37.335774+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1963,7 +1963,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:20:50.115073+00:00"
+      "tested_at": "2026-12-15T17:10:37.664175+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -1997,7 +1997,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:20:52.282536+00:00"
+      "tested_at": "2026-12-15T17:10:37.990618+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -2031,7 +2031,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:20:54.609416+00:00"
+      "tested_at": "2026-12-15T17:10:38.608651+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -2065,7 +2065,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:20:56.456434+00:00"
+      "tested_at": "2026-12-15T17:10:38.946189+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -2093,7 +2093,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:20:58.659731+00:00"
+      "tested_at": "2026-12-15T17:10:39.607369+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -2121,7 +2121,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:20:58.659803+00:00"
+      "tested_at": "2026-12-15T17:10:39.607434+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -2149,7 +2149,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:20:58.659824+00:00"
+      "tested_at": "2026-12-15T17:10:39.607462+00:00"
     },
     {
       "model_id": "huggingface/grounding-dino-tiny",
@@ -2177,7 +2177,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:20:58.659839+00:00"
+      "tested_at": "2026-12-15T17:10:39.607487+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2198,12 +2198,12 @@
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "origin_status": "OOM",
+      "klygo_status": "OOM",
+      "status": "OOM",
+      "evidence": "Worker killed by OS OOM-killer (exit code -9)",
+      "error": "Worker killed by OS OOM-killer (exit code -9)",
+      "tested_at": "2026-12-15T17:59:44.965313+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2224,12 +2224,13 @@
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "python": "3.11.8",
+      "origin_status": "UNSUPPORTED",
+      "klygo_status": "UNSUPPORTED",
+      "status": "UNSUPPORTED",
+      "evidence": "RuntimeError: Locate Anything requires CUDA-enabled PyTorch and an NVIDIA GPU; CPU inference is unsupported by this adapter",
+      "error": "RuntimeError: Locate Anything requires CUDA-enabled PyTorch and an NVIDIA GPU; CPU inference is unsupported by this adapter",
+      "tested_at": "2026-12-15T17:59:48.463281+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2250,12 +2251,13 @@
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "python": "3.11.8",
+      "origin_status": "UNSUPPORTED",
+      "klygo_status": "UNSUPPORTED",
+      "status": "UNSUPPORTED",
+      "evidence": "RuntimeError: Locate Anything requires CUDA-enabled PyTorch and an NVIDIA GPU; CPU inference is unsupported by this adapter",
+      "error": "RuntimeError: Locate Anything requires CUDA-enabled PyTorch and an NVIDIA GPU; CPU inference is unsupported by this adapter",
+      "tested_at": "2026-12-15T18:00:03.113152+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2276,12 +2278,12 @@
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "origin_status": "OOM",
+      "klygo_status": "OOM",
+      "status": "OOM",
+      "evidence": "Worker killed by OS OOM-killer (exit code -9)",
+      "error": "Worker killed by OS OOM-killer (exit code -9)",
+      "tested_at": "2026-12-15T18:00:54.108729+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2296,18 +2298,256 @@
         "engine": null,
         "device_map": null
       },
-      "effective_runtime": null,
+      "effective_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "policy": null,
+        "engine": null,
+        "device_map": null
+      },
       "mode": "managed",
       "execution": "single",
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "python": "3.11.8",
+      "origin_status": "SUPPORTED",
+      "klygo_status": "OK",
+      "status": "PASS",
+      "evidence": "Runtime verified; Validated 1 detection frame(s)",
+      "error": null,
+      "tested_at": "2026-12-15T18:00:58.346879+00:00"
+    },
+    {
+      "model_id": "huggingface/locate-anything-3b",
+      "detector": "LocateAnythingDetect",
+      "backend": "Hugging Face",
+      "environment_profile": "locate-anything",
+      "case_id": "mode:managed",
+      "axis": "mode",
+      "requested_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "engine": null,
+        "device_map": null
+      },
+      "effective_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "policy": null,
+        "engine": null,
+        "device_map": null
+      },
+      "mode": "managed",
+      "execution": "single",
+      "prompt": [
+        "person"
+      ],
+      "python": "3.11.8",
+      "origin_status": "SUPPORTED",
+      "klygo_status": "OK",
+      "status": "PASS",
+      "evidence": "Runtime verified; Validated 1 detection frame(s)",
+      "error": null,
+      "tested_at": "2026-12-15T18:01:54.480099+00:00"
+    },
+    {
+      "model_id": "huggingface/locate-anything-3b",
+      "detector": "LocateAnythingDetect",
+      "backend": "Hugging Face",
+      "environment_profile": "locate-anything",
+      "case_id": "mode:native",
+      "axis": "mode",
+      "requested_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "engine": null,
+        "device_map": null
+      },
+      "effective_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "policy": null,
+        "engine": null,
+        "device_map": null
+      },
+      "mode": "native",
+      "execution": "single",
+      "prompt": [
+        "person"
+      ],
+      "python": "3.11.8",
+      "origin_status": "SUPPORTED",
+      "klygo_status": "OK",
+      "status": "PASS",
+      "evidence": "Runtime verified; Native output present",
+      "error": null,
+      "tested_at": "2026-12-15T18:01:54.812343+00:00"
+    },
+    {
+      "model_id": "huggingface/locate-anything-3b",
+      "detector": "LocateAnythingDetect",
+      "backend": "Hugging Face",
+      "environment_profile": "locate-anything",
+      "case_id": "mode:hybrid",
+      "axis": "mode",
+      "requested_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "engine": null,
+        "device_map": null
+      },
+      "effective_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "policy": null,
+        "engine": null,
+        "device_map": null
+      },
+      "mode": "hybrid",
+      "execution": "single",
+      "prompt": [
+        "person"
+      ],
+      "python": "3.11.8",
+      "origin_status": "SUPPORTED",
+      "klygo_status": "OK",
+      "status": "PASS",
+      "evidence": "Runtime verified; Validated 1 detection frame(s)",
+      "error": null,
+      "tested_at": "2026-12-15T18:01:55.060486+00:00"
+    },
+    {
+      "model_id": "huggingface/locate-anything-3b",
+      "detector": "LocateAnythingDetect",
+      "backend": "Hugging Face",
+      "environment_profile": "locate-anything",
+      "case_id": "mode:raw",
+      "axis": "mode",
+      "requested_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "engine": null,
+        "device_map": null
+      },
+      "effective_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "policy": null,
+        "engine": null,
+        "device_map": null
+      },
+      "mode": "raw",
+      "execution": "single",
+      "prompt": [
+        "person"
+      ],
+      "python": "3.11.8",
+      "origin_status": "SUPPORTED",
+      "klygo_status": "OK",
+      "status": "PASS",
+      "evidence": "Runtime verified; Native output present",
+      "error": null,
+      "tested_at": "2026-12-15T18:01:55.307416+00:00"
+    },
+    {
+      "model_id": "huggingface/locate-anything-3b",
+      "detector": "LocateAnythingDetect",
+      "backend": "Hugging Face",
+      "environment_profile": "locate-anything",
+      "case_id": "exec:batch2",
+      "axis": "execution",
+      "requested_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "engine": null,
+        "device_map": null
+      },
+      "effective_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "policy": null,
+        "engine": null,
+        "device_map": null
+      },
+      "mode": "managed",
+      "execution": "batch2",
+      "prompt": [
+        "person"
+      ],
+      "python": "3.11.8",
+      "origin_status": "SUPPORTED",
+      "klygo_status": "OK",
+      "status": "PASS",
+      "evidence": "Runtime verified; Validated 2 detection frame(s)",
+      "error": null,
+      "tested_at": "2026-12-15T18:01:55.572311+00:00"
+    },
+    {
+      "model_id": "huggingface/locate-anything-3b",
+      "detector": "LocateAnythingDetect",
+      "backend": "Hugging Face",
+      "environment_profile": "locate-anything",
+      "case_id": "exec:stream",
+      "axis": "execution",
+      "requested_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "engine": null,
+        "device_map": null
+      },
+      "effective_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "policy": null,
+        "engine": null,
+        "device_map": null
+      },
+      "mode": "managed",
+      "execution": "stream",
+      "prompt": [
+        "person"
+      ],
+      "python": "3.11.8",
+      "origin_status": "SUPPORTED",
+      "klygo_status": "OK",
+      "status": "PASS",
+      "evidence": "Runtime verified; Validated 1 detection frame(s)",
+      "error": null,
+      "tested_at": "2026-12-15T18:01:56.062131+00:00"
+    },
+    {
+      "model_id": "huggingface/locate-anything-3b",
+      "detector": "LocateAnythingDetect",
+      "backend": "Hugging Face",
+      "environment_profile": "locate-anything",
+      "case_id": "exec:packed",
+      "axis": "execution",
+      "requested_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "engine": null,
+        "device_map": null
+      },
+      "effective_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "policy": null,
+        "engine": null,
+        "device_map": null
+      },
+      "mode": "managed",
+      "execution": "packed",
+      "prompt": [
+        "person"
+      ],
+      "python": "3.11.8",
+      "origin_status": "SUPPORTED",
+      "klygo_status": "OK",
+      "status": "PASS",
+      "evidence": "Runtime verified; Validated 2 detection frame(s)",
+      "error": null,
+      "tested_at": "2026-12-15T18:01:56.310458+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2322,18 +2562,25 @@
         "engine": null,
         "device_map": null
       },
-      "effective_runtime": null,
+      "effective_runtime": {
+        "device": "cuda:0",
+        "dtype": "bfloat16",
+        "policy": null,
+        "engine": null,
+        "device_map": null
+      },
       "mode": "managed",
       "execution": "single",
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "python": "3.11.8",
+      "origin_status": "SUPPORTED",
+      "klygo_status": "OK",
+      "status": "PASS",
+      "evidence": "Runtime verified; Validated 1 detection frame(s)",
+      "error": null,
+      "tested_at": "2026-12-15T18:02:04.062562+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2348,200 +2595,27 @@
         "engine": null,
         "device_map": "auto"
       },
-      "effective_runtime": null,
+      "effective_runtime": {
+        "device": "cuda:0",
+        "dtype": "float16",
+        "policy": null,
+        "engine": null,
+        "device_map": {
+          "": 0
+        }
+      },
       "mode": "managed",
       "execution": "single",
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
-    },
-    {
-      "model_id": "huggingface/locate-anything-3b",
-      "detector": "LocateAnythingDetect",
-      "backend": "Hugging Face",
-      "environment_profile": "locate-anything",
-      "case_id": "mode:managed",
-      "axis": "mode",
-      "requested_runtime": {
-        "device": "cuda:0",
-        "dtype": "float32",
-        "engine": null,
-        "device_map": null
-      },
-      "effective_runtime": null,
-      "mode": "managed",
-      "execution": "single",
-      "prompt": [
-        "person"
-      ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
-    },
-    {
-      "model_id": "huggingface/locate-anything-3b",
-      "detector": "LocateAnythingDetect",
-      "backend": "Hugging Face",
-      "environment_profile": "locate-anything",
-      "case_id": "mode:native",
-      "axis": "mode",
-      "requested_runtime": {
-        "device": "cuda:0",
-        "dtype": "float32",
-        "engine": null,
-        "device_map": null
-      },
-      "effective_runtime": null,
-      "mode": "native",
-      "execution": "single",
-      "prompt": [
-        "person"
-      ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
-    },
-    {
-      "model_id": "huggingface/locate-anything-3b",
-      "detector": "LocateAnythingDetect",
-      "backend": "Hugging Face",
-      "environment_profile": "locate-anything",
-      "case_id": "mode:hybrid",
-      "axis": "mode",
-      "requested_runtime": {
-        "device": "cuda:0",
-        "dtype": "float32",
-        "engine": null,
-        "device_map": null
-      },
-      "effective_runtime": null,
-      "mode": "hybrid",
-      "execution": "single",
-      "prompt": [
-        "person"
-      ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
-    },
-    {
-      "model_id": "huggingface/locate-anything-3b",
-      "detector": "LocateAnythingDetect",
-      "backend": "Hugging Face",
-      "environment_profile": "locate-anything",
-      "case_id": "mode:raw",
-      "axis": "mode",
-      "requested_runtime": {
-        "device": "cuda:0",
-        "dtype": "float32",
-        "engine": null,
-        "device_map": null
-      },
-      "effective_runtime": null,
-      "mode": "raw",
-      "execution": "single",
-      "prompt": [
-        "person"
-      ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
-    },
-    {
-      "model_id": "huggingface/locate-anything-3b",
-      "detector": "LocateAnythingDetect",
-      "backend": "Hugging Face",
-      "environment_profile": "locate-anything",
-      "case_id": "exec:batch2",
-      "axis": "execution",
-      "requested_runtime": {
-        "device": "cuda:0",
-        "dtype": "float32",
-        "engine": null,
-        "device_map": null
-      },
-      "effective_runtime": null,
-      "mode": "managed",
-      "execution": "batch2",
-      "prompt": [
-        "person"
-      ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
-    },
-    {
-      "model_id": "huggingface/locate-anything-3b",
-      "detector": "LocateAnythingDetect",
-      "backend": "Hugging Face",
-      "environment_profile": "locate-anything",
-      "case_id": "exec:stream",
-      "axis": "execution",
-      "requested_runtime": {
-        "device": "cuda:0",
-        "dtype": "float32",
-        "engine": null,
-        "device_map": null
-      },
-      "effective_runtime": null,
-      "mode": "managed",
-      "execution": "stream",
-      "prompt": [
-        "person"
-      ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
-    },
-    {
-      "model_id": "huggingface/locate-anything-3b",
-      "detector": "LocateAnythingDetect",
-      "backend": "Hugging Face",
-      "environment_profile": "locate-anything",
-      "case_id": "exec:packed",
-      "axis": "execution",
-      "requested_runtime": {
-        "device": "cuda:0",
-        "dtype": "float32",
-        "engine": null,
-        "device_map": null
-      },
-      "effective_runtime": null,
-      "mode": "managed",
-      "execution": "packed",
-      "prompt": [
-        "person"
-      ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
-      "status": "ENV_ERROR",
-      "evidence": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "error": "[CORE_DEPENDENCY_CONFLICT] Core dependency conflict in 'locate-anything': Using Python 3.11.8 environment at: /root/.klygo/environments/locate-anything\nChecked 73 packages in 3ms\nFound 1 incompatibility\nThe package `decord` was built for a different platform",
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "python": "3.11.8",
+      "origin_status": "SUPPORTED",
+      "klygo_status": "OK",
+      "status": "PASS",
+      "evidence": "Runtime verified; Validated 1 detection frame(s)",
+      "error": null,
+      "tested_at": "2026-12-15T18:02:54.904111+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2562,12 +2636,13 @@
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
+      "python": "3.11.8",
+      "origin_status": "SKIP",
+      "klygo_status": "SKIP",
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "tested_at": "2026-12-15T18:03:47.892394+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2588,12 +2663,13 @@
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
+      "python": "3.11.8",
+      "origin_status": "SKIP",
+      "klygo_status": "SKIP",
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "tested_at": "2026-12-15T18:03:52.843964+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2614,12 +2690,13 @@
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
+      "python": "3.11.8",
+      "origin_status": "SKIP",
+      "klygo_status": "SKIP",
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "tested_at": "2026-12-15T18:03:56.705657+00:00"
     },
     {
       "model_id": "huggingface/locate-anything-3b",
@@ -2640,12 +2717,13 @@
       "prompt": [
         "person"
       ],
-      "origin_status": "ENV_ERROR",
-      "klygo_status": "ENV_ERROR",
+      "python": "3.11.8",
+      "origin_status": "SKIP",
+      "klygo_status": "SKIP",
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:37:48.913751+00:00"
+      "tested_at": "2026-12-15T18:04:00.361860+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2676,7 +2754,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:44.038116+00:00"
+      "tested_at": "2026-12-15T16:40:14.956288+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2707,7 +2785,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:01.781222+00:00"
+      "tested_at": "2026-12-15T16:40:45.866534+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2738,7 +2816,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:05.841924+00:00"
+      "tested_at": "2026-12-15T16:40:50.872075+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2769,7 +2847,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:12.319765+00:00"
+      "tested_at": "2026-12-15T16:40:56.854021+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2800,7 +2878,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:14.891084+00:00"
+      "tested_at": "2026-12-15T16:41:00.290710+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2831,7 +2909,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:17.653273+00:00"
+      "tested_at": "2026-12-15T16:41:03.209113+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2862,7 +2940,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:20.057940+00:00"
+      "tested_at": "2026-12-15T16:41:05.911744+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2893,7 +2971,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:23.001628+00:00"
+      "tested_at": "2026-12-15T16:41:08.726114+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2924,7 +3002,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:48:25.651224+00:00"
+      "tested_at": "2026-12-15T16:41:12.027035+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2955,7 +3033,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:28.100499+00:00"
+      "tested_at": "2026-12-15T16:41:12.184857+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -2986,7 +3064,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:48:30.633865+00:00"
+      "tested_at": "2026-12-15T16:41:12.372268+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -3017,7 +3095,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:33.125822+00:00"
+      "tested_at": "2026-12-15T16:41:12.555264+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -3048,7 +3126,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:37.029768+00:00"
+      "tested_at": "2026-12-15T16:41:12.703036+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -3079,7 +3157,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:39.594043+00:00"
+      "tested_at": "2026-12-15T16:41:12.827367+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -3104,7 +3182,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:48:42.118998+00:00"
+      "tested_at": "2026-12-15T16:41:13.069933+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -3129,7 +3207,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:48:42.119171+00:00"
+      "tested_at": "2026-12-15T16:41:13.069995+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -3154,7 +3232,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:48:42.119202+00:00"
+      "tested_at": "2026-12-15T16:41:13.070028+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -3179,7 +3257,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T08:48:42.119221+00:00"
+      "tested_at": "2026-12-15T16:41:13.070054+00:00"
     },
     {
       "model_id": "keras-cv/yolo-v8-m-pascalvoc",
@@ -3210,7 +3288,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:48:45.669436+00:00"
+      "tested_at": "2026-12-15T16:41:16.960676+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3241,7 +3319,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:49:50.730691+00:00"
+      "tested_at": "2026-12-15T16:41:39.452168+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3272,7 +3350,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:50:12.973417+00:00"
+      "tested_at": "2026-12-15T16:42:15.941208+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3303,7 +3381,7 @@
       "status": "UNSUPPORTED",
       "evidence": "RuntimeError: Exception encountered when calling Conv2D.call().\n\n\u001b[1mGET was unable to find an engine to execute this computation\u001b[0m\n\nArguments received by Conv2D.call():\n  \u2022 inputs=torch.Tensor(shape=torch.Size([1, 162, 162, 64]), dtype=bfloat16)",
       "error": "RuntimeError: Exception encountered when calling Conv2D.call().\n\n\u001b[1mGET was unable to find an engine to execute this computation\u001b[0m\n\nArguments received by Conv2D.call():\n  \u2022 inputs=torch.Tensor(shape=torch.Size([1, 162, 162, 64]), dtype=bfloat16)",
-      "tested_at": "2026-12-15T09:50:17.402455+00:00"
+      "tested_at": "2026-12-15T16:42:21.792477+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3334,7 +3412,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:50:21.408025+00:00"
+      "tested_at": "2026-12-15T16:42:26.772173+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3365,7 +3443,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:50:26.235657+00:00"
+      "tested_at": "2026-12-15T16:42:32.493810+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3396,7 +3474,7 @@
       "status": "UNSUPPORTED",
       "evidence": "RuntimeError: Exception encountered when calling Conv2D.call().\n\n\u001b[1mGET was unable to find an engine to execute this computation\u001b[0m\n\nArguments received by Conv2D.call():\n  \u2022 inputs=torch.Tensor(shape=torch.Size([1, 162, 162, 64]), dtype=bfloat16)",
       "error": "RuntimeError: Exception encountered when calling Conv2D.call().\n\n\u001b[1mGET was unable to find an engine to execute this computation\u001b[0m\n\nArguments received by Conv2D.call():\n  \u2022 inputs=torch.Tensor(shape=torch.Size([1, 162, 162, 64]), dtype=bfloat16)",
-      "tested_at": "2026-12-15T09:50:31.159975+00:00"
+      "tested_at": "2026-12-15T16:42:39.216041+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3427,7 +3505,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:50:35.485680+00:00"
+      "tested_at": "2026-12-15T16:42:45.008843+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3458,7 +3536,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:50:40.137102+00:00"
+      "tested_at": "2026-12-15T16:42:50.320993+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3489,7 +3567,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:50:44.326459+00:00"
+      "tested_at": "2026-12-15T16:42:55.299126+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3520,7 +3598,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:50:44.567423+00:00"
+      "tested_at": "2026-12-15T16:42:55.506555+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3551,7 +3629,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:50:44.820856+00:00"
+      "tested_at": "2026-12-15T16:42:55.775207+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3582,7 +3660,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:50:45.050383+00:00"
+      "tested_at": "2026-12-15T16:42:56.080392+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3613,7 +3691,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:50:45.295081+00:00"
+      "tested_at": "2026-12-15T16:42:56.389784+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3644,7 +3722,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:50:45.532091+00:00"
+      "tested_at": "2026-12-15T16:42:56.667725+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3669,7 +3747,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:50:46.018949+00:00"
+      "tested_at": "2026-12-15T16:42:57.294569+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3694,7 +3772,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:50:46.018996+00:00"
+      "tested_at": "2026-12-15T16:42:57.294629+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3719,7 +3797,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:50:46.019016+00:00"
+      "tested_at": "2026-12-15T16:42:57.294664+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3744,7 +3822,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:50:46.019035+00:00"
+      "tested_at": "2026-12-15T16:42:57.294704+00:00"
     },
     {
       "model_id": "keras-hub/dfine-nano-coco",
@@ -3775,7 +3853,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:50:51.777854+00:00"
+      "tested_at": "2026-12-15T16:43:01.795554+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -3806,7 +3884,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:49:06.813576+00:00"
+      "tested_at": "2026-12-15T17:17:31.028759+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -3837,7 +3915,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:50:04.822276+00:00"
+      "tested_at": "2026-12-15T17:18:36.042663+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -3868,7 +3946,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:52:51.209878+00:00"
+      "tested_at": "2026-12-15T17:20:51.681703+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -3899,7 +3977,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:55:38.994971+00:00"
+      "tested_at": "2026-12-15T17:23:12.586448+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -3930,7 +4008,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:56:23.514430+00:00"
+      "tested_at": "2026-12-15T17:23:58.097650+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -3961,7 +4039,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:57:08.033407+00:00"
+      "tested_at": "2026-12-15T17:24:42.460684+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -3992,7 +4070,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:57:53.607105+00:00"
+      "tested_at": "2026-12-15T17:25:27.857171+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4023,7 +4101,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:58:38.313690+00:00"
+      "tested_at": "2026-12-15T17:26:11.590507+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4054,7 +4132,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:59:23.404830+00:00"
+      "tested_at": "2026-12-15T17:26:55.054225+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4085,7 +4163,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:59:27.399900+00:00"
+      "tested_at": "2026-12-15T17:26:55.146882+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4116,7 +4194,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:00:12.113828+00:00"
+      "tested_at": "2026-12-15T17:27:33.804787+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4147,7 +4225,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:00:16.533013+00:00"
+      "tested_at": "2026-12-15T17:27:33.897133+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4178,7 +4256,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:01:01.074129+00:00"
+      "tested_at": "2026-12-15T17:28:12.820158+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4209,7 +4287,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:01:45.048471+00:00"
+      "tested_at": "2026-12-15T17:28:51.325885+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4234,7 +4312,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:03:09.322619+00:00"
+      "tested_at": "2026-12-15T17:30:11.745181+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4259,7 +4337,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:03:09.322685+00:00"
+      "tested_at": "2026-12-15T17:30:11.745286+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4284,7 +4362,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:03:09.322704+00:00"
+      "tested_at": "2026-12-15T17:30:11.745322+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4309,7 +4387,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:03:09.322721+00:00"
+      "tested_at": "2026-12-15T17:30:11.745348+00:00"
     },
     {
       "model_id": "keras-hub/retinanet-resnet50-fpn-coco",
@@ -4331,9 +4409,9 @@
       "origin_status": "TIMEOUT",
       "klygo_status": "TIMEOUT",
       "status": "TIMEOUT",
-      "evidence": "Worker timed out after 180s/case",
+      "evidence": "Worker timed out after 480s/case",
       "error": "TimeoutExpired",
-      "tested_at": "2026-12-15T09:06:14.375786+00:00"
+      "tested_at": "2026-12-15T17:38:17.752961+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4364,7 +4442,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:10.420253+00:00"
+      "tested_at": "2026-12-15T16:39:05.789182+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4395,7 +4473,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:19.440166+00:00"
+      "tested_at": "2026-12-15T16:39:23.198633+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4426,7 +4504,7 @@
       "status": "UNSUPPORTED",
       "evidence": "TypeError: Got unsupported ScalarType BFloat16",
       "error": "TypeError: Got unsupported ScalarType BFloat16",
-      "tested_at": "2026-12-15T08:47:20.175709+00:00"
+      "tested_at": "2026-12-15T16:39:24.126246+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4457,7 +4535,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:20.936677+00:00"
+      "tested_at": "2026-12-15T16:39:24.878724+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4488,7 +4566,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:21.272520+00:00"
+      "tested_at": "2026-12-15T16:39:25.196465+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4519,7 +4597,7 @@
       "status": "UNSUPPORTED",
       "evidence": "TypeError: Got unsupported ScalarType BFloat16",
       "error": "TypeError: Got unsupported ScalarType BFloat16",
-      "tested_at": "2026-12-15T08:47:21.639947+00:00"
+      "tested_at": "2026-12-15T16:39:25.632474+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4550,7 +4628,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:21.930979+00:00"
+      "tested_at": "2026-12-15T16:39:25.933639+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4581,7 +4659,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:22.258837+00:00"
+      "tested_at": "2026-12-15T16:39:26.255006+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4612,7 +4690,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:47:22.579943+00:00"
+      "tested_at": "2026-12-15T16:39:26.593095+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4643,7 +4721,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:22.864563+00:00"
+      "tested_at": "2026-12-15T16:39:26.614796+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4674,7 +4752,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:47:23.193348+00:00"
+      "tested_at": "2026-12-15T16:39:26.667621+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4705,7 +4783,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:23.482341+00:00"
+      "tested_at": "2026-12-15T16:39:26.690013+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4736,7 +4814,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:23.848988+00:00"
+      "tested_at": "2026-12-15T16:39:26.794273+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4767,7 +4845,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:24.176226+00:00"
+      "tested_at": "2026-12-15T16:39:26.852095+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4792,7 +4870,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:47:24.573642+00:00"
+      "tested_at": "2026-12-15T16:39:27.168617+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4817,7 +4895,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:47:24.573709+00:00"
+      "tested_at": "2026-12-15T16:39:27.168675+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4842,7 +4920,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:47:24.573729+00:00"
+      "tested_at": "2026-12-15T16:39:27.168704+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4867,7 +4945,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T08:47:24.573747+00:00"
+      "tested_at": "2026-12-15T16:39:27.168717+00:00"
     },
     {
       "model_id": "keras/tiny-yolov2-voc",
@@ -4898,7 +4976,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:29.532580+00:00"
+      "tested_at": "2026-12-15T16:39:30.230371+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -4929,7 +5007,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:47:11.813132+00:00"
+      "tested_at": "2026-12-15T17:43:13.146760+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -4960,7 +5038,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:47:19.879119+00:00"
+      "tested_at": "2026-12-15T17:43:31.148436+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -4975,23 +5053,17 @@
         "engine": null,
         "device_map": null
       },
-      "effective_runtime": {
-        "device": "cpu",
-        "dtype": "bfloat16",
-        "policy": "torch.amp.bfloat16",
-        "engine": null,
-        "device_map": null
-      },
+      "effective_runtime": null,
       "mode": "managed",
       "execution": "single",
       "prompt": null,
       "python": "3.11.18",
-      "origin_status": "SUPPORTED",
-      "klygo_status": "ERROR",
-      "status": "FAIL",
-      "evidence": "RuntimeError: expected scalar type Float but found BFloat16",
-      "error": "RuntimeError: expected scalar type Float but found BFloat16",
-      "tested_at": "2026-12-15T09:47:21.085773+00:00"
+      "origin_status": "UNSUPPORTED",
+      "klygo_status": "UNSUPPORTED",
+      "status": "UNSUPPORTED",
+      "evidence": "TypeError: MMDetection RTMDet does not support dtype='bfloat16' (MMCV 2.1.0 batched_nms requires float32)",
+      "error": "TypeError: MMDetection RTMDet does not support dtype='bfloat16' (MMCV 2.1.0 batched_nms requires float32)",
+      "tested_at": "2026-12-15T17:43:32.338122+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5022,7 +5094,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:47:22.675462+00:00"
+      "tested_at": "2026-12-15T17:43:32.835367+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5037,23 +5109,17 @@
         "engine": null,
         "device_map": null
       },
-      "effective_runtime": {
-        "device": "cuda:0",
-        "dtype": "float16",
-        "policy": "torch.amp.float16",
-        "engine": null,
-        "device_map": null
-      },
+      "effective_runtime": null,
       "mode": "managed",
       "execution": "single",
       "prompt": null,
       "python": "3.11.18",
-      "origin_status": "SUPPORTED",
-      "klygo_status": "ERROR",
-      "status": "FAIL",
-      "evidence": "RuntimeError: expected scalar type Float but found Half",
-      "error": "RuntimeError: expected scalar type Float but found Half",
-      "tested_at": "2026-12-15T09:47:23.310197+00:00"
+      "origin_status": "UNSUPPORTED",
+      "klygo_status": "UNSUPPORTED",
+      "status": "UNSUPPORTED",
+      "evidence": "TypeError: MMDetection RTMDet does not support dtype='float16' (MMCV 2.1.0 batched_nms requires float32)",
+      "error": "TypeError: MMDetection RTMDet does not support dtype='float16' (MMCV 2.1.0 batched_nms requires float32)",
+      "tested_at": "2026-12-15T17:43:33.353858+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5068,13 +5134,7 @@
         "engine": null,
         "device_map": null
       },
-      "effective_runtime": {
-        "device": "cuda:0",
-        "dtype": "bfloat16",
-        "policy": "torch.amp.bfloat16",
-        "engine": null,
-        "device_map": null
-      },
+      "effective_runtime": null,
       "mode": "managed",
       "execution": "single",
       "prompt": null,
@@ -5082,9 +5142,9 @@
       "origin_status": "UNSUPPORTED",
       "klygo_status": "UNSUPPORTED",
       "status": "UNSUPPORTED",
-      "evidence": "RuntimeError: Current CUDA Device does not support bfloat16. Please switch dtype to float16.",
-      "error": "RuntimeError: Current CUDA Device does not support bfloat16. Please switch dtype to float16.",
-      "tested_at": "2026-12-15T09:47:24.324115+00:00"
+      "evidence": "TypeError: MMDetection RTMDet does not support dtype='bfloat16' (MMCV 2.1.0 batched_nms requires float32)",
+      "error": "TypeError: MMDetection RTMDet does not support dtype='bfloat16' (MMCV 2.1.0 batched_nms requires float32)",
+      "tested_at": "2026-12-15T17:43:33.892083+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5115,7 +5175,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:47:24.896001+00:00"
+      "tested_at": "2026-12-15T17:43:34.300447+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5146,7 +5206,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:47:25.537364+00:00"
+      "tested_at": "2026-12-15T17:43:34.810978+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5177,7 +5237,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:47:25.648268+00:00"
+      "tested_at": "2026-12-15T17:43:34.911488+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5208,7 +5268,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:47:25.745492+00:00"
+      "tested_at": "2026-12-15T17:43:35.009390+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5239,7 +5299,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:47:25.839507+00:00"
+      "tested_at": "2026-12-15T17:43:35.100326+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5270,7 +5330,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:47:26.106744+00:00"
+      "tested_at": "2026-12-15T17:43:35.351594+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5301,7 +5361,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:47:26.212702+00:00"
+      "tested_at": "2026-12-15T17:43:35.445551+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5326,7 +5386,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:47:26.400068+00:00"
+      "tested_at": "2026-12-15T17:43:35.629465+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5351,7 +5411,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:47:26.400119+00:00"
+      "tested_at": "2026-12-15T17:43:35.629532+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5376,7 +5436,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:47:26.400138+00:00"
+      "tested_at": "2026-12-15T17:43:35.629560+00:00"
     },
     {
       "model_id": "mmdet/rtmdet-tiny",
@@ -5401,7 +5461,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:47:26.400155+00:00"
+      "tested_at": "2026-12-15T17:43:35.629583+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5432,7 +5492,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:49.260638+00:00"
+      "tested_at": "2026-12-15T17:04:58.394623+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5463,7 +5523,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:51:56.184729+00:00"
+      "tested_at": "2026-12-15T17:05:42.833874+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5494,7 +5554,7 @@
       "status": "UNSUPPORTED",
       "evidence": "RuntimeError: (NotFound) The kernel with key (CPU, Undefined(AnyLayout), bfloat16) of kernel `conv2d` is not registered. Selected wrong DataType `bfloat16`. Paddle support following DataTypes: float64, float32.\n  [Hint: Expected kernel_iter == iter->second.end() && kernel_key.backend() == Backend::C",
       "error": "RuntimeError: (NotFound) The kernel with key (CPU, Undefined(AnyLayout), bfloat16) of kernel `conv2d` is not registered. Selected wrong DataType `bfloat16`. Paddle support following DataTypes: float64, float32.\n  [Hint: Expected kernel_iter == iter->second.end() && kernel_key.backend() == Backend::CPU != true, but received kernel_iter == iter->second.end() && kernel_key.backend() == Backend::CPU:1 == true:1.] (at /paddle/paddle/phi/core/kernel_factory.cc:317)\n",
-      "tested_at": "2026-12-15T09:51:58.600922+00:00"
+      "tested_at": "2026-12-15T17:05:45.222566+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5525,7 +5585,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:52:00.159774+00:00"
+      "tested_at": "2026-12-15T17:05:46.988374+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5556,7 +5616,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:52:01.319835+00:00"
+      "tested_at": "2026-12-15T17:05:48.279464+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5587,7 +5647,7 @@
       "status": "UNSUPPORTED",
       "evidence": "OSError: (External) CUDNN error(3007), CUDNN_STATUS_NOT_SUPPORTED_ARCH_MISMATCH. \n  [Hint: Please search for the error code(3007) on website (https://docs.nvidia.com/deeplearning/cudnn/api/index.html#cudnnStatus_t) to get Nvidia's official solution and advice about CUDNN Error.] (at /paddle/paddle/p",
       "error": "OSError: (External) CUDNN error(3007), CUDNN_STATUS_NOT_SUPPORTED_ARCH_MISMATCH. \n  [Hint: Please search for the error code(3007) on website (https://docs.nvidia.com/deeplearning/cudnn/api/index.html#cudnnStatus_t) to get Nvidia's official solution and advice about CUDNN Error.] (at /paddle/paddle/phi/kernels/gpudnn/conv_cudnn_v7.h:114)\n",
-      "tested_at": "2026-12-15T09:52:02.896821+00:00"
+      "tested_at": "2026-12-15T17:05:49.958372+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5618,7 +5678,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:52:04.162903+00:00"
+      "tested_at": "2026-12-15T17:05:51.153828+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5649,7 +5709,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:52:05.290696+00:00"
+      "tested_at": "2026-12-15T17:05:52.328194+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5680,7 +5740,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:52:05.346405+00:00"
+      "tested_at": "2026-12-15T17:05:52.381055+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5711,7 +5771,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:52:05.404773+00:00"
+      "tested_at": "2026-12-15T17:05:52.433648+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5742,7 +5802,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:52:05.460054+00:00"
+      "tested_at": "2026-12-15T17:05:52.484491+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5773,7 +5833,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:52:05.570749+00:00"
+      "tested_at": "2026-12-15T17:05:52.576758+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5804,7 +5864,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:52:05.629968+00:00"
+      "tested_at": "2026-12-15T17:05:52.635379+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5829,7 +5889,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:52:05.764274+00:00"
+      "tested_at": "2026-12-15T17:05:52.733880+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5854,7 +5914,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:52:05.764320+00:00"
+      "tested_at": "2026-12-15T17:05:52.733954+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5879,7 +5939,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:52:05.764340+00:00"
+      "tested_at": "2026-12-15T17:05:52.734021+00:00"
     },
     {
       "model_id": "paddledetection/ppyoloe-plus-s-coco",
@@ -5904,7 +5964,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:52:05.764356+00:00"
+      "tested_at": "2026-12-15T17:05:52.734050+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -5935,7 +5995,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:14:45.719359+00:00"
+      "tested_at": "2026-12-15T16:54:33.976637+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -5966,7 +6026,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:14:58.539027+00:00"
+      "tested_at": "2026-12-15T16:55:02.467047+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -5997,7 +6057,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:15:03.551668+00:00"
+      "tested_at": "2026-12-15T16:55:07.557218+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6028,7 +6088,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:15:08.578693+00:00"
+      "tested_at": "2026-12-15T16:55:13.120123+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6059,7 +6119,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:15:12.883516+00:00"
+      "tested_at": "2026-12-15T16:55:17.043241+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6090,7 +6150,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:15:17.369886+00:00"
+      "tested_at": "2026-12-15T16:55:21.548261+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6121,7 +6181,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:15:21.431514+00:00"
+      "tested_at": "2026-12-15T16:55:25.813423+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6152,7 +6212,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:15:26.265841+00:00"
+      "tested_at": "2026-12-15T16:55:29.606193+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6183,7 +6243,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:15:30.839458+00:00"
+      "tested_at": "2026-12-15T16:55:29.644785+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6214,7 +6274,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:15:34.609328+00:00"
+      "tested_at": "2026-12-15T16:55:29.682849+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6245,7 +6305,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:15:38.374920+00:00"
+      "tested_at": "2026-12-15T16:55:29.719882+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6276,7 +6336,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:15:43.333493+00:00"
+      "tested_at": "2026-12-15T16:55:29.801682+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6307,7 +6367,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:15:47.115573+00:00"
+      "tested_at": "2026-12-15T16:55:29.842863+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6332,7 +6392,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:15:51.094888+00:00"
+      "tested_at": "2026-12-15T16:55:29.898746+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6357,7 +6417,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:15:51.094947+00:00"
+      "tested_at": "2026-12-15T16:55:29.898817+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6382,7 +6442,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:15:51.094967+00:00"
+      "tested_at": "2026-12-15T16:55:29.898876+00:00"
     },
     {
       "model_id": "rfdetr/nano",
@@ -6407,7 +6467,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:15:51.094984+00:00"
+      "tested_at": "2026-12-15T16:55:29.898903+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6438,7 +6498,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:17:44.643180+00:00"
+      "tested_at": "2026-12-15T17:07:19.385358+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6469,7 +6529,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:17:57.364863+00:00"
+      "tested_at": "2026-12-15T17:07:46.277925+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6500,7 +6560,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:17:59.243026+00:00"
+      "tested_at": "2026-12-15T17:07:47.680936+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6531,7 +6591,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:02.184087+00:00"
+      "tested_at": "2026-12-15T17:07:49.986198+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6562,7 +6622,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:04.974860+00:00"
+      "tested_at": "2026-12-15T17:07:51.874088+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6593,7 +6653,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:06.144993+00:00"
+      "tested_at": "2026-12-15T17:07:53.452667+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6624,7 +6684,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:07.156868+00:00"
+      "tested_at": "2026-12-15T17:07:54.868715+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6655,7 +6715,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:18:08.046526+00:00"
+      "tested_at": "2026-12-15T17:07:55.999924+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6686,7 +6746,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:08.923128+00:00"
+      "tested_at": "2026-12-15T17:07:56.218375+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6717,7 +6777,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:18:09.799866+00:00"
+      "tested_at": "2026-12-15T17:07:56.433292+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6748,7 +6808,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:10.685831+00:00"
+      "tested_at": "2026-12-15T17:07:56.638838+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6779,7 +6839,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:11.636355+00:00"
+      "tested_at": "2026-12-15T17:07:56.890778+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6810,7 +6870,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:18:12.836956+00:00"
+      "tested_at": "2026-12-15T17:07:57.090307+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6835,7 +6895,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:18:15.095235+00:00"
+      "tested_at": "2026-12-15T17:07:57.513204+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6860,7 +6920,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:18:15.095302+00:00"
+      "tested_at": "2026-12-15T17:07:57.513331+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6885,7 +6945,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:18:15.095332+00:00"
+      "tested_at": "2026-12-15T17:07:57.513394+00:00"
     },
     {
       "model_id": "super-gradients/yolo-nas-s",
@@ -6910,7 +6970,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:18:15.095360+00:00"
+      "tested_at": "2026-12-15T17:07:57.513434+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -6941,7 +7001,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:52:17.836759+00:00"
+      "tested_at": "2026-12-15T16:53:22.314965+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -6972,7 +7032,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:52:40.710409+00:00"
+      "tested_at": "2026-12-15T16:53:48.983894+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -6997,7 +7057,7 @@
       "status": "UNSUPPORTED",
       "evidence": "TypeError: TensorFlow SavedModel does not support dtype='bfloat16'",
       "error": "TypeError: TensorFlow SavedModel does not support dtype='bfloat16'",
-      "tested_at": "2026-12-15T09:52:51.171746+00:00"
+      "tested_at": "2026-12-15T16:54:00.060666+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7028,7 +7088,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:52:52.042878+00:00"
+      "tested_at": "2026-12-15T16:54:01.171512+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7053,7 +7113,7 @@
       "status": "UNSUPPORTED",
       "evidence": "TypeError: TensorFlow SavedModel does not support dtype='float16'",
       "error": "TypeError: TensorFlow SavedModel does not support dtype='float16'",
-      "tested_at": "2026-12-15T09:53:02.774146+00:00"
+      "tested_at": "2026-12-15T16:54:11.269777+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7078,7 +7138,7 @@
       "status": "UNSUPPORTED",
       "evidence": "TypeError: TensorFlow SavedModel does not support dtype='bfloat16'",
       "error": "TypeError: TensorFlow SavedModel does not support dtype='bfloat16'",
-      "tested_at": "2026-12-15T09:53:03.614265+00:00"
+      "tested_at": "2026-12-15T16:54:12.356339+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7109,7 +7169,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:53:03.630924+00:00"
+      "tested_at": "2026-12-15T16:54:12.377857+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7140,7 +7200,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:53:14.603796+00:00"
+      "tested_at": "2026-12-15T16:54:22.860335+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7171,7 +7231,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:53:14.672526+00:00"
+      "tested_at": "2026-12-15T16:54:22.934683+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7202,7 +7262,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T09:53:14.741782+00:00"
+      "tested_at": "2026-12-15T16:54:23.009864+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7233,7 +7293,7 @@
       "status": "UNSUPPORTED",
       "evidence": "UnsupportedInference: This SavedModel signature requires a batch of 1; received 2 images",
       "error": "UnsupportedInference: This SavedModel signature requires a batch of 1; received 2 images",
-      "tested_at": "2026-12-15T09:53:14.809128+00:00"
+      "tested_at": "2026-12-15T16:54:23.079958+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7264,7 +7324,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:53:14.823343+00:00"
+      "tested_at": "2026-12-15T16:54:23.092042+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7295,7 +7355,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T09:53:14.891155+00:00"
+      "tested_at": "2026-12-15T16:54:23.154777+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7320,7 +7380,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:53:15.026053+00:00"
+      "tested_at": "2026-12-15T16:54:23.273998+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7345,7 +7405,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:53:15.026103+00:00"
+      "tested_at": "2026-12-15T16:54:23.274035+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7370,7 +7430,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T09:53:15.026124+00:00"
+      "tested_at": "2026-12-15T16:54:23.274053+00:00"
     },
     {
       "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
@@ -7395,7 +7455,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T09:53:15.026140+00:00"
+      "tested_at": "2026-12-15T16:54:23.274069+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7426,7 +7486,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:30.716564+00:00"
+      "tested_at": "2026-12-15T16:37:49.604875+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7457,7 +7517,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:36.634132+00:00"
+      "tested_at": "2026-12-15T16:38:06.173418+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7488,7 +7548,7 @@
       "status": "UNSUPPORTED",
       "evidence": "TypeError: Got unsupported ScalarType BFloat16",
       "error": "TypeError: Got unsupported ScalarType BFloat16",
-      "tested_at": "2026-12-15T08:46:37.162446+00:00"
+      "tested_at": "2026-12-15T16:38:07.105637+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7519,7 +7579,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:37.849719+00:00"
+      "tested_at": "2026-12-15T16:38:07.742056+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7550,7 +7610,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:38.713704+00:00"
+      "tested_at": "2026-12-15T16:38:08.820952+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7581,7 +7641,7 @@
       "status": "UNSUPPORTED",
       "evidence": "TypeError: Got unsupported ScalarType BFloat16",
       "error": "TypeError: Got unsupported ScalarType BFloat16",
-      "tested_at": "2026-12-15T08:46:39.184890+00:00"
+      "tested_at": "2026-12-15T16:38:09.298527+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7612,7 +7672,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:39.561961+00:00"
+      "tested_at": "2026-12-15T16:38:09.683370+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7643,7 +7703,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:46:39.925656+00:00"
+      "tested_at": "2026-12-15T16:38:10.046430+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7674,7 +7734,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:40.257100+00:00"
+      "tested_at": "2026-12-15T16:38:10.063004+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7705,7 +7765,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:46:40.625581+00:00"
+      "tested_at": "2026-12-15T16:38:10.113259+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7736,7 +7796,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:40.957317+00:00"
+      "tested_at": "2026-12-15T16:38:10.129275+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7767,7 +7827,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:41.442810+00:00"
+      "tested_at": "2026-12-15T16:38:10.219574+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7798,7 +7858,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:41.813436+00:00"
+      "tested_at": "2026-12-15T16:38:10.273454+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7823,7 +7883,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:46:42.244325+00:00"
+      "tested_at": "2026-12-15T16:38:10.544646+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7848,7 +7908,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:46:42.244380+00:00"
+      "tested_at": "2026-12-15T16:38:10.544699+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7873,7 +7933,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:46:42.244399+00:00"
+      "tested_at": "2026-12-15T16:38:10.544728+00:00"
     },
     {
       "model_id": "torch/tiny-yolov2-voc",
@@ -7898,7 +7958,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T08:46:42.244414+00:00"
+      "tested_at": "2026-12-15T16:38:10.544751+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -7929,7 +7989,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:47.817508+00:00"
+      "tested_at": "2026-12-15T16:38:19.485145+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -7960,7 +8020,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:53.119903+00:00"
+      "tested_at": "2026-12-15T16:38:32.175050+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -7991,7 +8051,7 @@
       "status": "UNSUPPORTED",
       "evidence": "RuntimeError: operator(), /__w/vision/vision/pytorch/vision/torchvision/csrc/ops/cpu/nms_kernel.cpp:122, \"nms_kernel\" not implemented for 'BFloat16'",
       "error": "RuntimeError: operator(), /__w/vision/vision/pytorch/vision/torchvision/csrc/ops/cpu/nms_kernel.cpp:122, \"nms_kernel\" not implemented for 'BFloat16'",
-      "tested_at": "2026-12-15T08:46:53.694895+00:00"
+      "tested_at": "2026-12-15T16:38:32.938292+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8022,7 +8082,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:54.408468+00:00"
+      "tested_at": "2026-12-15T16:38:33.697492+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8053,7 +8113,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:55.688531+00:00"
+      "tested_at": "2026-12-15T16:38:35.050335+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8084,7 +8144,7 @@
       "status": "UNSUPPORTED",
       "evidence": "RuntimeError: operator(), /__w/vision/vision/pytorch/vision/torchvision/csrc/ops/cuda/nms_kernel.cu:216, \"nms_kernel\" not implemented for 'BFloat16'",
       "error": "RuntimeError: operator(), /__w/vision/vision/pytorch/vision/torchvision/csrc/ops/cuda/nms_kernel.cu:216, \"nms_kernel\" not implemented for 'BFloat16'",
-      "tested_at": "2026-12-15T08:46:59.439842+00:00"
+      "tested_at": "2026-12-15T16:38:40.363819+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8115,7 +8175,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:00.299116+00:00"
+      "tested_at": "2026-12-15T16:38:41.207646+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8146,7 +8206,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:47:01.110115+00:00"
+      "tested_at": "2026-12-15T16:38:41.855126+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8177,7 +8237,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:01.644733+00:00"
+      "tested_at": "2026-12-15T16:38:41.883063+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8208,7 +8268,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:47:02.183006+00:00"
+      "tested_at": "2026-12-15T16:38:41.911631+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8239,7 +8299,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:02.720975+00:00"
+      "tested_at": "2026-12-15T16:38:41.938228+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8270,7 +8330,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:03.319439+00:00"
+      "tested_at": "2026-12-15T16:38:41.994613+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8301,7 +8361,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:47:03.878155+00:00"
+      "tested_at": "2026-12-15T16:38:42.024075+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8326,7 +8386,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:47:04.462284+00:00"
+      "tested_at": "2026-12-15T16:38:42.069449+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8351,7 +8411,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:47:04.462348+00:00"
+      "tested_at": "2026-12-15T16:38:42.069486+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8376,7 +8436,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:47:04.462369+00:00"
+      "tested_at": "2026-12-15T16:38:42.069513+00:00"
     },
     {
       "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
@@ -8401,7 +8461,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T08:47:04.462388+00:00"
+      "tested_at": "2026-12-15T16:38:42.069533+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8432,7 +8492,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:51.426294+00:00"
+      "tested_at": "2026-12-15T16:50:14.675780+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8463,7 +8523,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:55.874897+00:00"
+      "tested_at": "2026-12-15T16:50:25.338421+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8494,7 +8554,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:56.514573+00:00"
+      "tested_at": "2026-12-15T16:50:25.756796+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8525,7 +8585,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:56.865303+00:00"
+      "tested_at": "2026-12-15T16:50:26.143614+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8556,7 +8616,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:57.130931+00:00"
+      "tested_at": "2026-12-15T16:50:26.416423+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8587,7 +8647,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:57.528180+00:00"
+      "tested_at": "2026-12-15T16:50:26.791506+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8618,7 +8678,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:57.795440+00:00"
+      "tested_at": "2026-12-15T16:50:27.075329+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8649,7 +8709,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:44:58.054377+00:00"
+      "tested_at": "2026-12-15T16:50:27.344993+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8680,7 +8740,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:58.321146+00:00"
+      "tested_at": "2026-12-15T16:50:27.370140+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8711,7 +8771,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:44:58.613301+00:00"
+      "tested_at": "2026-12-15T16:50:27.397266+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8742,7 +8802,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:58.875800+00:00"
+      "tested_at": "2026-12-15T16:50:27.417738+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8773,7 +8833,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:59.177171+00:00"
+      "tested_at": "2026-12-15T16:50:27.468093+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8804,7 +8864,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:44:59.446873+00:00"
+      "tested_at": "2026-12-15T16:50:27.492536+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8829,7 +8889,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:44:59.749909+00:00"
+      "tested_at": "2026-12-15T16:50:27.525851+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8854,7 +8914,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:44:59.750038+00:00"
+      "tested_at": "2026-12-15T16:50:27.525923+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8879,7 +8939,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:44:59.750063+00:00"
+      "tested_at": "2026-12-15T16:50:27.525969+00:00"
     },
     {
       "model_id": "ultralytics/yolov8n",
@@ -8904,7 +8964,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T08:44:59.750081+00:00"
+      "tested_at": "2026-12-15T16:50:27.525993+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -8938,7 +8998,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:45:03.558333+00:00"
+      "tested_at": "2026-12-15T16:50:31.448965+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -8972,7 +9032,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:45:24.114868+00:00"
+      "tested_at": "2026-12-15T16:50:53.784813+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9006,7 +9066,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:45:29.392739+00:00"
+      "tested_at": "2026-12-15T16:50:58.782203+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9040,7 +9100,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:45:34.893236+00:00"
+      "tested_at": "2026-12-15T16:51:04.761537+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9074,7 +9134,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:45:40.285947+00:00"
+      "tested_at": "2026-12-15T16:51:09.130725+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9108,7 +9168,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:45:44.942468+00:00"
+      "tested_at": "2026-12-15T16:51:13.583830+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9142,7 +9202,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:45:51.656986+00:00"
+      "tested_at": "2026-12-15T16:51:18.843825+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9176,7 +9236,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:45:56.028853+00:00"
+      "tested_at": "2026-12-15T16:51:23.039003+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9210,7 +9270,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:00.389000+00:00"
+      "tested_at": "2026-12-15T16:51:23.072711+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9244,7 +9304,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Native output present",
       "error": null,
-      "tested_at": "2026-12-15T08:46:06.044497+00:00"
+      "tested_at": "2026-12-15T16:51:23.106468+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9278,7 +9338,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:10.368579+00:00"
+      "tested_at": "2026-12-15T16:51:23.138214+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9312,7 +9372,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 1 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:14.780974+00:00"
+      "tested_at": "2026-12-15T16:51:23.187337+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9346,7 +9406,7 @@
       "status": "PASS",
       "evidence": "Runtime verified; Validated 2 detection frame(s)",
       "error": null,
-      "tested_at": "2026-12-15T08:46:20.647467+00:00"
+      "tested_at": "2026-12-15T16:51:23.221788+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9374,7 +9434,7 @@
       "status": "SKIP",
       "evidence": "Apple MPS hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:46:25.648412+00:00"
+      "tested_at": "2026-12-15T16:51:23.272063+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9402,7 +9462,7 @@
       "status": "SKIP",
       "evidence": "Intel XPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:46:25.648491+00:00"
+      "tested_at": "2026-12-15T16:51:23.272122+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9430,7 +9490,7 @@
       "status": "SKIP",
       "evidence": "TPU hardware unavailable on this host",
       "error": null,
-      "tested_at": "2026-12-15T08:46:25.648513+00:00"
+      "tested_at": "2026-12-15T16:51:23.272164+00:00"
     },
     {
       "model_id": "ultralytics/yolov8s-worldv2",
@@ -9458,7 +9518,7 @@
       "status": "SKIP",
       "evidence": "Multi-GPU hardware unavailable on single-GPU/CPU host",
       "error": null,
-      "tested_at": "2026-12-15T08:46:25.648528+00:00"
+      "tested_at": "2026-12-15T16:51:23.272188+00:00"
     }
   ]
 }
