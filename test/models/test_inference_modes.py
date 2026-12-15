@@ -276,7 +276,7 @@ class TestInferenceModes(unittest.TestCase):
             _supports_backend_batch = True
 
             def forward(self, images, prompt=None, native=False, stream=False, **kwargs):
-                self._class_prompt(prompt)
+                self.prompt_hook(prompt, names=self.names)
                 if not native:
                     records = [{"boxes": [[1, 1, 4, 5]], "class_ids": [3],
                                 "labels": ["dog"], "scores": [0.9]} for _ in images]

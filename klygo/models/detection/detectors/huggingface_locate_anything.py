@@ -26,9 +26,6 @@ from klygo.models.detection.hooks import (
     LocateAnythingDetectionOutput,
 )
 
-from .._hooks_inputs import _images
-from ..functional import source_size
-
 __all__ = ["LocateAnythingDetect"]
 
 _REVISION = "c32291ca5e996f5a7a485845b4f57a233936bba0"
@@ -130,7 +127,7 @@ class LocateAnythingDetect(Detector):
         **kwargs,
     ) -> List[Any]:
         """Generate box tokens for each image/query and normalize coordinates."""
-        images = _images(images)
+        images = self.input_hook.prepare_images(images)
         kwargs.pop("verbose", None)
         names, prompt_list = self.prompt_hook.prepare(prompt)
 
@@ -218,7 +215,6 @@ class LocateAnythingDetect(Detector):
             raw_answers,
             native=native,
             names=names,
-            image_sizes=[source_size(image) for image in images],
             metadata={
                 "prompt": prompt_list,
                 "revision": self._revision,

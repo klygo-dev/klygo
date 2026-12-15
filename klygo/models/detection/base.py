@@ -6,7 +6,6 @@ export, and benchmark workflows.
 """
 
 from contextlib import closing, contextmanager, nullcontext
-from contextvars import ContextVar
 import inspect
 from concurrent.futures import Future, ThreadPoolExecutor
 from copy import copy
@@ -34,7 +33,6 @@ from klygo import validators
 __all__ = ["Detector"]
 
 _UNSET = object()
-_FORWARD_PROMPT = ContextVar("klygo_forward_prompt", default=None)
 _CACHED_MODULES: Optional[tuple[Any, Any, Any, Any]] = None
 
 
@@ -566,7 +564,7 @@ class Detector(BaseModel):
                     if accepts_verbose:
                         options["verbose"] = verbose
                     cloned_prompt = None if prompts is None else utils.clone_value(prompts)
-                    with self._use_metadata(metadata), self._forward_prompt(prepared_prompt):
+                    with self._use_metadata(metadata):
                         result = infer(images=batch_source, prompt=cloned_prompt, **options)
                     try:
                         yield result
@@ -604,7 +602,7 @@ class Detector(BaseModel):
                     try:
                         index = 0
                         while True:
-                            with self._use_metadata(metadata), self._forward_prompt(prepared_prompt):
+                            with self._use_metadata(metadata):
                                 try:
                                     row = next(iterator)
                                 except StopIteration:
@@ -1165,12 +1163,11 @@ class Detector(BaseModel):
             )
             if len(prepared) != len(images):
                 raise ValueError("prepared image count must match source image count")
-            with self._forward_prompt(prepared_prompt):
-                if native:
-                    return infer(
-                        images=prepared, prompt=utils.clone_value(prompt), native=True
-                    )
-                raw = list(infer(images=prepared, prompt=utils.clone_value(prompt)))
+            if native:
+                return infer(
+                    images=prepared, prompt=utils.clone_value(prompt), native=True
+                )
+            raw = list(infer(images=prepared, prompt=utils.clone_value(prompt)))
             elapsed = (time.perf_counter() - start) * 1000 / max(1, len(images))
             if len(raw) != len(images):
                 raise ValueError(
@@ -1450,26 +1447,6 @@ class Detector(BaseModel):
             defaults = dict(enumerate(self.metadata["model"]["default_classes"]))
         names, labels = hook.prepare(prompt, names=defaults)
         return names, (names, labels)
-
-    @contextmanager
-    def _forward_prompt(self, prepared):
-        token = _FORWARD_PROMPT.set((self, prepared))
-        try:
-            yield
-        finally:
-            _FORWARD_PROMPT.reset(token)
-
-    def _class_prompt(self, prompt):
-        state = _FORWARD_PROMPT.get()
-        if state is not None and state[0] is self and state[1] is not _UNSET:
-            return state[1]
-        return self.prompt_hook(prompt, names=self.names)
-
-    def _text_vocabulary(self, prompt, defaults):
-        state = _FORWARD_PROMPT.get()
-        if state is not None and state[0] is self and state[1] is not _UNSET:
-            return state[1]
-        return self.prompt_hook.prepare(prompt, names=defaults)
 
     def _bind_vocabulary(self, frame: Detection, names: Dict[int, str]) -> None:
         """Validate declared IDs or allocate generated labels in logical input order."""

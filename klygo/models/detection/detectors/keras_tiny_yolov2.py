@@ -22,8 +22,6 @@ from ..hooks import (
     DenseDetectionOutput,
 )
 
-from .._hooks_inputs import _images
-
 __all__ = ["TinyYOLOV2", "KerasTinyYOLOV2Detect"]
 
 
@@ -296,9 +294,8 @@ class KerasTinyYOLOV2Detect(Detector):
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run the raw keras.Model and convert its output without postprocessing."""
-        images = _images(images)
         kwargs.pop("verbose", None)
-        self._class_prompt(prompt)
+        self.prompt_hook(prompt, names=self.names)
 
         with self.input_hook.inference_context(self.model):
             inputs = self.input_hook(images)

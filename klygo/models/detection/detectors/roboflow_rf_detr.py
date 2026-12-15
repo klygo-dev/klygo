@@ -97,7 +97,7 @@ class RFDETRDetect(Detector):
 
         images = _images(images)
         kwargs.pop("verbose", None)
-        self._class_prompt(prompt)
+        self.prompt_hook(prompt, names=self.names)
         options = {**self.metadata["post"], **kwargs}
 
         predictions = self.model.predict(images, **options)

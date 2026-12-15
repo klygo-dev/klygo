@@ -122,7 +122,7 @@ class SuperGradientsYOLONASDetect(Detector):
 
         images = _images(images)
         kwargs.pop("verbose", None)
-        self._class_prompt(prompt)
+        self.prompt_hook(prompt, names=self.names)
         post = dict(self.metadata["post"])
         threshold = post.pop("threshold", 0.25)
         options = {**post, "conf": threshold, **kwargs}

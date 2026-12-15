@@ -62,9 +62,9 @@ class DETRDetect(Detector):
 
     def forward(self, images, prompt=None, native: bool = False, **kwargs):
         """Return upstream outputs or convert native postprocessed detections."""
-        images = _images(images)
+        images = self.input_hook.prepare_images(images)
         kwargs.pop("verbose", None)
-        self._class_prompt(prompt)
+        self.prompt_hook(prompt, names=self.names)
         post = {**self.metadata["post"], **kwargs}
 
         inputs = self.processor(images=images, return_tensors="pt", **self.metadata["processor"])
@@ -91,6 +91,5 @@ class DETRDetect(Detector):
 
 
 from ..functional import source_size
-from .._hooks_inputs import _images
 
 __all__ = ["DETRDetect"]

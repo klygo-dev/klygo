@@ -18,8 +18,6 @@ from ..hooks import (
     DenseDetectionOutput,
 )
 
-from .._hooks_inputs import _images
-
 __all__ = ["TinyYOLOV2", "TorchTinyYOLOV2Detect"]
 
 
@@ -183,9 +181,8 @@ class TorchTinyYOLOV2Detect(Detector):
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run the raw nn.Module, then convert its output without postprocessing."""
-        images = _images(images)
         kwargs.pop("verbose", None)
-        self._class_prompt(prompt)
+        self.prompt_hook(prompt, names=self.names)
 
         inputs = self.input_hook(images, model=self.model)
 

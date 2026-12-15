@@ -47,6 +47,15 @@ def _empty_record(*, scoreless: bool = False) -> dict[str, Any]:
     }
 
 
+def _normalize_output_images(images: Any) -> Any:
+    """Ensure single PIL images or 3D/4D arrays become a sequence for output hooks."""
+    if isinstance(images, np.ndarray) and images.ndim == 4:
+        return list(images)
+    if isinstance(images, (Image.Image, np.ndarray)):
+        return [images]
+    return images
+
+
 class BaseOutputHook:
     """Convert native output to detection records and build frames without filtering.
 
@@ -69,6 +78,7 @@ class BaseOutputHook:
     ) -> Any:
         if native:
             return predictions
+        images = _normalize_output_images(images)
         records = self.format(predictions, names=names, **kwargs)
         return build_detections(images, records, metadata=metadata, names=names)
 
@@ -96,6 +106,7 @@ class DenseDetectionOutput(BaseOutputHook):
     ) -> Any:
         if native:
             return predictions
+        images = _normalize_output_images(images)
         if self.normalized and kwargs.get("image_sizes") is None:
             kwargs["image_sizes"] = [source_size(image) for image in images]
         return super().__call__(images, predictions, **kwargs)
@@ -396,6 +407,10 @@ class LocateAnythingDetectionOutput(ScorelessDetectionOutput):
         return super().format(records, names=names, **kwargs)
 
     def __call__(self, images, predictions, *, native=False, **kwargs):
+        if not native:
+            images = _normalize_output_images(images)
+            if kwargs.get("image_sizes") is None:
+                kwargs["image_sizes"] = [source_size(image) for image in images]
         results = super().__call__(images, predictions, native=native, **kwargs)
         if not native:
             for frame, answers in zip(results, predictions, strict=True):
@@ -584,6 +599,21 @@ class KerasDetectionOutput(BaseOutputHook):
         self.box_format = box_format
         self.normalized = normalized
 
+    def __call__(
+        self,
+        images: Any,
+        predictions: Any,
+        *,
+        native: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        if native:
+            return predictions
+        images = _normalize_output_images(images)
+        if kwargs.get("image_sizes") is None:
+            kwargs["image_sizes"] = [source_size(image) for image in images]
+        return super().__call__(images, predictions, **kwargs)
+
     def format(
         self,
         predictions: Any,
@@ -665,6 +695,21 @@ class TFDetectionOutput(BaseOutputHook):
     def __init__(self, *, label_offset: int = -1, normalized: bool = True) -> None:
         self.label_offset = label_offset
         self.normalized = normalized
+
+    def __call__(
+        self,
+        images: Any,
+        predictions: Any,
+        *,
+        native: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        if native:
+            return predictions
+        images = _normalize_output_images(images)
+        if kwargs.get("image_sizes") is None:
+            kwargs["image_sizes"] = [source_size(image) for image in images]
+        return super().__call__(images, predictions, **kwargs)
 
     def format(
         self,

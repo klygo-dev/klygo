@@ -54,8 +54,8 @@ class YOLOWorldDetect(Detector):
         model_options = self.metadata["model"]
         post_config = dict(self.metadata.get("post", {}))
 
-        names, classes = self._text_vocabulary(
-            prompt, dict(enumerate(model_options["default_classes"]))
+        names, classes = self.prompt_hook.prepare(
+            prompt, names=dict(enumerate(model_options["default_classes"]))
         )
 
         if not classes:

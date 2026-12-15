@@ -20,9 +20,6 @@ from ..hooks import (
     TFDetectionInput,
     TFDetectionOutput,
 )
-from ..functional import source_size
-
-from .._hooks_inputs import _images
 
 __all__ = ["TensorFlowSSDMobileNetV2Detect"]
 
@@ -135,9 +132,8 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Call the exported signature without altering its native output dictionary."""
-        images = _images(images)
         kwargs.pop("verbose", None)
-        self._class_prompt(prompt)
+        self.prompt_hook(prompt, names=self.names)
         with self.input_hook.inference_context(device=self.metadata["model"]["device"]):
             inputs = self.input_hook(images)
             predictions = self.signature(**inputs, **kwargs)
@@ -146,6 +142,5 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
             predictions,
             native=native,
             names=self.names,
-            image_sizes=[source_size(image) for image in images],
             metadata=self.metadata["post"],
         )

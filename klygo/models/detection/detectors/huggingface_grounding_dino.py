@@ -28,7 +28,6 @@ from klygo.models.detection.hooks import (
 from klygo.models.detection.results import Detection
 
 
-from .._hooks_inputs import _images
 from ..functional import source_size
 
 
@@ -83,7 +82,7 @@ class GroundingDinoDetect(Detector):
         native: bool = False,
         **kwargs,
     ) -> Union[List[Detection], list[dict[str, Any]]]:
-        images = _images(images)
+        images = self.input_hook.prepare_images(images)
         kwargs.pop("verbose", None)
         names, text_str = self.prompt_hook.prepare(prompt)
         prompt_list = list(names.values())

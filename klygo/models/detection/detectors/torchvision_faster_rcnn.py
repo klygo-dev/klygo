@@ -30,8 +30,6 @@ from klygo.models.detection.hooks import (
     DetectionOutput,
 )
 
-from .._hooks_inputs import _images
-
 __all__ = ["FasterRCNNDetect"]
 
 
@@ -132,10 +130,9 @@ class FasterRCNNDetect(Detector):
 
     def forward(self, images, prompt=None, native: bool = False, **kwargs):
         """Run Faster R-CNN and delegate output formatting/native passthrough to ``output_hook``."""
-        images = _images(images)
         kwargs.pop("verbose", None)
         post_config = dict(self.metadata.get("post", {}))
-        self._class_prompt(prompt)
+        self.prompt_hook(prompt, names=self.names)
 
         tensors = self.input_hook(images, model=self.model)
 

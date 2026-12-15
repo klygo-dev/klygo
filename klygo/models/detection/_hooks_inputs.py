@@ -54,24 +54,6 @@ def _torch_model_device_dtype(model: Any) -> tuple[Any, Any]:
     return torch.device(dev), dtype
 
 
-@contextmanager
-def _keras_dtype_policy(keras_mod: Any, dtype: Any):
-    """Temporarily apply a Keras global dtype policy while building or loading a model."""
-    if not dtype:
-        yield
-        return
-    policy_mod = getattr(keras_mod, "mixed_precision", None)
-    if policy_mod is None or not hasattr(policy_mod, "global_policy"):
-        yield
-        return
-    previous = policy_mod.global_policy()
-    policy_mod.set_global_policy(str(dtype))
-    try:
-        yield
-    finally:
-        policy_mod.set_global_policy(previous)
-
-
 def _images(images):
     """Validate image-only native inputs without invoking Media or preprocessing."""
     from PIL import Image
@@ -182,8 +164,19 @@ class KerasImageInput:
     @contextmanager
     def dtype_policy(keras_mod: Any, dtype: Any):
         """Temporarily apply a Keras global dtype policy while building or loading a model."""
-        with _keras_dtype_policy(keras_mod, dtype):
+        if not dtype:
             yield
+            return
+        policy_mod = getattr(keras_mod, "mixed_precision", None)
+        if policy_mod is None or not hasattr(policy_mod, "global_policy"):
+            yield
+            return
+        previous = policy_mod.global_policy()
+        policy_mod.set_global_policy(str(dtype))
+        try:
+            yield
+        finally:
+            policy_mod.set_global_policy(previous)
 
     @contextmanager
     def inference_context(self, model):
@@ -427,6 +420,10 @@ class PaddleDetectionInput:
 
 class HuggingFaceTensorInput:
     """Cast Hugging Face ``BatchFeature`` / dict tensors while preserving integer tokens."""
+
+    def prepare_images(self, images: Any) -> list[Any]:
+        """Validate and normalize image inputs for Hugging Face processors."""
+        return _images(images)
 
     def model_device_dtype(self, model: Any) -> tuple[Any, Any]:
         return _torch_model_device_dtype(model)

@@ -9,17 +9,14 @@ try:
 except ImportError as exc:
     raise ImportError('KerasCV YOLOv8 requires pip install "klygo[keras-cv]".') from exc
 
-from ..base import Detector
-from ..functional import source_size
 from klygo.utils import checkpoint_metadata, class_names
+from ..base import Detector
 from .._labels import PASCAL_VOC
 from ..hooks import (
     ClassPrompt,
     KerasDetectionOutput,
     KerasImageInput,
 )
-
-from .._hooks_inputs import _images
 
 __all__ = ["KerasCVYOLOV8Detect"]
 
@@ -94,9 +91,8 @@ class KerasCVYOLOV8Detect(Detector):
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run one native batch and decode only for standardized output."""
-        images = _images(images)
         kwargs.pop("verbose", None)
-        self._class_prompt(prompt)
+        self.prompt_hook(prompt, names=self.names)
 
         decoder = None if native else self.model.prediction_decoder
         previous = None
@@ -127,7 +123,6 @@ class KerasCVYOLOV8Detect(Detector):
                         "bounding_box_format",
                         getattr(decoder, "bounding_box_format", "xyxy"),
                     ),
-                    image_sizes=[source_size(image) for image in images],
                     image_converter=converter,
                 )
         finally:

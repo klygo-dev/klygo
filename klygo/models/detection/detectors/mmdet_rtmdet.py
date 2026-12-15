@@ -18,8 +18,6 @@ from ..hooks import (
     MMDetectionOutput,
 )
 
-from .._hooks_inputs import _images
-
 __all__ = ["MMDetRTMDetDetect"]
 
 
@@ -98,9 +96,8 @@ class MMDetRTMDetDetect(Detector):
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run test_step, including the model-owned data_preprocessor, once."""
 
-        images = _images(images)
         kwargs.pop("verbose", None)
-        self._class_prompt(prompt)
+        self.prompt_hook(prompt, names=self.names)
         inputs = self.input_hook(images)
 
         with self.input_hook.inference_context(

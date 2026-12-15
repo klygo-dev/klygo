@@ -20,8 +20,6 @@ from ..hooks import (
     PaddleDetectionInput,
 )
 
-from .._hooks_inputs import _images
-
 __all__ = ["PaddlePPYOLOEDetect"]
 
 
@@ -101,9 +99,8 @@ class PaddlePPYOLOEDetect(Detector):
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Call the Paddle Layer and pass its original bbox dictionary to the hook."""
 
-        images = _images(images)
         kwargs.pop("verbose", None)
-        self._class_prompt(prompt)
+        self.prompt_hook(prompt, names=self.names)
         inputs = self.input_hook(images, model=self.model)
 
         with self.input_hook.inference_context(dtype=self.metadata["model"].get("dtype")):
