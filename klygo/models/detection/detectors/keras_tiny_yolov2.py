@@ -22,7 +22,7 @@ from ..hooks import (
     DenseDetectionOutput,
 )
 
-from .._hooks_inputs import _images, _keras_dtype_policy
+from .._hooks_inputs import _images
 
 __all__ = ["TinyYOLOV2", "KerasTinyYOLOV2Detect"]
 
@@ -257,7 +257,7 @@ class KerasTinyYOLOV2Detect(Detector):
         )
         weights = options["weights"]
 
-        with scope, _keras_dtype_policy(keras, options.get("dtype")):
+        with scope, KerasImageInput.dtype_policy(keras, options.get("dtype")):
             if weights is not None and str(weights).endswith(".keras"):
                 self.model = keras.saving.load_model(weights, compile=False)
                 self.names = class_names(

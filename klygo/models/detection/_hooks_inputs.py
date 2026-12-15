@@ -122,6 +122,13 @@ class TorchvisionInput:
             raise TypeError("processor must be callable")
         self.processor = processor
 
+    @contextmanager
+    def inference_context(self):
+        import torch
+
+        with torch.inference_mode():
+            yield
+
     def __call__(self, images, *, model=None, device=None, dtype=None):
         import torch
 
@@ -141,6 +148,13 @@ class TorchImageInput:
         if not callable(processor):
             raise TypeError("processor must be callable")
         self.processor = processor
+
+    @contextmanager
+    def inference_context(self):
+        import torch
+
+        with torch.inference_mode():
+            yield
 
     def __call__(self, images, *, model):
         import torch
@@ -163,6 +177,13 @@ class KerasImageInput:
         if processor is not None and not callable(processor):
             raise TypeError("processor must be callable")
         self.processor, self.unpack, self.dtype = processor, unpack, dtype
+
+    @staticmethod
+    @contextmanager
+    def dtype_policy(keras_mod: Any, dtype: Any):
+        """Temporarily apply a Keras global dtype policy while building or loading a model."""
+        with _keras_dtype_policy(keras_mod, dtype):
+            yield
 
     @contextmanager
     def inference_context(self, model):
@@ -221,6 +242,13 @@ class Detectron2Input:
             raise TypeError("processor must be callable or expose get_transform")
         self.processor, self.input_format = processor, input_format
 
+    @contextmanager
+    def inference_context(self):
+        import torch
+
+        with torch.inference_mode():
+            yield
+
     def __call__(self, images, *, model):
         import torch
 
@@ -256,6 +284,26 @@ class MMDetectionInput:
             raise TypeError("processor must be callable")
         self.processor = processor
 
+    @contextmanager
+    def inference_context(self, model: Any = None, *, dtype: Any = None, device: Any = None):
+        import torch
+
+        param = (
+            next(iter(model.parameters()), None)
+            if model is not None and hasattr(model, "parameters")
+            else None
+        )
+        dev_type = param.device.type if param is not None else str(device or "")
+        t_dtype = dtype or getattr(param, "dtype", None)
+        if str(dev_type).startswith("cuda") and t_dtype in (torch.float16, torch.bfloat16):
+            autocast = torch.amp.autocast("cuda", dtype=t_dtype)
+        elif str(dev_type) == "cpu" and t_dtype == torch.bfloat16:
+            autocast = torch.amp.autocast("cpu", dtype=torch.bfloat16)
+        else:
+            autocast = nullcontext()
+        with torch.inference_mode(), autocast:
+            yield
+
     def __call__(self, images, *, text=None, custom_entities=False):
         records = []
         for index, image in enumerate(_images(images)):
@@ -277,6 +325,16 @@ class TFDetectionInput:
 
     def __init__(self, *, spec, input_name=None, processor=None):
         self.spec, self.input_name, self.processor = spec, input_name, processor
+
+    @contextmanager
+    def inference_context(self, device: Any = None):
+        import tensorflow as tf
+
+        scope = (
+            nullcontext() if device is None else tf.device(str(device).replace("cuda", "gpu", 1))
+        )
+        with scope:
+            yield
 
     def __call__(self, images):
         import tensorflow as tf
@@ -315,6 +373,19 @@ class PaddleDetectionInput:
             batch_pipeline,
             preprocess,
         )
+
+    @contextmanager
+    def inference_context(self, *, dtype: Any = None):
+        import paddle
+
+        dtype_opt = str(dtype or "").lower()
+        amp_ctx = (
+            paddle.amp.auto_cast(enable=True, dtype="float16", level="O1")
+            if dtype_opt == "float16"
+            else nullcontext()
+        )
+        with paddle.no_grad(), amp_ctx:
+            yield
 
     def __call__(self, images, *, model):
         import paddle

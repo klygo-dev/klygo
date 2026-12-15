@@ -138,12 +138,7 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
         images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
-        scope = (
-            nullcontext()
-            if self.metadata["model"]["device"] is None
-            else tf.device(str(self.metadata["model"]["device"]).replace("cuda", "gpu", 1))
-        )
-        with scope:
+        with self.input_hook.inference_context(device=self.metadata["model"]["device"]):
             inputs = self.input_hook(images)
             predictions = self.signature(**inputs, **kwargs)
         return self.output_hook(

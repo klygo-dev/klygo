@@ -97,7 +97,7 @@ class Detectron2FasterRCNNDetect(Detector):
         self._class_prompt(prompt)
         inputs = self.input_hook(images, model=self.model)
 
-        with torch.inference_mode():
+        with self.input_hook.inference_context():
             predictions = self.model(inputs, **kwargs)
 
         return self.output_hook(

@@ -1,6 +1,5 @@
 """PaddleDetection PP-YOLOE+ CSPResNet-S COCO model."""
 
-from contextlib import nullcontext
 from typing import Any
 
 try:
@@ -107,13 +106,7 @@ class PaddlePPYOLOEDetect(Detector):
         self._class_prompt(prompt)
         inputs = self.input_hook(images, model=self.model)
 
-        dtype_opt = str(self.metadata["model"].get("dtype") or "").lower()
-        amp_ctx = (
-            paddle.amp.auto_cast(enable=True, dtype="float16", level="O1")
-            if dtype_opt == "float16"
-            else nullcontext()
-        )
-        with paddle.no_grad(), amp_ctx:
+        with self.input_hook.inference_context(dtype=self.metadata["model"].get("dtype")):
             predictions = self.model(inputs, **kwargs)
 
         return self.output_hook(
