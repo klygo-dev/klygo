@@ -94,23 +94,15 @@ class LocateAnythingDetect(Detector):
             "local_files_only": options.get("local_files_only", False),
         }
 
-        config = transformers.AutoConfig.from_pretrained(
-            self.model_id, **loading_kwargs
-        )
+        config = transformers.AutoConfig.from_pretrained(self.model_id, **loading_kwargs)
         if getattr(config, "model_type", None) != "locateanything":
             raise ValueError("Checkpoint config must have model_type='locateanything'")
 
-        self.tokenizer = transformers.AutoTokenizer.from_pretrained(
-            self.model_id, **loading_kwargs
-        )
-        self.processor = transformers.AutoProcessor.from_pretrained(
-            self.model_id, **loading_kwargs
-        )
+        self.tokenizer = transformers.AutoTokenizer.from_pretrained(self.model_id, **loading_kwargs)
+        self.processor = transformers.AutoProcessor.from_pretrained(self.model_id, **loading_kwargs)
         for callback_name in ("py_apply_chat_template", "process_vision_info"):
             if not callable(getattr(self.processor, callback_name, None)):
-                raise ValueError(
-                    f"Unsupported Locate Anything processor: missing {callback_name}"
-                )
+                raise ValueError(f"Unsupported Locate Anything processor: missing {callback_name}")
 
         self.model = transformers.AutoModel.from_pretrained(
             options["weights"] or self.model_id,
@@ -196,9 +188,7 @@ class LocateAnythingDetect(Detector):
                 templated_text = self.processor.py_apply_chat_template(
                     messages, tokenize=False, add_generation_prompt=True
                 )
-                vision_pictures, vision_videos = self.processor.process_vision_info(
-                    messages
-                )
+                vision_pictures, vision_videos = self.processor.process_vision_info(messages)
                 inputs = self.input_hook(
                     self.processor(
                         text=[templated_text],

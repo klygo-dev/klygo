@@ -67,11 +67,7 @@ class DETRDetect(Detector):
         self._class_prompt(prompt)
         post = {**self.metadata["post"], **kwargs}
 
-        inputs = self.processor(
-            images=images,
-            return_tensors="pt",
-            **self.metadata["processor"]
-        )
+        inputs = self.processor(images=images, return_tensors="pt", **self.metadata["processor"])
 
         device, dtype = self.input_hook.model_device_dtype(self.model)
         inputs = self.input_hook(inputs, device=device, dtype=dtype)

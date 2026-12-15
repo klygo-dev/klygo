@@ -59,9 +59,7 @@ class YOLOWorldDetect(Detector):
         )
 
         if not classes:
-            raise ValueError(
-                "YOLO-World checkpoint has no default vocabulary; provide a prompt"
-            )
+            raise ValueError("YOLO-World checkpoint has no default vocabulary; provide a prompt")
 
         threshold = float(post_config.get("threshold", 0.25))
         iou = float(post_config.get("iou", 0.7))

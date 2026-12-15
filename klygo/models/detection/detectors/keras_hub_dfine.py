@@ -39,9 +39,7 @@ class DFineDetect(Detector):
         options = self.metadata["model"]
         engine = keras.backend.backend()
         if engine not in ("torch", "tensorflow", "jax"):
-            raise ValueError(
-                "Select KERAS_BACKEND=torch, tensorflow or jax before importing Keras"
-            )
+            raise ValueError("Select KERAS_BACKEND=torch, tensorflow or jax before importing Keras")
 
         scope = (
             keras.device(str(options["device"]).replace("cuda", "gpu", 1))
@@ -56,9 +54,13 @@ class DFineDetect(Detector):
                     options.get("weights") or self.model_id,
                     **self.metadata.get("processor", {}),
                 )
-                preprocessor = keras_hub.models.DFineObjectDetectorPreprocessor(image_converter=converter)
+                preprocessor = keras_hub.models.DFineObjectDetectorPreprocessor(
+                    image_converter=converter
+                )
                 self.model = keras_hub.models.DFineObjectDetector.from_preset(
-                    options.get("weights") or self.model_id, preprocessor=preprocessor, dtype=options["dtype"]
+                    options.get("weights") or self.model_id,
+                    preprocessor=preprocessor,
+                    dtype=options["dtype"],
                 )
         if engine == "torch":
             self.model.to(options["device"])

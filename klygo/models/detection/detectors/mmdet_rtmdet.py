@@ -9,9 +9,7 @@ try:
     from mmdet.apis import DetInferencer
     from mmdet.utils import get_test_pipeline_cfg
 except ImportError as exc:
-    raise ImportError(
-        "MMDetection requires PyTorch, MMEngine, MMCV and MMDetection 3.x."
-    ) from exc
+    raise ImportError("MMDetection requires PyTorch, MMEngine, MMCV and MMDetection 3.x.") from exc
 
 from ..base import Detector
 from klygo.utils import checkpoint_metadata, class_names
@@ -51,7 +49,9 @@ class MMDetRTMDetDetect(Detector):
         if architecture is None and str(self.model_id).endswith(".py"):
             architecture = self.model_id
         if options["weights"] is not None and architecture is None:
-            raise ValueError("Custom MMDetection weights require the training config in model_config")
+            raise ValueError(
+                "Custom MMDetection weights require the training config in model_config"
+            )
         inferencer = DetInferencer(
             model=architecture if architecture is not None else self.model_id,
             weights=None if options["weights"] is None else str(options["weights"]),
@@ -63,9 +63,7 @@ class MMDetRTMDetDetect(Detector):
 
         dtype_opt = str(options.get("dtype") or "").lower().replace("torch.", "")
         self._amp_dtype = (
-            getattr(torch, dtype_opt)
-            if dtype_opt in ("float16", "bfloat16")
-            else None
+            getattr(torch, dtype_opt) if dtype_opt in ("float16", "bfloat16") else None
         )
 
         if self._amp_dtype is not None:
@@ -73,11 +71,7 @@ class MMDetRTMDetDetect(Detector):
         else:
             self.model.to(
                 device=options["device"],
-                dtype=(
-                    getattr(torch, dtype_opt)
-                    if dtype_opt
-                    else options["dtype"]
-                ),
+                dtype=(getattr(torch, dtype_opt) if dtype_opt else options["dtype"]),
             ).eval()
 
         self.names = class_names(saved.get("names", self.model.dataset_meta.get("classes")))
@@ -94,9 +88,7 @@ class MMDetRTMDetDetect(Detector):
                 "LoadImageFromNDArray",
                 "mmdet.LoadImageFromNDArray",
             ):
-                raise ValueError(
-                    "Supply model_pipeline for a nonstandard MMDetection test loader"
-                )
+                raise ValueError("Supply model_pipeline for a nonstandard MMDetection test loader")
             pipeline[0]["type"] = "mmdet.LoadImageFromNDArray"
 
         processor = pipeline if callable(pipeline) else Compose(pipeline)
@@ -114,7 +106,11 @@ class MMDetRTMDetDetect(Detector):
 
         with torch.inference_mode():
             param = next(iter(self.model.parameters()), None)
-            dev_type = param.device.type if param is not None else str(self.metadata["model"].get("device") or "")
+            dev_type = (
+                param.device.type
+                if param is not None
+                else str(self.metadata["model"].get("device") or "")
+            )
             t_dtype = getattr(self, "_amp_dtype", None) or getattr(param, "dtype", None)
             if str(dev_type).startswith("cuda") and t_dtype in (torch.float16, torch.bfloat16):
                 autocast = torch.amp.autocast("cuda", dtype=t_dtype)

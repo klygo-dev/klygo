@@ -31,6 +31,7 @@ from klygo.models.detection.results import Detection
 from .._hooks_inputs import _images
 from ..functional import source_size
 
+
 class GroundingDinoDetect(Detector):
     """Zero-shot Object Detection — Grounding DINO."""
 
@@ -45,9 +46,7 @@ class GroundingDinoDetect(Detector):
         super().__init__(metadata=metadata, **kwargs)
 
         options = self.metadata["model"]
-        self.processor = AutoProcessor.from_pretrained(
-            self.model_id, **self.metadata["processor"]
-        )
+        self.processor = AutoProcessor.from_pretrained(self.model_id, **self.metadata["processor"])
 
         architecture = None
         if options["weights"]:
@@ -137,9 +136,7 @@ class GroundingDinoDetect(Detector):
             threshold=thresh,
             text_threshold=text_thresh,
             target_sizes=[source_size(img)[::-1] for img in images],
-            **utils.exclude_keys(
-                post_opts, ["threshold", "text_threshold", "target_sizes"]
-            ),
+            **utils.exclude_keys(post_opts, ["threshold", "text_threshold", "target_sizes"]),
         )
 
         return self.output_hook(

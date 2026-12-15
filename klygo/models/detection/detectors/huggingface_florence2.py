@@ -35,9 +35,7 @@ class Florence2Detect(Detector):
         super().__init__(metadata=metadata, backend="Hugging Face", **kwargs)
 
         options = self.metadata["model"]
-        self.processor = AutoProcessor.from_pretrained(
-            self.model_id, **self.metadata["processor"]
-        )
+        self.processor = AutoProcessor.from_pretrained(self.model_id, **self.metadata["processor"])
         self.model = Florence2ForConditionalGeneration.from_pretrained(
             options["weights"] or self.model_id,
             **utils.exclude_keys(options, ["weights", "device"]),
@@ -82,11 +80,7 @@ class Florence2Detect(Detector):
             predictions = self.model.generate(**inputs, **generation)
 
         if not native:
-            sequences = (
-                predictions.sequences
-                if hasattr(predictions, "sequences")
-                else predictions
-            )
+            sequences = predictions.sequences if hasattr(predictions, "sequences") else predictions
 
             texts = self.processor.batch_decode(sequences, skip_special_tokens=False)
 

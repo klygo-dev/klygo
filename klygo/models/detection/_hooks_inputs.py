@@ -23,8 +23,6 @@ from .functional import (
 from .results import build_detections
 
 
-
-
 def _torch_model_device_dtype(model: Any) -> tuple[Any, Any]:
     import torch
 
@@ -36,7 +34,9 @@ def _torch_model_device_dtype(model: Any) -> tuple[Any, Any]:
                 None,
             )
             if first_dev is not None:
-                dev_obj = torch.device(f"cuda:{first_dev}" if isinstance(first_dev, int) else first_dev)
+                dev_obj = torch.device(
+                    f"cuda:{first_dev}" if isinstance(first_dev, int) else first_dev
+                )
                 dtype = getattr(model, "dtype", None)
                 if dtype is None and hasattr(model, "parameters"):
                     for param in model.parameters():
@@ -50,9 +50,7 @@ def _torch_model_device_dtype(model: Any) -> tuple[Any, Any]:
             if param.device.type != "meta":
                 return param.device, param.dtype
     dev = getattr(model, "device", "cpu") if model is not None else "cpu"
-    dtype = (
-        getattr(model, "dtype", torch.float32) if model is not None else torch.float32
-    )
+    dtype = getattr(model, "dtype", torch.float32) if model is not None else torch.float32
     return torch.device(dev), dtype
 
 
@@ -77,16 +75,20 @@ def _keras_dtype_policy(keras_mod: Any, dtype: Any):
 def _images(images):
     """Validate image-only native inputs without invoking Media or preprocessing."""
     from PIL import Image
+
     if isinstance(images, np.ndarray) and images.ndim == 4:
         images = list(images)
     elif isinstance(images, (Image.Image, np.ndarray)):
         images = [images]
+
     if not isinstance(images, (list, tuple)) or not len(images):
         raise TypeError("Input hooks require a nonempty image or list of images")
+
     result = []
     for image in images:
         if type(image).__name__ == "LazyImage" or not isinstance(image, (Image.Image, np.ndarray)):
             raise TypeError("Input hooks accept materialized PIL images or NumPy arrays only")
+
         if isinstance(image, Image.Image):
             image = image if image.mode == "RGB" else image.convert("RGB")
         else:
@@ -94,14 +96,21 @@ def _images(images):
                 raise TypeError("Image input arrays must be uint8 or float32")
             if image.ndim != 3 or image.shape[-1] not in (3, 4) or min(image.shape) <= 0:
                 raise ValueError("Image inputs must be nonempty RGB/RGBA HWC arrays")
-            source_color = getattr(image, "_color_space", None) or ("RGBA" if image.shape[-1] == 4 else "RGB")
+
+            source_color = getattr(image, "_color_space", None) or (
+                "RGBA" if image.shape[-1] == 4 else "RGB"
+            )
             if source_color in ("BGR", "BGRA"):
                 image = np.ascontiguousarray(image[..., [2, 1, 0]])
             elif source_color in ("RGB", "RGBA"):
                 image = image[..., :3]
             else:
-                raise ValueError("Native image inputs must use RGB/RGBA or explicitly tagged BGR/BGRA")
+                raise ValueError(
+                    "Native image inputs must use RGB/RGBA or explicitly tagged BGR/BGRA"
+                )
+
         result.append(image)
+
     return result
 
 
@@ -115,9 +124,14 @@ class TorchvisionInput:
 
     def __call__(self, images, *, model=None, device=None, dtype=None):
         import torch
+
         m_device, m_dtype = _torch_model_device_dtype(model)
-        return [self.processor(image).to(device=torch.device(device or m_device), dtype=dtype or m_dtype)
-                for image in _images(images)]
+        return [
+            self.processor(image).to(
+                device=torch.device(device or m_device), dtype=dtype or m_dtype
+            )
+            for image in _images(images)
+        ]
 
 
 class TorchImageInput:
@@ -130,6 +144,7 @@ class TorchImageInput:
 
     def __call__(self, images, *, model):
         import torch
+
         device, dtype = _torch_model_device_dtype(model)
         batch = torch.stack([self.processor(image) for image in _images(images)])
         if batch.ndim != 4 or batch.shape[1] != 3 or min(batch.shape) <= 0:
@@ -153,9 +168,11 @@ class KerasImageInput:
     def inference_context(self, model):
         """Place inputs with native variables and disable Torch gradients."""
         import keras
+
         scope, inference = nullcontext(), nullcontext()
         if keras.backend.backend() == "torch":
             import torch
+
             inference = torch.no_grad()
             param = next(model.parameters(), None) if hasattr(model, "parameters") else None
             if param is not None:
@@ -169,12 +186,18 @@ class KerasImageInput:
 
     def __call__(self, images, *, dtype=None):
         import keras
+
         images = _images(images)
-        tensors = [keras.ops.convert_to_tensor(np.asarray(image), dtype=dtype or self.dtype) for image in images]
+        tensors = [
+            keras.ops.convert_to_tensor(np.asarray(image), dtype=dtype or self.dtype)
+            for image in images
+        ]
+
         if self.processor is None:
             if len({tuple(t.shape) for t in tensors}) != 1:
                 raise ValueError("Mixed-size inputs require a native resizing processor")
             return keras.ops.stack(tensors)
+
         if len({tuple(t.shape) for t in tensors}) == 1:
             output = self.processor(keras.ops.stack(tensors))
             return keras.utils.unpack_x_y_sample_weight(output)[0] if self.unpack else output
@@ -200,6 +223,7 @@ class Detectron2Input:
 
     def __call__(self, images, *, model):
         import torch
+
         device, dtype = _torch_model_device_dtype(model)
         records = []
         for image in _images(images):
@@ -212,7 +236,15 @@ class Detectron2Input:
                 pixels = self.processor.get_transform(pixels).apply_image(pixels)
             else:
                 pixels = self.processor(pixels)
-            records.append({"image": torch.as_tensor(np.ascontiguousarray(pixels.transpose(2, 0, 1))).to(device=device, dtype=dtype), "height": height, "width": width})
+            records.append(
+                {
+                    "image": torch.as_tensor(np.ascontiguousarray(pixels.transpose(2, 0, 1))).to(
+                        device=device, dtype=dtype
+                    ),
+                    "height": height,
+                    "width": width,
+                }
+            )
         return records
 
 
@@ -234,7 +266,10 @@ class MMDetectionInput:
             if record is None:
                 raise ValueError("MMDetection pipeline discarded an inference image")
             records.append(record)
-        return {"inputs": [r["inputs"] for r in records], "data_samples": [r["data_samples"] for r in records]}
+        return {
+            "inputs": [r["inputs"] for r in records],
+            "data_samples": [r["data_samples"] for r in records],
+        }
 
 
 class TFDetectionInput:
@@ -245,6 +280,7 @@ class TFDetectionInput:
 
     def __call__(self, images):
         import tensorflow as tf
+
         tensors = []
         for image in _images(images):
             tensor = tf.convert_to_tensor(np.asarray(image))
@@ -274,15 +310,28 @@ class PaddleDetectionInput:
     def __init__(self, *, sample_pipeline=None, batch_pipeline=None, preprocess=None):
         if (sample_pipeline is None) == (preprocess is None):
             raise ValueError("Supply either sample_pipeline or preprocess")
-        self.sample_pipeline, self.batch_pipeline, self.preprocess = sample_pipeline, batch_pipeline, preprocess
+        self.sample_pipeline, self.batch_pipeline, self.preprocess = (
+            sample_pipeline,
+            batch_pipeline,
+            preprocess,
+        )
 
     def __call__(self, images, *, model):
         import paddle
+
         records = []
         for image in _images(images):
             rgb = np.asarray(image)
             if self.sample_pipeline is not None:
-                record = self.sample_pipeline({"image": rgb.copy(), "h": rgb.shape[0], "w": rgb.shape[1], "im_shape": np.asarray(rgb.shape[:2], np.float32), "scale_factor": np.ones(2, np.float32)})
+                record = self.sample_pipeline(
+                    {
+                        "image": rgb.copy(),
+                        "h": rgb.shape[0],
+                        "w": rgb.shape[1],
+                        "im_shape": np.asarray(rgb.shape[:2], np.float32),
+                        "scale_factor": np.ones(2, np.float32),
+                    }
+                )
             else:
                 pixels, info = self.preprocess(rgb)
                 record = {**info, "image": pixels}
@@ -293,7 +342,10 @@ class PaddleDetectionInput:
             shapes = {np.asarray(record["image"]).shape for record in records}
             if len(shapes) != 1:
                 raise ValueError("Mixed-size Paddle inputs require a native batch pipeline")
-            batch = {key: np.stack([r[key] for r in records]) for key in ("image", "im_shape", "scale_factor")}
+            batch = {
+                key: np.stack([r[key] for r in records])
+                for key in ("image", "im_shape", "scale_factor")
+            }
         parameter = next(iter(model.parameters()), None)
         place = parameter.place if parameter is not None else None
         tensors = {key: paddle.to_tensor(value, place=place) for key, value in batch.items()}
@@ -361,11 +413,7 @@ class HuggingFaceTensorInput:
                 if not isinstance(val, torch.Tensor):
                     continue
                 if val.is_floating_point():
-                    inputs[key] = val.to(
-                        device=dev, dtype=target_float, non_blocking=is_cuda
-                    )
+                    inputs[key] = val.to(device=dev, dtype=target_float, non_blocking=is_cuda)
                 else:
                     inputs[key] = val.to(device=dev, non_blocking=is_cuda)
         return inputs
-
-

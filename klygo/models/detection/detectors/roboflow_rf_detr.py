@@ -57,7 +57,15 @@ class RFDETRDetect(Detector):
         saved = checkpoint_metadata(options)
 
         constructor_options = utils.exclude_keys(
-            options, ["weights", "dtype", "device_map", "class_names", "model_config", "checkpoint_metadata"]
+            options,
+            [
+                "weights",
+                "dtype",
+                "device_map",
+                "class_names",
+                "model_config",
+                "checkpoint_metadata",
+            ],
         )
 
         constructor_options.update(saved.get("model_config", {}))
@@ -76,9 +84,7 @@ class RFDETRDetect(Detector):
         ):
             names = COCO_CATEGORY_NAMES
 
-        self.names = (
-            dict(names) if isinstance(names, Mapping) else dict(enumerate(names))
-        )
+        self.names = dict(names) if isinstance(names, Mapping) else dict(enumerate(names))
         self._background_id = self.model.model_config.num_classes
         if options["dtype"] is not None:
             self.model = self.model.inference(compile=False, dtype=options["dtype"])

@@ -48,9 +48,7 @@ class KerasCVYOLOV8Detect(Detector):
         engine = keras.backend.backend()
 
         if engine not in ("torch", "tensorflow", "jax"):
-            raise ValueError(
-                "Select KERAS_BACKEND=torch, tensorflow or jax before importing Keras"
-            )
+            raise ValueError("Select KERAS_BACKEND=torch, tensorflow or jax before importing Keras")
 
         scope = (
             keras.device(str(options["device"]).replace("cuda", "gpu", 1))
@@ -72,6 +70,7 @@ class KerasCVYOLOV8Detect(Detector):
             dtype_name = str(options.get("dtype") or "").removeprefix("torch.")
             if dtype_name in ("float16", "bfloat16", "float32", "float64"):
                 import torch
+
                 self.model.to(device=options["device"], dtype=getattr(torch, dtype_name))
             else:
                 self.model.to(options["device"])

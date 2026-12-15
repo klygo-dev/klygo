@@ -10,9 +10,7 @@ try:
     from ppdet.data.reader import BatchCompose, Compose
     from ppdet.utils.checkpoint import load_weight
 except ImportError as exc:
-    raise ImportError(
-        "PP-YOLOE requires PaddlePaddle and PaddleDetection 2.8."
-    ) from exc
+    raise ImportError("PP-YOLOE requires PaddlePaddle and PaddleDetection 2.8.") from exc
 
 from .._labels import COCO
 from ..base import Detector
@@ -55,9 +53,13 @@ class PaddlePPYOLOEDetect(Detector):
         architecture = saved.get("model_config")
 
         if options["weights"] is not None and architecture is None:
-            raise ValueError("Custom PaddleDetection weights require the training YAML in model_config")
+            raise ValueError(
+                "Custom PaddleDetection weights require the training YAML in model_config"
+            )
 
-        config = load_config(architecture if architecture is not None else model_zoo.get_config_file(self.model_id))
+        config = load_config(
+            architecture if architecture is not None else model_zoo.get_config_file(self.model_id)
+        )
 
         if options["weights"] is not None:
             self.names = class_names(saved.get("names"))

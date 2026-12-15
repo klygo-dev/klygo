@@ -48,9 +48,13 @@ class Detectron2FasterRCNNDetect(Detector):
         cfg = get_cfg()
 
         if options["weights"] is not None and architecture is None:
-            raise ValueError("Custom Detectron2 weights require the training config in model_config")
+            raise ValueError(
+                "Custom Detectron2 weights require the training config in model_config"
+            )
 
-        cfg.merge_from_file(architecture if architecture is not None else model_zoo.get_config_file(self.model_id))
+        cfg.merge_from_file(
+            architecture if architecture is not None else model_zoo.get_config_file(self.model_id)
+        )
 
         if options["weights"] is not None:
             self.names = class_names(saved.get("names"))
@@ -80,9 +84,7 @@ class Detectron2FasterRCNNDetect(Detector):
             cfg.INPUT.MIN_SIZE_TEST, cfg.INPUT.MAX_SIZE_TEST
         )
 
-        self.input_hook = Detectron2Input(
-            processor=augmentation, input_format=cfg.INPUT.FORMAT
-        )
+        self.input_hook = Detectron2Input(processor=augmentation, input_format=cfg.INPUT.FORMAT)
 
         self.prompt_hook = ClassPrompt()
         self.output_hook = Detectron2Output()

@@ -8,9 +8,7 @@ import tempfile
 try:
     import tensorflow as tf
 except ImportError as exc:
-    raise ImportError(
-        'TensorFlow detection requires pip install "tensorflow".'
-    ) from exc
+    raise ImportError('TensorFlow detection requires pip install "tensorflow".') from exc
 
 from ..base import Detector
 from klygo.utils import checkpoint_metadata, class_names
@@ -82,9 +80,7 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
                     with tempfile.TemporaryDirectory(dir=cache) as temporary:
                         archive.extract(cache / filename, temporary, verbose=False)
                         extracted = files.path(temporary) / self.model_id
-                        if not files.is_file(
-                            extracted / "saved_model" / "saved_model.pb"
-                        ):
+                        if not files.is_file(extracted / "saved_model" / "saved_model.pb"):
                             raise ValueError(
                                 "Downloaded archive does not contain the expected SSD SavedModel"
                             )
@@ -109,9 +105,7 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
         self.signature = self.model.signatures[options["signature"]]
         positional, keywords = self.signature.structured_input_signature
         if positional or len(keywords) != 1:
-            raise ValueError(
-                "SavedModel signature must expose exactly one named image TensorSpec"
-            )
+            raise ValueError("SavedModel signature must expose exactly one named image TensorSpec")
 
         name, spec = next(iter(keywords.items()))
         if spec.dtype != tf.uint8 or spec.shape.rank != 4 or spec.shape[-1] != 3:
@@ -128,9 +122,7 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
         if height is not None and width is not None:
             processor = tf.keras.Sequential(
                 [
-                    tf.keras.layers.Resizing(
-                        height, width, data_format="channels_last"
-                    ),
+                    tf.keras.layers.Resizing(height, width, data_format="channels_last"),
                     tf.keras.layers.Lambda(tf.keras.ops.round),
                 ]
             )
@@ -149,15 +141,16 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
         scope = (
             nullcontext()
             if self.metadata["model"]["device"] is None
-            else tf.device(
-                str(self.metadata["model"]["device"]).replace("cuda", "gpu", 1)
-            )
+            else tf.device(str(self.metadata["model"]["device"]).replace("cuda", "gpu", 1))
         )
         with scope:
             inputs = self.input_hook(images)
             predictions = self.signature(**inputs, **kwargs)
         return self.output_hook(
-            images, predictions, native=native, names=self.names,
+            images,
+            predictions,
+            native=native,
+            names=self.names,
             image_sizes=[source_size(image) for image in images],
             metadata=self.metadata["post"],
         )

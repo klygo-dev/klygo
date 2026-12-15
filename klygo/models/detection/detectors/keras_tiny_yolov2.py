@@ -35,11 +35,7 @@ class TinyYOLOV2(keras.Model):
         super().__init__(**kwargs)
 
         anchors = np.asarray(anchors, dtype=np.float32)
-        if (
-            anchors.shape != (5, 2)
-            or not np.isfinite(anchors).all()
-            or (anchors <= 0).any()
-        ):
+        if anchors.shape != (5, 2) or not np.isfinite(anchors).all() or (anchors <= 0).any():
             raise ValueError("Expected five finite positive anchor pairs")
 
         self.num_classes = num_classes
@@ -131,9 +127,7 @@ class TinyYOLOV2(keras.Model):
                     epsilon=1e-5, momentum=0.9, name="bn_5", dtype=self.dtype_policy
                 ),
                 layers.LeakyReLU(negative_slope=0.1, dtype=self.dtype_policy),
-                layers.MaxPooling2D(
-                    2, strides=1, padding="same", dtype=self.dtype_policy
-                ),
+                layers.MaxPooling2D(2, strides=1, padding="same", dtype=self.dtype_policy),
                 layers.Conv2D(
                     1024,
                     3,
@@ -158,7 +152,9 @@ class TinyYOLOV2(keras.Model):
                     epsilon=1e-5, momentum=0.9, name="bn_7", dtype=self.dtype_policy
                 ),
                 layers.LeakyReLU(negative_slope=0.1, dtype=self.dtype_policy),
-                layers.Conv2D(5 * (5 + num_classes), 1, name="region_logits", dtype=self.dtype_policy),
+                layers.Conv2D(
+                    5 * (5 + num_classes), 1, name="region_logits", dtype=self.dtype_policy
+                ),
             ],
             name="features",
         )
@@ -245,20 +241,13 @@ class KerasTinyYOLOV2Detect(Detector):
         options = self.metadata["model"]
         engine = keras.backend.backend()
         if engine not in ("torch", "tensorflow", "jax"):
-            raise ValueError(
-                "Select KERAS_BACKEND=torch, tensorflow or jax before importing Keras"
-            )
+            raise ValueError("Select KERAS_BACKEND=torch, tensorflow or jax before importing Keras")
         saved = checkpoint_metadata(options)
         size = options["image_size"]
         if size is None:
             size = saved.get("preprocessing", {}).get("image_size", 416)
 
-        if (
-            isinstance(size, bool)
-            or not isinstance(size, int)
-            or size < 32
-            or size % 32
-        ):
+        if isinstance(size, bool) or not isinstance(size, int) or size < 32 or size % 32:
             raise ValueError("image_size must be a positive multiple of 32")
 
         scope = (
@@ -271,9 +260,13 @@ class KerasTinyYOLOV2Detect(Detector):
         with scope, _keras_dtype_policy(keras, options.get("dtype")):
             if weights is not None and str(weights).endswith(".keras"):
                 self.model = keras.saving.load_model(weights, compile=False)
-                self.names = class_names(getattr(self.model, "class_names", None) or saved.get("names"))
+                self.names = class_names(
+                    getattr(self.model, "class_names", None) or saved.get("names")
+                )
             else:
-                self.names = class_names(saved.get("names", PASCAL_VOC if weights is None else None))
+                self.names = class_names(
+                    saved.get("names", PASCAL_VOC if weights is None else None)
+                )
                 architecture = {"anchors": options["anchors"], "num_classes": max(self.names) + 1}
                 architecture.update(saved.get("model_config", {}))
                 self.model = TinyYOLOV2(

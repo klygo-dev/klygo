@@ -80,7 +80,9 @@ class FasterRCNNDetect(Detector):
 
         categories = weights_enum.DEFAULT.meta["categories"]
         names = {
-            cid: name for cid, name in enumerate(categories) if name not in ("__background__", "N/A")
+            cid: name
+            for cid, name in enumerate(categories)
+            if name not in ("__background__", "N/A")
         }
 
         checkpoint = None
@@ -90,7 +92,9 @@ class FasterRCNNDetect(Detector):
             saved = checkpoint_metadata(options, checkpoint)
             names = class_names(saved.get("names"))
             state_dict = checkpoint.get("state_dict", checkpoint)
-            constructor_options["num_classes"] = state_dict["roi_heads.box_predictor.cls_score.weight"].shape[0]
+            constructor_options["num_classes"] = state_dict[
+                "roi_heads.box_predictor.cls_score.weight"
+            ].shape[0]
 
         constructor_options.update(saved.get("model_config", {}))
         if saved.get("names") is not None:
@@ -100,8 +104,10 @@ class FasterRCNNDetect(Detector):
 
         if saved.get("names") is not None:
             if 0 in names and names[0].lower() not in {"__background__", "background", "bg", "n/a"}:
-                raise ValueError("Faster R-CNN reserves class ID 0 for background; foreground names start at 1")
-            if max(names) + 1 != constructor_options.get("num_classes", max(names)+1):
+                raise ValueError(
+                    "Faster R-CNN reserves class ID 0 for background; foreground names start at 1"
+                )
+            if max(names) + 1 != constructor_options.get("num_classes", max(names) + 1):
                 raise ValueError("Checkpoint class IDs and Faster R-CNN head size disagree")
 
         self.model = builder(**constructor_options)

@@ -64,9 +64,7 @@ class SuperGradientsYOLONASDetect(Detector):
             self.model_id,
             checkpoint_path=None if options["weights"] is None else str(options["weights"]),
             pretrained_weights=(
-                None
-                if options["weights"] is not None
-                else options["pretrained_weights"]
+                None if options["weights"] is not None else options["pretrained_weights"]
             ),
             **utils.exclude_keys(
                 options,
@@ -95,7 +93,9 @@ class SuperGradientsYOLONASDetect(Detector):
 
         processing = options.get("processing") or saved.get("preprocessing")
         if processing is None and random_init:
-            from super_gradients.training.processing.processing import default_yolo_nas_coco_processing_params
+            from super_gradients.training.processing.processing import (
+                default_yolo_nas_coco_processing_params,
+            )
 
             processing = default_yolo_nas_coco_processing_params()
         if processing is not None:
@@ -107,9 +107,7 @@ class SuperGradientsYOLONASDetect(Detector):
         if names is None:
             raise ValueError("SuperGradients model must expose native class names")
 
-        self.names = (
-            dict(names) if isinstance(names, dict) else dict(enumerate(names))
-        )
+        self.names = dict(names) if isinstance(names, dict) else dict(enumerate(names))
 
         dtype_opt = str(options.get("dtype") or "").lower().replace("torch.", "")
         if dtype_opt == "float16" and "fp16" not in self._metadata.get("post", {}):

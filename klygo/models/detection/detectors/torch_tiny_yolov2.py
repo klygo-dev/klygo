@@ -30,11 +30,7 @@ class TinyYOLOV2(nn.Module):
         super().__init__()
 
         anchors = torch.as_tensor(anchors, dtype=torch.float32)
-        if (
-            anchors.shape != (5, 2)
-            or not torch.isfinite(anchors).all()
-            or (anchors <= 0).any()
-        ):
+        if anchors.shape != (5, 2) or not torch.isfinite(anchors).all() or (anchors <= 0).any():
             raise ValueError("Expected five finite positive anchor pairs")
 
         self.num_classes = num_classes
@@ -149,12 +145,7 @@ class TorchTinyYOLOV2Detect(Detector):
         if size is None:
             size = saved.get("preprocessing", {}).get("image_size", 416)
 
-        if (
-            isinstance(size, bool)
-            or not isinstance(size, int)
-            or size < 32
-            or size % 32
-        ):
+        if isinstance(size, bool) or not isinstance(size, int) or size < 32 or size % 32:
             raise ValueError("image_size must be a positive multiple of 32")
 
         self.names = class_names(saved.get("names", PASCAL_VOC if checkpoint is None else None))
@@ -178,11 +169,13 @@ class TorchTinyYOLOV2Detect(Detector):
             ),
         ).eval()
 
-        processor = transforms.Compose([
-            transforms.ToImage(),
-            transforms.Resize((size, size), antialias=False),
-            transforms.ToDtype(torch.float32, scale=True),
-        ])
+        processor = transforms.Compose(
+            [
+                transforms.ToImage(),
+                transforms.Resize((size, size), antialias=False),
+                transforms.ToDtype(torch.float32, scale=True),
+            ]
+        )
 
         self.input_hook = TorchImageInput(processor=processor)
         self.prompt_hook = ClassPrompt()

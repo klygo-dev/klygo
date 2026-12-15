@@ -26,7 +26,6 @@ from .results import build_detections
 from .functional import _normalize_names
 
 
-
 class ClassPrompt:
     """Resolve class prompts case-insensitively by default, preserving native IDs."""
 
@@ -218,9 +217,7 @@ class TaskPrompt:
         if isinstance(prompt, Mapping):
             task = prompt.get("task")
             if not isinstance(task, str) or not task.strip():
-                raise ValueError(
-                    "TaskPrompt mapping must include a non-empty 'task' string"
-                )
+                raise ValueError("TaskPrompt mapping must include a non-empty 'task' string")
             text = prompt.get("text")
             if text is not None and not isinstance(text, str):
                 raise TypeError("TaskPrompt 'text' must be a string or None")
@@ -232,13 +229,9 @@ class TaskPrompt:
         ):
             task, text = prompt
             if not isinstance(task, str) or not task.strip():
-                raise ValueError(
-                    "TaskPrompt pair first element must be a non-empty task string"
-                )
+                raise ValueError("TaskPrompt pair first element must be a non-empty task string")
             if text is not None and not isinstance(text, str):
-                raise TypeError(
-                    "TaskPrompt pair second element must be a string or None"
-                )
+                raise TypeError("TaskPrompt pair second element must be a string or None")
             return task.strip(), None if text is None else text.strip()
         raise TypeError(
             "TaskPrompt expects None, a task string, a (task, text) pair, or {'task': ..., 'text': ...}"
@@ -276,9 +269,7 @@ class BoxReferencePrompt:
                 if isinstance(imgs, Sequence) and not isinstance(imgs, (str, bytes))
                 else [imgs]
             )
-            boxes_per_img = (
-                list(bxs) if ref_images and len(bxs) == len(ref_images) else [bxs]
-            )
+            boxes_per_img = list(bxs) if ref_images and len(bxs) == len(ref_images) else [bxs]
         else:
             raise TypeError(
                 "BoxReferencePrompt expects {'image': ..., 'boxes': ...} or (images, boxes)"
@@ -301,9 +292,7 @@ class BoxReferencePrompt:
                 or (arr[:, 2] <= arr[:, 0]).any()
                 or (arr[:, 3] <= arr[:, 1]).any()
             ):
-                raise ValueError(
-                    "BoxReferencePrompt boxes must be finite with x2 > x1 and y2 > y1"
-                )
+                raise ValueError("BoxReferencePrompt boxes must be finite with x2 > x1 and y2 > y1")
             size = getattr(img, "size", None)
             if isinstance(size, (tuple, list)) and len(size) == 2:
                 w, h = float(size[0]), float(size[1])

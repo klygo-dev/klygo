@@ -111,16 +111,12 @@ class DenseDetectionOutput(BaseOutputHook):
         del kwargs
         dense = to_numpy(predictions, dtype=np.float64)
         if dense.ndim != 3 or dense.shape[-1] < 5:
-            raise ValueError(
-                "Dense detections must have shape (batch, candidates, 4 + classes)"
-            )
+            raise ValueError("Dense detections must have shape (batch, candidates, 4 + classes)")
         if image_sizes is not None and len(dense) != len(image_sizes):
             raise ValueError("Dense batch and image_sizes must have equal length")
         scores = dense[..., 4:]
         if not np.isfinite(dense).all() or (scores < 0).any() or (scores > 1).any():
-            raise ValueError(
-                "Dense predictions require finite boxes and class scores in [0, 1]"
-            )
+            raise ValueError("Dense predictions require finite boxes and class scores in [0, 1]")
         _, candidates, channels = dense.shape
         num_classes = channels - 4
         class_ids = np.tile(np.arange(num_classes), candidates).tolist()
@@ -155,9 +151,7 @@ class DetectionOutput(BaseOutputHook):
         del kwargs
         if predictions is None:
             return []
-        if not isinstance(predictions, Sequence) or isinstance(
-            predictions, (str, bytes)
-        ):
+        if not isinstance(predictions, Sequence) or isinstance(predictions, (str, bytes)):
             raise TypeError("DetectionOutput expects a sequence of per-image dicts")
 
         records: list[dict[str, Any]] = []
@@ -172,9 +166,7 @@ class DetectionOutput(BaseOutputHook):
                 [cid if cid is not None else -1 for cid in class_ids],
                 dtype=np.int32,
             )
-            boxes, scores, cids_arr, labels = validate_boxes(
-                boxes, scores, cids_arr, labels
-            )
+            boxes, scores, cids_arr, labels = validate_boxes(boxes, scores, cids_arr, labels)
             records.append(
                 {
                     "boxes": boxes,
@@ -215,7 +207,9 @@ class SupervisionDetectionOutput(BaseOutputHook):
     explicitly maps that ID to a foreground class. Native mode is unchanged.
     """
 
-    def format(self, predictions: Any, *, names=None, background_id=None, **kwargs) -> list[dict[str, Any]]:
+    def format(
+        self, predictions: Any, *, names=None, background_id=None, **kwargs
+    ) -> list[dict[str, Any]]:
         if predictions is None:
             return []
         frames = [predictions] if hasattr(predictions, "xyxy") else predictions
@@ -223,9 +217,7 @@ class SupervisionDetectionOutput(BaseOutputHook):
         for frame in frames:
             boxes = to_numpy(frame.xyxy, dtype=np.float64).reshape(-1, 4)
             scores = (
-                None
-                if frame.confidence is None
-                else to_numpy(frame.confidence, dtype=np.float64)
+                None if frame.confidence is None else to_numpy(frame.confidence, dtype=np.float64)
             )
             raw_ids = frame.class_id
             if raw_ids is None and len(boxes):
@@ -236,17 +228,11 @@ class SupervisionDetectionOutput(BaseOutputHook):
             labels = [
                 name_map.get(
                     int(cid),
-                    (
-                        str(native_labels[index])
-                        if native_labels is not None
-                        else str(int(cid))
-                    ),
+                    (str(native_labels[index]) if native_labels is not None else str(int(cid))),
                 )
                 for index, cid in enumerate(class_ids)
             ]
-            boxes, scores, class_ids, labels = validate_boxes(
-                boxes, scores, class_ids, labels
-            )
+            boxes, scores, class_ids, labels = validate_boxes(boxes, scores, class_ids, labels)
             if background_id is not None and background_id not in name_map:
                 foreground = class_ids != background_id
                 boxes = boxes[foreground]
@@ -278,19 +264,13 @@ class GroundedDetectionOutput(BaseOutputHook):
         del kwargs
         if predictions is None:
             return []
-        if not isinstance(predictions, Sequence) or isinstance(
-            predictions, (str, bytes)
-        ):
-            raise TypeError(
-                "GroundedDetectionOutput expects a sequence of per-image dicts"
-            )
+        if not isinstance(predictions, Sequence) or isinstance(predictions, (str, bytes)):
+            raise TypeError("GroundedDetectionOutput expects a sequence of per-image dicts")
 
         records: list[dict[str, Any]] = []
         for item in predictions:
             if not isinstance(item, Mapping):
-                raise TypeError(
-                    "Each item in GroundedDetectionOutput must be a mapping"
-                )
+                raise TypeError("Each item in GroundedDetectionOutput must be a mapping")
             boxes = to_numpy(item.get("boxes", _EMPTY_BOXES), dtype=np.float64)
             scores = to_numpy(item.get("scores", _EMPTY_SCORES), dtype=np.float64)
             raw_labels = item.get("text_labels")
@@ -314,9 +294,7 @@ class GroundedDetectionOutput(BaseOutputHook):
                 [cid if cid is not None else idx for idx, cid in enumerate(class_ids)],
                 dtype=np.int32,
             )
-            boxes, scores, cids_arr, labels = validate_boxes(
-                boxes, scores, cids_arr, labels
-            )
+            boxes, scores, cids_arr, labels = validate_boxes(boxes, scores, cids_arr, labels)
             records.append(
                 {
                     "boxes": boxes,
@@ -346,12 +324,8 @@ class ScorelessDetectionOutput(BaseOutputHook):
         records: list[dict[str, Any]] = []
         for item in items:
             if not isinstance(item, Mapping):
-                raise TypeError(
-                    "Each item in ScorelessDetectionOutput must be a mapping"
-                )
-            payload = (
-                item.get(task, item) if task is not None and task in item else item
-            )
+                raise TypeError("Each item in ScorelessDetectionOutput must be a mapping")
+            payload = item.get(task, item) if task is not None and task in item else item
             raw_boxes = payload.get("bboxes", payload.get("boxes", _EMPTY_BOXES))
             raw_labels = list(payload.get("labels", ()))
             boxes = to_numpy(raw_boxes, dtype=np.float64)
@@ -388,14 +362,10 @@ def _locate_boxes(answer: Any, width: int, height: int) -> list[list[float]]:
 
     box_text = _NONE_BOX_PATTERN.sub("None", answer)
     matches = list(_BOX_PATTERN.finditer(box_text))
-    if box_text.count("<box>") != len(matches) or box_text.count("</box>") != len(
-        matches
-    ):
+    if box_text.count("<box>") != len(matches) or box_text.count("</box>") != len(matches):
         raise ValueError("Malformed or truncated Locate Anything box output")
     if not matches and not re.search(r"\bnone\b", answer, re.IGNORECASE):
-        raise ValueError(
-            "Locate Anything returned neither boxes nor an explicit None result"
-        )
+        raise ValueError("Locate Anything returned neither boxes nor an explicit None result")
 
     raw_coords = []
     for match in matches:
@@ -403,16 +373,12 @@ def _locate_boxes(answer: Any, width: int, height: int) -> list[list[float]]:
         if not all(0 <= value <= 1000 for value in (x1, y1, x2, y2)):
             raise ValueError("Locate Anything coordinates must be within [0, 1000]")
         if x2 <= x1 or y2 <= y1:
-            raise ValueError(
-                "Locate Anything coordinates must satisfy x1 < x2 and y1 < y2"
-            )
+            raise ValueError("Locate Anything coordinates must satisfy x1 < x2 and y1 < y2")
         raw_coords.append([x1, y1, x2, y2])
 
     if not raw_coords:
         return []
-    return dequantize_boxes(
-        raw_coords, (width, height), bins=1000, src_format="xyxy"
-    ).tolist()
+    return dequantize_boxes(raw_coords, (width, height), bins=1000, src_format="xyxy").tolist()
 
 
 class LocateAnythingDetectionOutput(ScorelessDetectionOutput):
@@ -470,6 +436,7 @@ class UltralyticsDetectionOutput(BaseOutputHook):
         start = kwargs.pop("frame_index", 0)
         source = kwargs.pop("source", None)
         frames = []
+
         for index, result in enumerate(predictions, start=start):
             pixels = getattr(result, "orig_img", None)
             shape = getattr(result, "orig_shape", None)
@@ -477,6 +444,7 @@ class UltralyticsDetectionOutput(BaseOutputHook):
             path = getattr(result, "path", None)
             boxes = getattr(result, "boxes", None)
             box_shape = getattr(boxes, "orig_shape", shape)
+
             if (
                 pixels is None
                 or shape is None
@@ -491,8 +459,10 @@ class UltralyticsDetectionOutput(BaseOutputHook):
                 raise ValueError(
                     "Hybrid Ultralytics output lacks original pixels, paths, coordinates or class metadata"
                 )
+
             image = Image.fromarray(pixels[:, :, ::-1])
             image.frame_index = index
+
             path_input = isinstance(source, (str, PathLike))
             file_batch = isinstance(source, (tuple, list)) and any(
                 isinstance(item, (str, PathLike)) for item in source
@@ -501,14 +471,12 @@ class UltralyticsDetectionOutput(BaseOutputHook):
                 if files.is_file(path):
                     image.path = path
                 elif not _is_capture_source(source):
-                    raise ValueError(
-                        "Hybrid Ultralytics could not resolve the result source path"
-                    )
+                    raise ValueError("Hybrid Ultralytics could not resolve the result source path")
+
             records = self.format([result], names=names)
             if any(int(cid) not in result_names for cid in records[0]["class_ids"]):
-                raise ValueError(
-                    "Hybrid Ultralytics output refers to an undeclared class ID"
-                )
+                raise ValueError("Hybrid Ultralytics output refers to an undeclared class ID")
+
             frames.extend(
                 build_detections(
                     [image],
@@ -517,6 +485,7 @@ class UltralyticsDetectionOutput(BaseOutputHook):
                     names=result_names,
                 )
             )
+
         return frames
 
     def format(self, predictions: Any, **kwargs: Any) -> list[dict[str, Any]]:
@@ -558,24 +527,12 @@ class UltralyticsDetectionOutput(BaseOutputHook):
                     )
                     raw_conf = box.conf[0]
                     scores_list.append(
-                        float(
-                            raw_conf.item() if hasattr(raw_conf, "item") else raw_conf
-                        )
+                        float(raw_conf.item() if hasattr(raw_conf, "item") else raw_conf)
                     )
                     raw_cls = box.cls[0]
-                    cids_list.append(
-                        int(raw_cls.item() if hasattr(raw_cls, "item") else raw_cls)
-                    )
-                xyxy = (
-                    np.array(coords_list, dtype=np.float64)
-                    if coords_list
-                    else _EMPTY_BOXES
-                )
-                scores = (
-                    np.array(scores_list, dtype=np.float64)
-                    if scores_list
-                    else _EMPTY_SCORES
-                )
+                    cids_list.append(int(raw_cls.item() if hasattr(raw_cls, "item") else raw_cls))
+                xyxy = np.array(coords_list, dtype=np.float64) if coords_list else _EMPTY_BOXES
+                scores = np.array(scores_list, dtype=np.float64) if scores_list else _EMPTY_SCORES
                 cids = np.array(cids_list, dtype=np.int32) if cids_list else _EMPTY_CIDS
             else:
                 raise TypeError("Unsupported Ultralytics boxes container")
@@ -593,9 +550,7 @@ class UltralyticsDetectionOutput(BaseOutputHook):
         return records
 
 
-def _restore_keras_boxes(
-    boxes: np.ndarray, size: tuple[int, int], converter: Any
-) -> np.ndarray:
+def _restore_keras_boxes(boxes: np.ndarray, size: tuple[int, int], converter: Any) -> np.ndarray:
     """Invert integer center crop/pad resize performed by a Keras image converter."""
     if boxes.size == 0 or converter is None:
         return boxes
@@ -645,9 +600,7 @@ class KerasDetectionOutput(BaseOutputHook):
         if not isinstance(predictions, Mapping):
             raise TypeError("KerasDetectionOutput expects a batched dictionary")
 
-        fmt = str(
-            box_format or predictions.get("_bounding_box_format") or self.box_format
-        ).lower()
+        fmt = str(box_format or predictions.get("_bounding_box_format") or self.box_format).lower()
         b_np = to_numpy(
             predictions.get("boxes", predictions.get("detection_boxes")),
             dtype=np.float64,
@@ -672,11 +625,7 @@ class KerasDetectionOutput(BaseOutputHook):
         for idx in range(batch_size):
             sample_b = b_np[idx]
             sample_s = s_np[idx]
-            sample_c = (
-                c_np[idx]
-                if c_np is not None
-                else np.zeros(len(sample_s), dtype=np.int32)
-            )
+            sample_c = c_np[idx] if c_np is not None else np.zeros(len(sample_s), dtype=np.int32)
             limit = min(
                 int(n_np[idx]) if n_np is not None else len(sample_s),
                 len(sample_b),
@@ -687,9 +636,7 @@ class KerasDetectionOutput(BaseOutputHook):
                 records.append(_empty_record())
                 continue
             valid = (sample_s[:limit] >= 0.0) & (sample_c[:limit] >= 0)
-            xyxy = convert_boxes(
-                sample_b[:limit][valid], src_format=fmt, dst_format="xyxy"
-            )
+            xyxy = convert_boxes(sample_b[:limit][valid], src_format=fmt, dst_format="xyxy")
             if self.normalized and image_sizes is not None:
                 xyxy = scale_boxes(xyxy, image_sizes[idx], normalized=True)
             if image_converter is not None and image_sizes is not None:
@@ -738,9 +685,7 @@ class TFDetectionOutput(BaseOutputHook):
         c_np = to_numpy(predictions["detection_classes"], dtype=np.int32)
         n_np = to_numpy(predictions["num_detections"], dtype=np.int64)
         if len(b_np) != len(image_sizes):
-            raise ValueError(
-                "TFDetectionOutput batch size must match image_sizes length"
-            )
+            raise ValueError("TFDetectionOutput batch size must match image_sizes length")
 
         name_map = _normalize_names(names) if names is not None else None
         records: list[dict[str, Any]] = []
@@ -749,9 +694,7 @@ class TFDetectionOutput(BaseOutputHook):
             if limit == 0:
                 records.append(_empty_record())
                 continue
-            xyxy = convert_boxes(
-                b_np[idx, :limit], src_format="yxyx", dst_format="xyxy"
-            )
+            xyxy = convert_boxes(b_np[idx, :limit], src_format="yxyx", dst_format="xyxy")
             xyxy = scale_boxes(xyxy, image_sizes[idx], normalized=self.normalized)
             scores = s_np[idx, :limit]
             cids = (c_np[idx, :limit] + self.label_offset).astype(np.int32, copy=False)
@@ -784,18 +727,12 @@ class Detectron2Output(BaseOutputHook):
         del kwargs
         if predictions is None:
             return []
-        items = (
-            [predictions]
-            if not isinstance(predictions, Sequence)
-            else list(predictions)
-        )
+        items = [predictions] if not isinstance(predictions, Sequence) else list(predictions)
         name_map = _normalize_names(names) if names is not None else None
         records: list[dict[str, Any]] = []
         for inst in items:
             target = (
-                inst["instances"]
-                if isinstance(inst, Mapping) and "instances" in inst
-                else inst
+                inst["instances"] if isinstance(inst, Mapping) and "instances" in inst else inst
             )
             pred_boxes = getattr(target, "pred_boxes", None)
             if pred_boxes is None:
@@ -803,12 +740,8 @@ class Detectron2Output(BaseOutputHook):
                 continue
             raw_boxes = getattr(pred_boxes, "tensor", pred_boxes)
             xyxy = to_numpy(raw_boxes, dtype=np.float64)
-            scores = to_numpy(
-                getattr(target, "scores", _EMPTY_SCORES), dtype=np.float64
-            )
-            cids = to_numpy(
-                getattr(target, "pred_classes", _EMPTY_CIDS), dtype=np.int32
-            )
+            scores = to_numpy(getattr(target, "scores", _EMPTY_SCORES), dtype=np.float64)
+            cids = to_numpy(getattr(target, "pred_classes", _EMPTY_CIDS), dtype=np.int32)
             labels = [
                 name_map.get(int(cid), str(int(cid))) if name_map else str(int(cid))
                 for cid in cids.tolist()
@@ -838,11 +771,7 @@ class MMDetectionOutput(BaseOutputHook):
         del kwargs
         if predictions is None:
             return []
-        items = (
-            [predictions]
-            if not isinstance(predictions, Sequence)
-            else list(predictions)
-        )
+        items = [predictions] if not isinstance(predictions, Sequence) else list(predictions)
         name_map = _normalize_names(names) if names is not None else None
         records: list[dict[str, Any]] = []
         for sample in items:
@@ -876,9 +805,7 @@ class ConcatenatedDetectionOutput(BaseOutputHook):
 
     def __init__(self, *, layout: str = "cls_score_xyxy") -> None:
         if layout not in ("cls_score_xyxy", "xyxy_score_cls"):
-            raise ValueError(
-                f"Unsupported ConcatenatedDetectionOutput layout: {layout!r}"
-            )
+            raise ValueError(f"Unsupported ConcatenatedDetectionOutput layout: {layout!r}")
         self.layout = layout
 
     def format(
@@ -892,13 +819,9 @@ class ConcatenatedDetectionOutput(BaseOutputHook):
         if predictions is None:
             return []
         if isinstance(predictions, Mapping):
-            bbox_raw = (
-                predictions["bbox"] if "bbox" in predictions else predictions["boxes"]
-            )
+            bbox_raw = predictions["bbox"] if "bbox" in predictions else predictions["boxes"]
             num_raw = (
-                predictions["bbox_num"]
-                if "bbox_num" in predictions
-                else predictions["boxes_num"]
+                predictions["bbox_num"] if "bbox_num" in predictions else predictions["boxes_num"]
             )
         elif isinstance(predictions, Sequence) and len(predictions) == 2:
             bbox_raw, num_raw = predictions
@@ -950,5 +873,3 @@ class ConcatenatedDetectionOutput(BaseOutputHook):
                 }
             )
         return records
-
-
