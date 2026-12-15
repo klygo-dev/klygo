@@ -77,7 +77,7 @@ class DETRDetect(Detector):
 
         predictions = self.processor.post_process_object_detection(
             raw,
-            target_sizes=[source_size(image)[::-1] for image in images],
+            target_sizes=self.output_hook.target_sizes(images),
             **post,
         )
 
@@ -89,7 +89,5 @@ class DETRDetect(Detector):
             metadata={"prompt": prompt, **post},
         )
 
-
-from ..functional import source_size
 
 __all__ = ["DETRDetect"]

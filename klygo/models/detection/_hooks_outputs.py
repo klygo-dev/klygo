@@ -78,6 +78,16 @@ class BaseOutputHook:
         records = self.format(predictions, names=names, **kwargs)
         return build_detections(images, records, metadata=metadata, names=names)
 
+    @staticmethod
+    def image_sizes(images: Any) -> list[tuple[int, int]]:
+        """Return ``(width, height)`` sizes for normalized image inputs."""
+        return [source_size(image) for image in _normalize_output_images(images)]
+
+    @staticmethod
+    def target_sizes(images: Any) -> list[tuple[int, int]]:
+        """Return ``(height, width)`` target sizes for Hugging Face postprocessors."""
+        return [source_size(image)[::-1] for image in _normalize_output_images(images)]
+
     def format(self, predictions: Any, **kwargs: Any) -> list[dict[str, Any]]:
         raise NotImplementedError
 
@@ -104,7 +114,7 @@ class DenseDetectionOutput(BaseOutputHook):
             return predictions
         images = _normalize_output_images(images)
         if self.normalized and kwargs.get("image_sizes") is None:
-            kwargs["image_sizes"] = [source_size(image) for image in images]
+            kwargs["image_sizes"] = self.image_sizes(images)
         return super().__call__(images, predictions, **kwargs)
 
     def format(
@@ -406,7 +416,7 @@ class LocateAnythingDetectionOutput(ScorelessDetectionOutput):
         if not native:
             images = _normalize_output_images(images)
             if kwargs.get("image_sizes") is None:
-                kwargs["image_sizes"] = [source_size(image) for image in images]
+                kwargs["image_sizes"] = self.image_sizes(images)
         results = super().__call__(images, predictions, native=native, **kwargs)
         if not native:
             for frame, answers in zip(results, predictions, strict=True):
@@ -498,6 +508,16 @@ class UltralyticsDetectionOutput(BaseOutputHook):
             )
 
         return frames
+
+    @staticmethod
+    def image_sizes(images: Any) -> list[tuple[int, int]]:
+        """Return ``(width, height)`` sizes for normalized image inputs."""
+        return [source_size(image) for image in _normalize_output_images(images)]
+
+    @staticmethod
+    def target_sizes(images: Any) -> list[tuple[int, int]]:
+        """Return ``(height, width)`` target sizes for Hugging Face postprocessors."""
+        return [source_size(image)[::-1] for image in _normalize_output_images(images)]
 
     def format(self, predictions: Any, **kwargs: Any) -> list[dict[str, Any]]:
         del kwargs
@@ -607,7 +627,7 @@ class KerasDetectionOutput(BaseOutputHook):
             return predictions
         images = _normalize_output_images(images)
         if kwargs.get("image_sizes") is None:
-            kwargs["image_sizes"] = [source_size(image) for image in images]
+            kwargs["image_sizes"] = self.image_sizes(images)
         return super().__call__(images, predictions, **kwargs)
 
     def format(
@@ -704,7 +724,7 @@ class TFDetectionOutput(BaseOutputHook):
             return predictions
         images = _normalize_output_images(images)
         if kwargs.get("image_sizes") is None:
-            kwargs["image_sizes"] = [source_size(image) for image in images]
+            kwargs["image_sizes"] = self.image_sizes(images)
         return super().__call__(images, predictions, **kwargs)
 
     def format(

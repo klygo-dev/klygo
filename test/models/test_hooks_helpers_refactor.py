@@ -93,6 +93,10 @@ class TestHooksHelpersRefactor(unittest.TestCase):
         self.assertEqual(len(d_out), 1)
         np.testing.assert_allclose(d_out[0].boxes[0], [20.0, 20.0, 120.0, 80.0])
 
+        # BaseOutputHook image_sizes (W, H) and target_sizes (H, W) helpers
+        self.assertEqual(dense_hook.image_sizes([im1, im2]), [(200, 100), (80, 160)])
+        self.assertEqual(dense_hook.target_sizes([im1, im2]), [(100, 200), (160, 80)])
+
     def test_hf_prepare_images_and_prompt_hooks_replace_base_helpers(self):
         hf_hook = HuggingFaceTensorInput()
         im = Image.new("RGB", (32, 24))

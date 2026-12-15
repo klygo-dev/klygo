@@ -10,7 +10,6 @@ except ImportError as exc:
 from klygo import utils
 
 from ..base import Detector
-from ..functional import source_size
 from ..hooks import HuggingFaceTensorInput, ScorelessDetectionOutput, TaskPrompt
 
 __all__ = ["Florence2Detect"]
@@ -86,9 +85,9 @@ class Florence2Detect(Detector):
                 self.processor.post_process_generation(
                     text,
                     task=task,
-                    image_size=source_size(image),
+                    image_size=size,
                 )
-                for text, image in zip(texts, images, strict=True)
+                for text, size in zip(texts, self.output_hook.image_sizes(images), strict=True)
             ]
 
         return self.output_hook(
