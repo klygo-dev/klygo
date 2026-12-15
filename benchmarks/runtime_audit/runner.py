@@ -79,6 +79,8 @@ def _probe_origin_support(entry: Dict[str, Any], case: Dict[str, Any], klygo_exc
     # Known genuine native limitations with explicit backend evidence
     if cls == "TensorFlowSSDMobileNetV2Detect" and req.get("dtype") not in (None, "float32"):
         return "UNSUPPORTED"
+    if cls == "MMDetRTMDetDetect" and req.get("dtype") in ("float16", "bfloat16"):
+        return "UNSUPPORTED"
     if cls == "LocateAnythingDetect" and req.get("device") == "cpu":
         return "UNSUPPORTED"
     if cls in ("YOLODetect", "YOLOWorldDetect") and req.get("device") == "cpu" and req.get("dtype") == "float16":

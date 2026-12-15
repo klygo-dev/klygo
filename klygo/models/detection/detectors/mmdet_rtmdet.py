@@ -60,17 +60,16 @@ class MMDetRTMDetDetect(Detector):
         self.model = inferencer.model
 
         dtype_opt = str(options.get("dtype") or "").lower().replace("torch.", "")
-        self._amp_dtype = (
-            getattr(torch, dtype_opt) if dtype_opt in ("float16", "bfloat16") else None
-        )
-
-        if self._amp_dtype is not None:
-            self.model.to(device=options["device"]).eval()
-        else:
-            self.model.to(
-                device=options["device"],
-                dtype=(getattr(torch, dtype_opt) if dtype_opt else options["dtype"]),
-            ).eval()
+        if dtype_opt in ("float16", "bfloat16"):
+            raise TypeError(
+                f"MMDetection RTMDet does not support dtype={options['dtype']!r} "
+                "(MMCV 2.1.0 batched_nms requires float32)"
+            )
+        self._amp_dtype = None
+        self.model.to(
+            device=options["device"],
+            dtype=(getattr(torch, dtype_opt) if dtype_opt else options["dtype"]),
+        ).eval()
 
         self.names = class_names(saved.get("names", self.model.dataset_meta.get("classes")))
 

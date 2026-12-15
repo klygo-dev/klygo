@@ -40,7 +40,7 @@ dependencies = [
     "accelerate>=1.5.2",
     "torchvision>=0.22,<1.0",
     "peft",
-    "decord==0.6.0",
+    "eva-decord>=0.6.1",
     "lmdb>=1.7.5",
     "timm>=1.0.11",
 ]
