@@ -11,7 +11,6 @@ from PIL import Image
 
 from klygo import files, models
 from klygo.models.detection import results
-from klygo.models.detection.detectors._ultralytics_source import UltralyticsSource
 from klygo.models.detection.hooks import ClassPrompt, UltralyticsDetectionOutput
 from klygo.models.detection._inference import UnsupportedInference
 
@@ -270,8 +269,11 @@ class TestInferenceModes(unittest.TestCase):
     def test_hybrid_decodes_original_results_without_opening_klygo_reader(self):
         events = []
 
-        class BackendDetector(UltralyticsSource, models.Detector):
+        class BackendDetector(models.Detector):
             native_source = True
+            _supports_hybrid = True
+            _supports_backend_stream = True
+            _supports_backend_batch = True
 
             def forward(self, images, prompt=None, native=False, stream=False, **kwargs):
                 self._class_prompt(prompt)
@@ -342,8 +344,11 @@ class TestInferenceModes(unittest.TestCase):
             def __len__(self):
                 return 1
 
-        class HybridBatchDetector(UltralyticsSource, models.Detector):
+        class HybridBatchDetector(models.Detector):
             native_source = True
+            _supports_hybrid = True
+            _supports_backend_stream = True
+            _supports_backend_batch = True
 
             def __init__(self, **kwargs):
                 super().__init__(**kwargs)
@@ -398,8 +403,11 @@ class TestInferenceModes(unittest.TestCase):
             def __len__(self):
                 return 1
 
-        class CaptureHybridDetector(UltralyticsSource, models.Detector):
+        class CaptureHybridDetector(models.Detector):
             native_source = True
+            _supports_hybrid = True
+            _supports_backend_stream = True
+            _supports_backend_batch = True
 
             def forward(self, images, prompt=None, native=False, stream=False, **kwargs):
                 arr = np.zeros((8, 12, 3), dtype=np.uint8)

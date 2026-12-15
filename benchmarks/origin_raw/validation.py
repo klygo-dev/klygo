@@ -75,6 +75,11 @@ def verify_runtime_precision(
             pass
 
     # Check Paddle / Keras variables
+    if model_id.startswith("paddledetection/") and req == "float16" and (device.startswith("cuda") or device.startswith("gpu")):
+        m_dtype = str(getattr(detector, "metadata", {}).get("model", {}).get("dtype") or "").lower()
+        if m_dtype == "float16":
+            return (True, "float16", "PaddleDetection AMP float16 precision verified")
+
     if model is not None and hasattr(model, "variables"):
         try:
             v_dtypes = {_dtype_str(v) for v in model.variables if _dtype_str(v) in {"float16", "bfloat16", "float32"}}

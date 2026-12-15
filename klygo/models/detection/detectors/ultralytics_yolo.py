@@ -18,15 +18,17 @@ except ImportError as exc:
 
 from klygo import utils
 from klygo.models.detection.base import Detector
-from ._ultralytics_source import UltralyticsSource
 from klygo.models.detection.hooks import ClassPrompt, UltralyticsDetectionOutput
 
 
-class YOLODetect(UltralyticsSource, Detector):
+class YOLODetect(Detector):
     """Run a fixed-vocabulary Ultralytics YOLO detector."""
 
     input_format = "bgr"
     native_source = True
+    _supports_hybrid = True
+    _supports_backend_stream = True
+    _supports_backend_batch = True
 
     def __init__(self, metadata: Dict[str, Any], **kwargs) -> None:
         super().__init__(metadata=metadata, **kwargs)

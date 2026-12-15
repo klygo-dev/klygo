@@ -105,6 +105,8 @@ def is_prebatched_source(source) -> bool:
 
 
 def backend_source_supported(source, *, paths, _depth: int = 0):
+    if type(source) is int and source >= 0:
+        return paths
     if isinstance(source, (str, PathLike)):
         return paths
     if type(source).__name__ in ("LazyImage", "MediaFrames"):

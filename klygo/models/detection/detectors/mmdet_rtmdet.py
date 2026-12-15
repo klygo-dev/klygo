@@ -1,5 +1,6 @@
 """MMDetection RTMDet Tiny COCO detector and its configured test pipeline."""
 
+from contextlib import nullcontext
 from typing import Any
 
 try:
@@ -100,7 +101,16 @@ class MMDetRTMDetDetect(Detector):
         inputs = self.input_hook(images)
 
         with torch.inference_mode():
-            predictions = self.model.test_step(inputs, **kwargs)
+            param = next(iter(self.model.parameters()), None)
+            dev_type = param.device.type if param is not None else str(self.metadata["model"].get("device") or "")
+            t_dtype = getattr(param, "dtype", None)
+            autocast = (
+                torch.amp.autocast("cuda", dtype=t_dtype)
+                if str(dev_type).startswith("cuda") and t_dtype in (torch.float16, torch.bfloat16)
+                else nullcontext()
+            )
+            with autocast:
+                predictions = self.model.test_step(inputs, **kwargs)
 
         return self.output_hook(
             images,

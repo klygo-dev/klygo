@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager, nullcontext
+from os import PathLike
 import re
 from typing import Any, Optional
 
 import numpy as np
+from PIL import Image
 
-from klygo import validators
+from klygo import files, validators
+from klygo.media._lazy_media import _is_capture_source
 from .functional import (
     convert_boxes,
     source_size,
@@ -51,6 +54,8 @@ class BaseOutputHook:
     NMS, clipping and output limiting belong to native postprocessors or explicit
     operations on the returned detections.
     """
+
+    _backend_owned_output = False
 
     def __call__(
         self,
@@ -438,6 +443,81 @@ class LocateAnythingDetectionOutput(ScorelessDetectionOutput):
 
 class UltralyticsDetectionOutput(BaseOutputHook):
     """Format Ultralytics ``Results`` objects using a single host transfer per frame."""
+
+    _backend_owned_output = True
+
+    def __call__(
+        self,
+        images: Any,
+        predictions: Any,
+        *,
+        native: bool = False,
+        metadata: Optional[Mapping[str, Any]] = None,
+        names: Optional[Mapping[int, Any] | Sequence[Any]] = None,
+        **kwargs: Any,
+    ) -> Any:
+        if native:
+            return predictions
+        if images is not None:
+            return super().__call__(
+                images,
+                predictions,
+                metadata=metadata,
+                names=names,
+                **kwargs,
+            )
+
+        start = kwargs.pop("frame_index", 0)
+        source = kwargs.pop("source", None)
+        frames = []
+        for index, result in enumerate(predictions, start=start):
+            pixels = getattr(result, "orig_img", None)
+            shape = getattr(result, "orig_shape", None)
+            result_names = getattr(result, "names", None)
+            path = getattr(result, "path", None)
+            boxes = getattr(result, "boxes", None)
+            box_shape = getattr(boxes, "orig_shape", shape)
+            if (
+                pixels is None
+                or shape is None
+                or not path
+                or getattr(pixels, "ndim", None) != 3
+                or pixels.shape[2] != 3
+                or tuple(pixels.shape[:2]) != tuple(shape)
+                or tuple(box_shape or ()) != tuple(shape)
+                or not isinstance(result_names, Mapping)
+                or not result_names
+            ):
+                raise ValueError(
+                    "Hybrid Ultralytics output lacks original pixels, paths, coordinates or class metadata"
+                )
+            image = Image.fromarray(pixels[:, :, ::-1])
+            image.frame_index = index
+            path_input = isinstance(source, (str, PathLike))
+            file_batch = isinstance(source, (tuple, list)) and any(
+                isinstance(item, (str, PathLike)) for item in source
+            )
+            if path_input or file_batch:
+                if files.is_file(path):
+                    image.path = path
+                elif not _is_capture_source(source):
+                    raise ValueError(
+                        "Hybrid Ultralytics could not resolve the result source path"
+                    )
+            records = self.format([result], names=names)
+            if any(int(cid) not in result_names for cid in records[0]["class_ids"]):
+                raise ValueError(
+                    "Hybrid Ultralytics output refers to an undeclared class ID"
+                )
+            frames.extend(
+                build_detections(
+                    [image],
+                    records,
+                    metadata=metadata,
+                    names=result_names,
+                )
+            )
+        return frames
 
     def format(self, predictions: Any, **kwargs: Any) -> list[dict[str, Any]]:
         del kwargs

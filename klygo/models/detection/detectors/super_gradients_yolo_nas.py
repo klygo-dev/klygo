@@ -105,6 +105,10 @@ class SuperGradientsYOLONASDetect(Detector):
         self.names = (
             dict(names) if isinstance(names, dict) else dict(enumerate(names))
         )
+        dtype_opt = str(options.get("dtype") or "").lower().replace("torch.", "")
+        if dtype_opt == "float16" and "fp16" not in self._metadata.get("post", {}):
+            self._metadata.setdefault("post", {})["fp16"] = True
+            self._settings.setdefault("post", {})["fp16"] = True
         self.prompt_hook = ClassPrompt()
         self.output_hook = SuperGradientsDetectionOutput()
 
@@ -117,6 +121,9 @@ class SuperGradientsYOLONASDetect(Detector):
         post = dict(self.metadata["post"])
         threshold = post.pop("threshold", 0.25)
         options = {**post, "conf": threshold, **kwargs}
+        dtype_opt = str(self.metadata["model"].get("dtype") or "").lower().replace("torch.", "")
+        if "fp16" not in options and dtype_opt == "float16":
+            options["fp16"] = True
 
         predictions = self.model.predict(images, **options)
         return self.output_hook(

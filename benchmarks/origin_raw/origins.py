@@ -288,12 +288,19 @@ def make_original_runner(
         ]
         pipeline = Compose(pipeline_cfg)
 
+        t_dtype = _resolve_torch_dtype(dtype)
+        autocast_ctx = (
+            torch.amp.autocast("cuda", dtype=t_dtype)
+            if device.startswith("cuda") and t_dtype in (torch.float16, torch.bfloat16)
+            else torch.no_grad()
+        )
+
         def run_orig(img: Image.Image):
             bgr = np.asarray(img)[:, :, ::-1].copy()
             h, w = bgr.shape[:2]
             sample = pipeline({"img": bgr, "img_shape": (h, w), "ori_shape": (h, w), "img_id": 0})
             batch = pseudo_collate([sample])
-            with torch.inference_mode():
+            with torch.inference_mode(), autocast_ctx:
                 return native_model.test_step(batch)
 
         return run_orig
@@ -326,6 +333,8 @@ def make_original_runner(
         param_dtype = getattr(param, "dtype", None)
 
         def run_orig(img: Image.Image):
+            from contextlib import nullcontext
+
             rgb = np.asarray(img)
             rec = sample_pipeline({
                 "image": rgb.copy(),
@@ -336,9 +345,15 @@ def make_original_runner(
             })
             batch = batch_pipeline([rec])
             tensors = {key: paddle.to_tensor(value, place=place) for key, value in batch.items()}
-            if param_dtype is not None:
+            use_amp = dtype.lower() == "float16"
+            if param_dtype is not None and not use_amp:
                 tensors["image"] = tensors["image"].astype(param_dtype)
-            with paddle.no_grad():
+            amp_ctx = (
+                paddle.amp.auto_cast(enable=True, dtype="float16", level="O1")
+                if use_amp
+                else nullcontext()
+            )
+            with paddle.no_grad(), amp_ctx:
                 return native_model(tensors)
 
         return run_orig

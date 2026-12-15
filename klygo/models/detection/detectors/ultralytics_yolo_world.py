@@ -13,15 +13,17 @@ except ImportError as exc:
 
 from klygo import utils
 from klygo.models.detection.base import Detector
-from ._ultralytics_source import UltralyticsSource
 from klygo.models.detection.hooks import TextPrompt, UltralyticsDetectionOutput
 
 
-class YOLOWorldDetect(UltralyticsSource, Detector):
+class YOLOWorldDetect(Detector):
     """Run an Ultralytics YOLO-World model with prompt-defined classes."""
 
     input_format = "bgr"
     native_source = True
+    _supports_hybrid = True
+    _supports_backend_stream = True
+    _supports_backend_batch = True
 
     def __init__(self, metadata: Dict[str, Any], **kwargs) -> None:
         super().__init__(metadata=metadata, **kwargs)
@@ -82,6 +84,9 @@ class YOLOWorldDetect(UltralyticsSource, Detector):
             "verbose": False,
             **kwargs,
         }
+        dtype_opt = str(model_options.get("dtype") or "").lower().replace("torch.", "")
+        if "half" not in options and dtype_opt == "float16":
+            options["half"] = True
 
         if list(self.model.names.values()) != classes:
             self.model.set_classes(classes)

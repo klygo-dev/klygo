@@ -1,5 +1,6 @@
 """PaddleDetection PP-YOLOE+ CSPResNet-S COCO model."""
 
+from contextlib import nullcontext
 from typing import Any
 
 try:
@@ -66,7 +67,11 @@ class PaddlePPYOLOEDetect(Detector):
         else:
             self.model = model_zoo.get_model(self.model_id, pretrained=options["load_weights"])
             self.names = dict(enumerate(COCO))
-        self.model.to(dtype=options["dtype"]).eval()
+        dtype_opt = str(options.get("dtype") or "").lower()
+        if dtype_opt == "float16":
+            self.model.eval()
+        else:
+            self.model.to(dtype=options["dtype"]).eval()
 
         reader = config["TestReader"]
         # Inputs are decoded RGB already; the hook supplies Decode's metadata.
@@ -97,7 +102,13 @@ class PaddlePPYOLOEDetect(Detector):
         self._class_prompt(prompt)
         inputs = self.input_hook(images, model=self.model)
 
-        with paddle.no_grad():
+        dtype_opt = str(self.metadata["model"].get("dtype") or "").lower()
+        amp_ctx = (
+            paddle.amp.auto_cast(enable=True, dtype="float16", level="O1")
+            if dtype_opt == "float16"
+            else nullcontext()
+        )
+        with paddle.no_grad(), amp_ctx:
             predictions = self.model(inputs, **kwargs)
 
         return self.output_hook(

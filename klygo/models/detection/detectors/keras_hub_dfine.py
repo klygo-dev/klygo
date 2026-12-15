@@ -20,7 +20,7 @@ from klygo.models.detection.hooks import (
 from .._checkpoint import checkpoint_metadata, class_names
 from .._labels import COCO
 
-from .._hooks_inputs import _images
+from .._hooks_inputs import _images, _keras_dtype_policy
 
 __all__ = ["DFineDetect"]
 
@@ -48,7 +48,7 @@ class DFineDetect(Detector):
             if engine == "tensorflow" and options["device"] is not None
             else nullcontext()
         )
-        with scope:
+        with scope, _keras_dtype_policy(keras, options.get("dtype")):
             if options.get("weights") is not None and str(options["weights"]).endswith(".keras"):
                 self.model = keras.saving.load_model(options["weights"], compile=False)
             else:

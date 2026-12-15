@@ -536,9 +536,6 @@ class Detector(BaseModel):
         if not backend_source_supported(source, paths=self.native_source):
             raise UnsupportedInference(f"{type(self).__name__} cannot use this source in {mode} mode")
 
-    def _decode_backend_frame(self, result, source, index, names):
-        raise UnsupportedInference(f"{type(self).__name__} does not declare hybrid metadata")
-
     def _predict_backend(self, source, metadata, prompts, *, mode, stream, packed, verbose, backend_options):
         """Dispatch to the backend once and optionally decode each native result."""
         previous = self._snapshot_prediction_state()
@@ -546,7 +543,7 @@ class Detector(BaseModel):
         with self._use_metadata(metadata):
             names, prepared_prompt = self._session_prompt(prompts)
         snapshot = self._config_snapshot(metadata, prompts) if mode == "hybrid" else None
-        decode_native = type(self)._decode_backend_frame is not Detector._decode_backend_frame
+        decode_native = bool(getattr(getattr(self, "output_hook", None), "_backend_owned_output", False))
         from ._inference import is_prebatched_source
         batches = source if is_prebatched_source(source) else None
 
@@ -583,7 +580,18 @@ class Detector(BaseModel):
                 raise
 
         def decode(result, batch_source, index):
-            frame = self._decode_backend_frame(result, batch_source, index, names) if decode_native else result
+            frame = (
+                self.output_hook(
+                    None,
+                    [result],
+                    native=False,
+                    names=names,
+                    frame_index=index,
+                    source=batch_source,
+                )[0]
+                if decode_native
+                else result
+            )
             validators.validate_type(frame, Detection, "hybrid frame")
             self._bind_vocabulary(frame, names)
             self._annotate_frame(frame, metadata, prompts, snapshot)

@@ -19,7 +19,7 @@ from ..hooks import (
     KerasImageInput,
 )
 
-from .._hooks_inputs import _images
+from .._hooks_inputs import _images, _keras_dtype_policy
 
 __all__ = ["KerasCVYOLOV8Detect"]
 
@@ -57,7 +57,7 @@ class KerasCVYOLOV8Detect(Detector):
             if engine == "tensorflow" and options["device"] is not None
             else nullcontext()
         )
-        with scope:
+        with scope, _keras_dtype_policy(keras, options.get("dtype")):
             if options.get("weights") is not None and str(options["weights"]).endswith(".keras"):
                 self.model = keras.saving.load_model(options["weights"], compile=False)
             else:
@@ -69,7 +69,12 @@ class KerasCVYOLOV8Detect(Detector):
                 )
 
         if engine == "torch":
-            self.model.to(options["device"])
+            if options.get("dtype") is not None:
+                import torch
+                torch_dtype = getattr(torch, str(options["dtype"]).removeprefix("torch."))
+                self.model.to(device=options["device"], dtype=torch_dtype)
+            else:
+                self.model.to(options["device"])
 
         saved = checkpoint_metadata(options)
         native_names = getattr(self.model, "class_names", None)
