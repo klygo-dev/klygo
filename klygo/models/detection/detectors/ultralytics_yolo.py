@@ -77,6 +77,9 @@ class YOLODetect(UltralyticsSource, Detector):
             "verbose": False,
             **kwargs,
         }
+        dtype_opt = str(model_options.get("dtype") or "").lower().replace("torch.", "")
+        if "half" not in options and dtype_opt == "float16":
+            options["half"] = True
         if classes is not None:
             options["classes"] = classes
 

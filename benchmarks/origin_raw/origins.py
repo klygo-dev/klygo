@@ -153,7 +153,12 @@ def make_original_runner(
                 k: v.to(device=device, dtype=t_dtype) if torch.is_floating_point(v) else v.to(device=device)
                 for k, v in inputs.items()
             }
-            with torch.inference_mode():
+            autocast_ctx = (
+                torch.amp.autocast("cuda", dtype=t_dtype)
+                if device.startswith("cuda") and t_dtype in (torch.float16, torch.bfloat16)
+                else torch.no_grad()
+            )
+            with torch.inference_mode(), autocast_ctx:
                 raw = native_model(**casted)
             return proc.post_process_object_detection(
                 raw, target_sizes=[(img.height, img.width)], threshold=threshold
