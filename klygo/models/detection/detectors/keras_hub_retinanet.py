@@ -3,7 +3,6 @@
 from contextlib import nullcontext
 from typing import Any
 
-
 try:
     import keras
     import keras_hub
@@ -11,8 +10,9 @@ except ImportError as exc:
     raise ImportError('RetinaNet requires pip install "klygo[keras-hub]".') from exc
 
 from klygo.utils import checkpoint_metadata, class_names
-from ..base import Detector
+
 from .._labels import COCO_CATEGORY_NAMES
+from ..base import Detector
 from ..hooks import (
     ClassPrompt,
     KerasDetectionOutput,

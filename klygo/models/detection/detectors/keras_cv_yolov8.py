@@ -10,8 +10,9 @@ except ImportError as exc:
     raise ImportError('KerasCV YOLOv8 requires pip install "klygo[keras-cv]".') from exc
 
 from klygo.utils import checkpoint_metadata, class_names
-from ..base import Detector
+
 from .._labels import PASCAL_VOC
+from ..base import Detector
 from ..hooks import (
     ClassPrompt,
     KerasDetectionOutput,

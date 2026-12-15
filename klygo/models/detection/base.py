@@ -5,30 +5,35 @@ via media.load, batching loop, progress bar tracking, external timing, hardware 
 export, and benchmark workflows.
 """
 
-from contextlib import closing, contextmanager, nullcontext
 import inspect
-from concurrent.futures import Future, ThreadPoolExecutor
-from copy import copy
-from collections import deque
 import itertools
 import math
 import statistics
-from threading import Event
 import time
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import closing, contextmanager, nullcontext
+from copy import copy
+from threading import Event
+from typing import Any, Dict, List, Optional, Sequence, Union
+
 import PIL.Image
 
-from klygo.models.base import BaseModel
-from klygo.models import utils
-from klygo.models.errors import InvalidConfigError
-from klygo.models.detection._inference import (
-    BACKEND_INPUT, UnsupportedInference, backend_source_supported,
-    select_modes, validate_capability, validate_execution,
-)
-from klygo.models.detection.results import Detection, Detections
-from klygo.models.detection.hooks import ClassPrompt, TextPrompt
-from klygo.utils.progress import ProgressBar
 from klygo import validators
+from klygo.models import utils
+from klygo.models.base import BaseModel
+from klygo.models.detection._inference import (
+    BACKEND_INPUT,
+    UnsupportedInference,
+    backend_source_supported,
+    select_modes,
+    validate_capability,
+    validate_execution,
+)
+from klygo.models.detection.hooks import ClassPrompt, TextPrompt
+from klygo.models.detection.results import Detection, Detections
+from klygo.models.errors import InvalidConfigError
+from klygo.utils.progress import ProgressBar
 
 __all__ = ["Detector"]
 
@@ -41,6 +46,7 @@ def _runtime_modules():
     global _CACHED_MODULES
     if _CACHED_MODULES is None:
         import numpy as np
+
         from klygo import media, preprocessing
         from klygo.models.detection import results as outputs
 
@@ -406,7 +412,7 @@ class Detector(BaseModel):
         previous_config = self._predict_config
         try:
             with self._use_metadata(metadata):
-                names, prepared_prompt = self._session_prompt(prompts)
+                names = self._session_prompt(prompts)
             if not stream:
                 frames = []
                 prediction_snapshot = self._config_snapshot(metadata, prompts)
@@ -423,7 +429,7 @@ class Detector(BaseModel):
                         output = self._infer_batch(
                             part, prompts, metadata, offset * vid_stride, vid_stride,
                             prepared_images=prepared, prediction_snapshot=prediction_snapshot,
-                            inference=infer, vocabulary=names, prepared_prompt=prepared_prompt,
+                            inference=infer, vocabulary=names,
                             native=native,
                         )
                         if native:
@@ -485,7 +491,6 @@ class Detector(BaseModel):
                             prediction_snapshot=prediction_snapshot,
                             inference=session_infer,
                             vocabulary=names,
-                            prepared_prompt=prepared_prompt,
                             native=native,
                         )
                         if native:
@@ -539,7 +544,7 @@ class Detector(BaseModel):
         previous = self._snapshot_prediction_state()
         previous_config = self._predict_config
         with self._use_metadata(metadata):
-            names, prepared_prompt = self._session_prompt(prompts)
+            names = self._session_prompt(prompts)
         snapshot = self._config_snapshot(metadata, prompts) if mode == "hybrid" else None
         decode_native = bool(getattr(getattr(self, "output_hook", None), "_backend_owned_output", False))
         from ._inference import is_prebatched_source
@@ -803,12 +808,12 @@ class Detector(BaseModel):
             A checkpoint exists and resume is disabled.
         """
         from .._benchmark import (
-            _seeds,
-            _seeded,
             _seed_metadata,
+            _seeded,
+            _seeds,
             _validate_output_saving,
         )
-        from .._benchmark_logging import _Progress, _capture, _validate_logging
+        from .._benchmark_logging import _capture, _Progress, _validate_logging
         from ..benchmark import _resolve_benchmark_config
 
         timeout_explicit = timeout is not _UNSET
@@ -1141,7 +1146,6 @@ class Detector(BaseModel):
         prediction_snapshot: Optional[Dict[str, Any]] = None,
         inference: Any = None,
         vocabulary: Optional[Dict[int, str]] = None,
-        prepared_prompt: Any = _UNSET,
         native: bool = False,
     ) -> Any:
         with (
@@ -1153,7 +1157,7 @@ class Detector(BaseModel):
             ) as infer,
         ):
             if vocabulary is None:
-                vocabulary, prepared_prompt = self._session_prompt(prompt)
+                vocabulary = self._session_prompt(prompt)
             names = vocabulary
             start = time.perf_counter()
             prepared = (
@@ -1439,14 +1443,15 @@ class Detector(BaseModel):
         """Resolve class IDs or text vocabulary once for an inference session."""
         hook = getattr(self, "prompt_hook", None)
         if hook is None or not getattr(hook, "class_labels", True):
-            return dict(self.names), _UNSET
+            return dict(self.names)
         if isinstance(hook, ClassPrompt):
-            return dict(self.names), hook(prompt, names=self.names)
+            hook(prompt, names=self.names)
+            return dict(self.names)
         defaults = self.names
         if not defaults and "default_classes" in self.metadata.get("model", {}):
             defaults = dict(enumerate(self.metadata["model"]["default_classes"]))
-        names, labels = hook.prepare(prompt, names=defaults)
-        return names, (names, labels)
+        names, _ = hook.prepare(prompt, names=defaults)
+        return names
 
     def _bind_vocabulary(self, frame: Detection, names: Dict[int, str]) -> None:
         """Validate declared IDs or allocate generated labels in logical input order."""

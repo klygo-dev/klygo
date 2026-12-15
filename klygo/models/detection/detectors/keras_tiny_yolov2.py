@@ -13,16 +13,17 @@ except ImportError as exc:
         'Tiny YOLOv2 requires pip install "klygo[keras]" and a Keras engine.'
     ) from exc
 
-from ..base import Detector
 from klygo.utils import checkpoint_metadata, class_names
+
 from .._labels import PASCAL_VOC
+from ..base import Detector
 from ..hooks import (
     ClassPrompt,
-    KerasImageInput,
     DenseDetectionOutput,
+    KerasImageInput,
 )
 
-__all__ = ["TinyYOLOV2", "KerasTinyYOLOV2Detect"]
+__all__ = ["KerasTinyYOLOV2Detect", "TinyYOLOV2"]
 
 
 @keras.saving.register_keras_serializable(package="klygo")

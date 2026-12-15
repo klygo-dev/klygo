@@ -10,13 +10,14 @@ except ImportError as exc:
     raise ImportError('D-FINE requires pip install "klygo[keras-hub]".') from exc
 
 from klygo.models.detection.hooks import (
-    KerasImageInput,
     ClassPrompt,
     KerasDetectionOutput,
+    KerasImageInput,
 )
 from klygo.utils import checkpoint_metadata, class_names
-from ..base import Detector
+
 from .._labels import COCO
+from ..base import Detector
 
 __all__ = ["DFineDetect"]
 

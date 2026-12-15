@@ -21,12 +21,11 @@ except ImportError as exc:
 from klygo import utils
 from klygo.models.detection.base import Detector
 from klygo.models.detection.hooks import (
-    HuggingFaceTensorInput,
-    GroundingPrompt,
     GroundedDetectionOutput,
+    GroundingPrompt,
+    HuggingFaceTensorInput,
 )
 from klygo.models.detection.results import Detection
-
 
 from ..functional import source_size
 

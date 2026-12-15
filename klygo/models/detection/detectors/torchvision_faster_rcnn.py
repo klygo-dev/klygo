@@ -1,12 +1,10 @@
 """Torchvision Faster R-CNN object detection."""
 
 from os import PathLike
-
 from typing import Any, Dict
 
 try:
     import torch
-    from torchvision.transforms import Compose, ToTensor
     from torchvision.models.detection import (
         FasterRCNN_MobileNet_V3_Large_320_FPN_Weights,
         FasterRCNN_MobileNet_V3_Large_FPN_Weights,
@@ -15,6 +13,7 @@ try:
         fasterrcnn_mobilenet_v3_large_fpn,
         fasterrcnn_resnet50_fpn_v2,
     )
+    from torchvision.transforms import Compose, ToTensor
 except (ImportError, RuntimeError) as exc:
     raise ImportError(
         "Faster R-CNN requires the Torchvision model extra. "
@@ -23,12 +22,12 @@ except (ImportError, RuntimeError) as exc:
 
 from klygo import files
 from klygo.models.detection.base import Detector
-from klygo.utils import checkpoint_metadata, class_names
 from klygo.models.detection.hooks import (
-    TorchvisionInput,
     ClassPrompt,
     DetectionOutput,
+    TorchvisionInput,
 )
+from klygo.utils import checkpoint_metadata, class_names
 
 __all__ = ["FasterRCNNDetect"]
 

@@ -14,8 +14,9 @@ except ImportError as exc:
         "Detectron2 detection requires PyTorch and Detectron2 installed from its official repository."
     ) from exc
 
-from ..base import Detector
 from klygo.utils import checkpoint_metadata, class_names
+
+from ..base import Detector
 from ..hooks import ClassPrompt, Detectron2Input, Detectron2Output
 
 __all__ = ["Detectron2FasterRCNNDetect"]

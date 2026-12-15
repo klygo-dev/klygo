@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from contextlib import contextmanager, nullcontext
-from os import PathLike
 import re
+from collections.abc import Mapping, Sequence
+from os import PathLike
 from typing import Any, Optional
 
 import numpy as np
@@ -13,21 +12,18 @@ from PIL import Image
 
 from klygo import files, validators
 from klygo.media._lazy_media import _is_capture_source
+
 from .functional import (
+    _normalize_names,
     convert_boxes,
-    source_size,
     dequantize_boxes,
-    normalize_prompt,
     resolve_labels,
     scale_boxes,
+    source_size,
     to_numpy,
     validate_boxes,
 )
 from .results import build_detections
-
-
-from .functional import _normalize_names
-
 
 _EMPTY_BOXES = np.empty((0, 4), dtype=np.float64)
 

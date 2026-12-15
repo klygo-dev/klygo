@@ -1,28 +1,26 @@
 """Roboflow RF-DETR detection variants through their native prediction API."""
 
 from collections.abc import Mapping
-
 from typing import Any
 
 try:
     from rfdetr import (
         RFDETRBase,
+        RFDETRLarge,
+        RFDETRMedium,
         RFDETRNano,
         RFDETRSmall,
-        RFDETRMedium,
-        RFDETRLarge,
     )
 except ImportError as exc:
     raise ImportError('RF-DETR requires pip install "klygo[rfdetr]".') from exc
 
 from klygo import utils
-
-from ..base import Detector
-from klygo.utils import checkpoint_metadata, class_names
-from .._labels import COCO, COCO_CATEGORY_NAMES
-from ..hooks import ClassPrompt, SupervisionDetectionOutput
+from klygo.utils import checkpoint_metadata
 
 from .._hooks_inputs import _images
+from .._labels import COCO, COCO_CATEGORY_NAMES
+from ..base import Detector
+from ..hooks import ClassPrompt, SupervisionDetectionOutput
 
 __all__ = ["RFDETRDetect"]
 

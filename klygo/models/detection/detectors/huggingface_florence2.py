@@ -11,7 +11,7 @@ from klygo import utils
 
 from ..base import Detector
 from ..functional import source_size
-from ..hooks import HuggingFaceTensorInput, TaskPrompt, ScorelessDetectionOutput
+from ..hooks import HuggingFaceTensorInput, ScorelessDetectionOutput, TaskPrompt
 
 __all__ = ["Florence2Detect"]
 

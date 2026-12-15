@@ -10,8 +10,9 @@ try:
 except ImportError as exc:
     raise ImportError("MMDetection requires PyTorch, MMEngine, MMCV and MMDetection 3.x.") from exc
 
-from ..base import Detector
 from klygo.utils import checkpoint_metadata, class_names
+
+from ..base import Detector
 from ..hooks import (
     ClassPrompt,
     MMDetectionInput,

@@ -2,28 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from contextlib import contextmanager, nullcontext
 import re
+from collections.abc import Mapping, Sequence
 from typing import Any, Optional
 
 import numpy as np
 
-from klygo import validators
 from .functional import (
-    convert_boxes,
-    source_size,
-    dequantize_boxes,
+    _normalize_names,
     normalize_prompt,
-    resolve_labels,
-    scale_boxes,
     to_numpy,
-    validate_boxes,
 )
-from .results import build_detections
-
-
-from .functional import _normalize_names
 
 
 class ClassPrompt:

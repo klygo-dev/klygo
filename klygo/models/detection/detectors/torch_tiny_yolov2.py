@@ -9,13 +9,14 @@ try:
 except (ImportError, RuntimeError) as exc:
     raise ImportError('Tiny YOLOv2 requires pip install "klygo[torch]".') from exc
 
-from ..base import Detector
 from klygo.utils import checkpoint_metadata, class_names
+
 from .._labels import PASCAL_VOC
+from ..base import Detector
 from ..hooks import (
     ClassPrompt,
-    TorchImageInput,
     DenseDetectionOutput,
+    TorchImageInput,
 )
 
 __all__ = ["TinyYOLOV2", "TorchTinyYOLOV2Detect"]

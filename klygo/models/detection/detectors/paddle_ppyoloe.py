@@ -11,9 +11,10 @@ try:
 except ImportError as exc:
     raise ImportError("PP-YOLOE requires PaddlePaddle and PaddleDetection 2.8.") from exc
 
+from klygo.utils import checkpoint_metadata, class_names
+
 from .._labels import COCO
 from ..base import Detector
-from klygo.utils import checkpoint_metadata, class_names
 from ..hooks import (
     ClassPrompt,
     ConcatenatedDetectionOutput,

@@ -81,7 +81,7 @@ class TestHooksHelpersRefactor(unittest.TestCase):
 
         # LocateAnythingDetectionOutput without image_sizes arg
         la_hook = LocateAnythingDetectionOutput()
-        la_out = la_hook([im1], [["<box>100,200,500,800</box>"]], names={0: "dog"})
+        la_out = la_hook([im1], [["<box><100><200><500><800></box>"]], names={0: "dog"})
         self.assertEqual(len(la_out), 1)
         self.assertEqual(la_out[0].image_size, (200, 100))
         np.testing.assert_allclose(la_out[0].boxes[0], [20.0, 20.0, 100.0, 80.0])

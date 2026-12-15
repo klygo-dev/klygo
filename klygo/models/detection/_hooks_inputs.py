@@ -2,25 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextlib import contextmanager, nullcontext
-import re
-from typing import Any, Optional
+from typing import Any
 
 import numpy as np
-
-from klygo import validators
-from .functional import (
-    convert_boxes,
-    source_size,
-    dequantize_boxes,
-    normalize_prompt,
-    resolve_labels,
-    scale_boxes,
-    to_numpy,
-    validate_boxes,
-)
-from .results import build_detections
 
 
 def _torch_model_device_dtype(model: Any) -> tuple[Any, Any]:

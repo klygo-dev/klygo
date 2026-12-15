@@ -1,7 +1,7 @@
 """SuperGradients YOLO-NAS COCO detection using its native prediction pipeline."""
 
-from typing import Any
 import warnings
+from typing import Any
 
 try:
     import torch
@@ -12,13 +12,12 @@ except ImportError as exc:
     ) from exc
 
 from klygo import utils
-
-from ..base import Detector
 from klygo.utils import checkpoint_metadata, class_names
-from .._labels import COCO
-from ..hooks import ClassPrompt, SuperGradientsDetectionOutput
 
 from .._hooks_inputs import _images
+from .._labels import COCO
+from ..base import Detector
+from ..hooks import ClassPrompt, SuperGradientsDetectionOutput
 
 __all__ = ["SuperGradientsYOLONASDetect"]
 

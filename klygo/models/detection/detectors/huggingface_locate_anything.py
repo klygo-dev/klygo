@@ -6,7 +6,7 @@ these detections as ``presence_only`` with ``confidence_available=False``.
 
 import math
 import re
-from typing import Any, Dict, List, Sequence
+from typing import Any, List, Sequence
 
 from PIL import Image
 
@@ -22,8 +22,8 @@ from klygo import validators
 from klygo.models.detection.base import Detector
 from klygo.models.detection.hooks import (
     HuggingFaceTensorInput,
-    LocateAnythingPrompt,
     LocateAnythingDetectionOutput,
+    LocateAnythingPrompt,
 )
 
 __all__ = ["LocateAnythingDetect"]

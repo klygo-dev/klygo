@@ -1,20 +1,20 @@
 """TensorFlow SSD MobileNet V2 320x320 COCO17 detector."""
 
-from contextlib import nullcontext
-
-from typing import Any
 import tempfile
+from contextlib import nullcontext
+from typing import Any
 
 try:
     import tensorflow as tf
 except ImportError as exc:
     raise ImportError('TensorFlow detection requires pip install "tensorflow".') from exc
 
-from ..base import Detector
+from klygo import archive, files
 from klygo.utils import checkpoint_metadata, class_names
 from klygo.utils.locking import file_lock, lock_path_for
-from klygo import archive, files
+
 from .._labels import COCO_CATEGORY_NAMES
+from ..base import Detector
 from ..hooks import (
     ClassPrompt,
     TFDetectionInput,
