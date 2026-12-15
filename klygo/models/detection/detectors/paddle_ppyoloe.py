@@ -16,7 +16,7 @@ except ImportError as exc:
 
 from .._labels import COCO
 from ..base import Detector
-from .._checkpoint import checkpoint_metadata, class_names
+from klygo.utils import checkpoint_metadata, class_names
 from ..hooks import (
     ClassPrompt,
     ConcatenatedDetectionOutput,
@@ -58,6 +58,7 @@ class PaddlePPYOLOEDetect(Detector):
             raise ValueError("Custom PaddleDetection weights require the training YAML in model_config")
 
         config = load_config(architecture if architecture is not None else model_zoo.get_config_file(self.model_id))
+
         if options["weights"] is not None:
             self.names = class_names(saved.get("names"))
             if config["num_classes"] != max(self.names) + 1:
@@ -67,6 +68,7 @@ class PaddlePPYOLOEDetect(Detector):
         else:
             self.model = model_zoo.get_model(self.model_id, pretrained=options["load_weights"])
             self.names = dict(enumerate(COCO))
+
         dtype_opt = str(options.get("dtype") or "").lower()
         if dtype_opt == "float16":
             self.model.eval()
@@ -87,6 +89,7 @@ class PaddlePPYOLOEDetect(Detector):
             num_classes=len(self.names),
             collate_batch=reader.get("collate_batch", True),
         )
+
         self.input_hook = PaddleDetectionInput(
             sample_pipeline=sample_pipeline,
             batch_pipeline=batch_pipeline,

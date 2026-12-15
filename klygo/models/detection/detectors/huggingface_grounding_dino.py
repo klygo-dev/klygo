@@ -48,6 +48,7 @@ class GroundingDinoDetect(Detector):
         self.processor = AutoProcessor.from_pretrained(
             self.model_id, **self.metadata["processor"]
         )
+
         architecture = None
         if options["weights"]:
             loading_keys = (
@@ -62,6 +63,7 @@ class GroundingDinoDetect(Detector):
                 self.model_id,
                 **{key: options[key] for key in loading_keys if key in options},
             )
+
         self.model = AutoModelForZeroShotObjectDetection.from_pretrained(
             options["weights"] or self.model_id,
             config=architecture,

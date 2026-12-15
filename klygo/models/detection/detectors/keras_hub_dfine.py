@@ -17,7 +17,7 @@ from klygo.models.detection.hooks import (
     KerasDetectionOutput,
 )
 
-from .._checkpoint import checkpoint_metadata, class_names
+from klygo.utils import checkpoint_metadata, class_names
 from .._labels import COCO
 
 from .._hooks_inputs import _images, _keras_dtype_policy
@@ -62,9 +62,17 @@ class DFineDetect(Detector):
                 )
         if engine == "torch":
             self.model.to(options["device"])
+
         saved = checkpoint_metadata(options)
         native_names = getattr(self.model, "class_names", None)
-        self.names = class_names(native_names or saved.get("names", dict(enumerate(COCO)) if options.get("weights") is None else None))
+        self.names = class_names(
+            native_names
+            or saved.get(
+                "names",
+                dict(enumerate(COCO)) if options.get("weights") is None else None,
+            )
+        )
+
         self.input_hook = KerasImageInput(processor=self.model.preprocess_samples, unpack=True)
         self.prompt_hook = ClassPrompt()
         self.output_hook = KerasDetectionOutput()
@@ -74,24 +82,36 @@ class DFineDetect(Detector):
         images = _images(images)
         kwargs.pop("verbose", None)
         self._class_prompt(prompt)
+
         decoder = None if native else self.model.prediction_decoder
         previous = None
         if decoder is not None:
             previous = decoder.confidence_threshold, decoder.iou_threshold
+
         try:
             if decoder is not None:
                 decoder.confidence_threshold = float(self.metadata["post"].get("threshold", 0.25))
                 decoder.iou_threshold = float(self.metadata["post"].get("iou", 0.5))
+
             with self.input_hook.inference_context(self.model):
                 inputs = self.input_hook(images)
                 predictions = self.model(inputs, training=False, **kwargs)
+
                 if native:
                     return self.output_hook(images, predictions, native=True)
+
                 decoded = self.model.decode_predictions(predictions, inputs)
                 converter = self.model.preprocessor.image_converter
                 return self.output_hook(
-                    images, decoded, names=self.names, metadata=self.metadata["post"],
-                    box_format=getattr(self.model, "bounding_box_format", getattr(decoder, "bounding_box_format", "xyxy")),
+                    images,
+                    decoded,
+                    names=self.names,
+                    metadata=self.metadata["post"],
+                    box_format=getattr(
+                        self.model,
+                        "bounding_box_format",
+                        getattr(decoder, "bounding_box_format", "xyxy"),
+                    ),
                     image_sizes=[source_size(image) for image in images],
                     image_converter=converter,
                 )

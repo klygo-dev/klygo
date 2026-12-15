@@ -14,7 +14,7 @@ except ImportError as exc:
     ) from exc
 
 from ..base import Detector
-from .._checkpoint import checkpoint_metadata, class_names
+from klygo.utils import checkpoint_metadata, class_names
 from ..hooks import (
     ClassPrompt,
     MMDetectionInput,
@@ -60,12 +60,14 @@ class MMDetRTMDetDetect(Detector):
         )
 
         self.model = inferencer.model
+
         dtype_opt = str(options.get("dtype") or "").lower().replace("torch.", "")
         self._amp_dtype = (
             getattr(torch, dtype_opt)
             if dtype_opt in ("float16", "bfloat16")
             else None
         )
+
         if self._amp_dtype is not None:
             self.model.to(device=options["device"]).eval()
         else:
@@ -79,6 +81,7 @@ class MMDetRTMDetDetect(Detector):
             ).eval()
 
         self.names = class_names(saved.get("names", self.model.dataset_meta.get("classes")))
+
         pipeline = options.get("pipeline")
         if pipeline is None:
             pipeline = get_test_pipeline_cfg(self.model.cfg)

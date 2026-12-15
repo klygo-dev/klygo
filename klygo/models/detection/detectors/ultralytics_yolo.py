@@ -79,6 +79,7 @@ class YOLODetect(Detector):
             "verbose": False,
             **kwargs,
         }
+
         dtype_opt = str(model_options.get("dtype") or "").lower().replace("torch.", "")
         if "device" not in options and model_options.get("device") is not None:
             options["device"] = model_options["device"]
@@ -91,6 +92,7 @@ class YOLODetect(Detector):
             options["classes"] = classes
 
         predictions = self.model.predict(source=images, **options)
+
         return self.output_hook(
             images,
             predictions,

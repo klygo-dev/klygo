@@ -13,8 +13,8 @@ except ImportError as exc:
     ) from exc
 
 from ..base import Detector
-from ..._cache import cache_lock
-from .._checkpoint import checkpoint_metadata, class_names
+from klygo.utils import checkpoint_metadata, class_names
+from klygo.utils.locking import file_lock, lock_path_for
 from klygo import archive, files
 from .._labels import COCO_CATEGORY_NAMES
 from ..hooks import (
@@ -74,7 +74,7 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
             files.mkdir(cache)
             target = cache / self.model_id
             directory = target / "saved_model"
-            with cache_lock(target):
+            with file_lock(files.path(lock_path_for(target))):
                 if not files.is_file(directory / "saved_model.pb"):
                     filename = options["archive_url"].rsplit("/", 1)[-1]
                     if not files.is_file(cache / filename):
@@ -102,22 +102,27 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
         dtype = options["dtype"]
         if dtype not in (None, "float32", tf.float32):
             raise TypeError(f"TensorFlow SavedModel does not support dtype={dtype!r}")
+
         with scope:
             self.model = tf.saved_model.load(str(directory))
+
         self.signature = self.model.signatures[options["signature"]]
         positional, keywords = self.signature.structured_input_signature
         if positional or len(keywords) != 1:
             raise ValueError(
                 "SavedModel signature must expose exactly one named image TensorSpec"
             )
+
         name, spec = next(iter(keywords.items()))
         if spec.dtype != tf.uint8 or spec.shape.rank != 4 or spec.shape[-1] != 3:
             raise ValueError("SavedModel signature must accept NHWC uint8 RGB images")
+
         self.names = class_names(
             checkpoint_metadata({**options, "weights": directory}).get(
                 "names", dict(COCO_CATEGORY_NAMES) if not custom else None
             )
         )
+
         processor = None
         height, width = spec.shape[1:3]
         if height is not None and width is not None:
@@ -129,7 +134,6 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
                     tf.keras.layers.Lambda(tf.keras.ops.round),
                 ]
             )
-
             processor.build((None, None, None, 3))
 
         # Round resized pixels before uint8 packing; the graph owns normalization.

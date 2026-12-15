@@ -10,7 +10,7 @@ except (ImportError, RuntimeError) as exc:
     raise ImportError('Tiny YOLOv2 requires pip install "klygo[torch]".') from exc
 
 from ..base import Detector
-from .._checkpoint import checkpoint_metadata, class_names
+from klygo.utils import checkpoint_metadata, class_names
 from .._labels import PASCAL_VOC
 from ..hooks import (
     ClassPrompt,
@@ -158,11 +158,13 @@ class TorchTinyYOLOV2Detect(Detector):
             raise ValueError("image_size must be a positive multiple of 32")
 
         self.names = class_names(saved.get("names", PASCAL_VOC if checkpoint is None else None))
+
         architecture = {"anchors": options["anchors"], "num_classes": max(self.names) + 1}
         architecture.update(saved.get("model_config", {}))
         architecture["num_classes"] = saved.get("num_classes", architecture["num_classes"])
         if architecture["num_classes"] != max(self.names) + 1:
             raise ValueError("Checkpoint head size and class IDs disagree")
+
         self.model = TinyYOLOV2(**architecture)
         if checkpoint is not None:
             self.model.load_state_dict(checkpoint.get("state_dict", checkpoint))

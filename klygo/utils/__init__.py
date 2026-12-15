@@ -12,10 +12,13 @@ Public APIs (5 Functions, 1 Class):
         6. tabulate(data, ...)             - Render a mapping as a styled Rich table.
 """
 
+from .checkpoint import checkpoint_metadata, class_names
 from .formatting import exclude_keys, human_size, invert, tabulate
 from .progress import ProgressBar, create_progress_bar
 
 __all__ = [
+    "checkpoint_metadata",
+    "class_names",
     "exclude_keys",
     "invert",
     "human_size",

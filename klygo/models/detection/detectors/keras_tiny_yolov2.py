@@ -14,7 +14,7 @@ except ImportError as exc:
     ) from exc
 
 from ..base import Detector
-from .._checkpoint import checkpoint_metadata, class_names
+from klygo.utils import checkpoint_metadata, class_names
 from .._labels import PASCAL_VOC
 from ..hooks import (
     ClassPrompt,
@@ -267,21 +267,25 @@ class KerasTinyYOLOV2Detect(Detector):
             else nullcontext()
         )
         weights = options["weights"]
+
         with scope, _keras_dtype_policy(keras, options.get("dtype")):
             if weights is not None and str(weights).endswith(".keras"):
                 self.model = keras.saving.load_model(weights, compile=False)
                 self.names = class_names(getattr(self.model, "class_names", None) or saved.get("names"))
             else:
                 self.names = class_names(saved.get("names", PASCAL_VOC if weights is None else None))
-                architecture = {"anchors": options["anchors"], "num_classes": max(self.names)+1}
+                architecture = {"anchors": options["anchors"], "num_classes": max(self.names) + 1}
                 architecture.update(saved.get("model_config", {}))
                 self.model = TinyYOLOV2(
-                    **architecture, class_names=self.names,
-                    name="tiny_yolov2_voc", dtype=options["dtype"],
+                    **architecture,
+                    class_names=self.names,
+                    name="tiny_yolov2_voc",
+                    dtype=options["dtype"],
                 )
                 self.model.build((None, None, None, 3))
                 if weights is not None:
                     self.model.load_weights(weights)
+
         if engine == "torch":
             self.model.to(options["device"])
 
@@ -291,8 +295,8 @@ class KerasTinyYOLOV2Detect(Detector):
                 keras.layers.Rescaling(1.0 / 255),
             ]
         )
-
         processor.build((None, None, None, 3))
+
         self.input_hook = KerasImageInput(processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = DenseDetectionOutput()

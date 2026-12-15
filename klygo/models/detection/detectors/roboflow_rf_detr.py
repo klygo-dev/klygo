@@ -18,7 +18,7 @@ except ImportError as exc:
 from klygo import utils
 
 from ..base import Detector
-from .._checkpoint import checkpoint_metadata, class_names
+from klygo.utils import checkpoint_metadata, class_names
 from .._labels import COCO, COCO_CATEGORY_NAMES
 from ..hooks import ClassPrompt, SupervisionDetectionOutput
 

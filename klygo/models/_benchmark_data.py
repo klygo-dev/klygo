@@ -5,7 +5,7 @@ import tempfile
 
 from klygo import archive, datasets, files, media
 from . import utils
-from ._cache import cache_lock
+from klygo.utils.locking import file_lock, lock_path_for
 from .detection.results import Detection, Detections
 from .detection._labels import COCO
 from ._benchmark import _plain, _digest
@@ -18,7 +18,7 @@ def _coco128():
     root = files.path(_COCO_CACHE).resolve()
     images = root / "images" / "train2017"
     labels = root / "labels" / "train2017"
-    with cache_lock(root):
+    with file_lock(files.path(lock_path_for(root))):
         if not files.is_dir(images) or not files.is_dir(labels):
             files.mkdir(files.parent(root))
             with tempfile.TemporaryDirectory(

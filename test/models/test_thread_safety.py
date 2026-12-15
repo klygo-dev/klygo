@@ -18,13 +18,13 @@ from PIL import Image
 from klygo import files
 from klygo.models._benchmark import _ISOLATED_WORKER, _seeded, _seed_metadata
 from klygo.models._benchmark_logging import _capture
-from klygo.models._cache import cache_lock
+from klygo.utils.locking import file_lock, lock_path_for
 from test.models.test_vocabulary_contract import VocabularyDetector
 from klygo.models.detection.hooks import TextPrompt
 
 
 def cache_process(resource, acquired, release):
-    with cache_lock(resource):
+    with file_lock(files.path(lock_path_for(resource))):
         acquired.set()
         if not release.wait(10):
             raise RuntimeError("Timed out waiting for cache test release")
@@ -364,14 +364,14 @@ class TestSharedResources(unittest.TestCase):
             )
 
             def first():
-                with self.assertRaises(ValueError), cache_lock(resource):
+                with self.assertRaises(ValueError), file_lock(files.path(lock_path_for(resource))):
                     entered.set()
                     self.assertTrue(release.wait(5))
                     raise ValueError("failed initialization")
 
             def second():
                 waiting.set()
-                with cache_lock(resource):
+                with file_lock(files.path(lock_path_for(resource))):
                     return files.exists(resource)
 
             with ThreadPoolExecutor(max_workers=2) as pool:
@@ -380,7 +380,7 @@ class TestSharedResources(unittest.TestCase):
                 b = pool.submit(second)
                 self.assertTrue(waiting.wait(5))
                 self.assertFalse(b.done())
-                with cache_lock(files.path(root) / "unrelated"):
+                with file_lock(files.path(lock_path_for(files.path(root) / "unrelated"))):
                     release.set()
                 a.result(timeout=10)
                 self.assertFalse(b.result(timeout=10))
@@ -394,7 +394,7 @@ class TestSharedResources(unittest.TestCase):
                 target=cache_process, args=(resource, acquired, release)
             )
             try:
-                with cache_lock(resource):
+                with file_lock(files.path(lock_path_for(resource))):
                     process.start()
                     self.assertFalse(acquired.wait(0.5))
                 self.assertTrue(acquired.wait(15))

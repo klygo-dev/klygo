@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from os import PathLike
 from klygo import files
-from .detection._checkpoint import checkpoint_metadata
+from klygo.utils import checkpoint_metadata
 
 _EXTENSIONS = {
     "TorchTinyYOLOV2Detect": (".pth", ".pt"),

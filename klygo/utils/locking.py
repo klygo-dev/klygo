@@ -62,15 +62,21 @@ def _unlock_fh(fh: Any) -> None:
             pass
 
 
+def lock_path_for(resource: Any) -> str:
+    """Return the companion lockfile path for a target file or directory."""
+    resolved = Path(resource).resolve()
+    return str(resolved.parent / f".{resolved.name}.lock")
+
+
 @contextmanager
 def file_lock(
-    lock_path: Path,
+    lock_path: Path | str,
     *,
     timeout: float = 30.0,
     on_timeout: Optional[Callable[[str], Exception]] = None,
 ) -> Iterator[None]:
     """Acquire both an in-process RLock and an interprocess OS file lock."""
-    resolved = lock_path.resolve()
+    resolved = Path(lock_path).resolve()
     key = str(resolved)
     resolved.parent.mkdir(parents=True, exist_ok=True)
     tlock = _get_thread_lock(key)

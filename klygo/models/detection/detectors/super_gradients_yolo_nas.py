@@ -14,7 +14,7 @@ except ImportError as exc:
 from klygo import utils
 
 from ..base import Detector
-from .._checkpoint import checkpoint_metadata, class_names
+from klygo.utils import checkpoint_metadata, class_names
 from .._labels import COCO
 from ..hooks import ClassPrompt, SuperGradientsDetectionOutput
 
@@ -47,8 +47,10 @@ class SuperGradientsYOLONASDetect(Detector):
         options = self.metadata["model"]
         saved = checkpoint_metadata(options)
         options = {**options, **saved.get("model_config", {})}
+
         if saved.get("names") is not None and options.get("num_classes") is None:
             options["num_classes"] = max(class_names(saved["names"])) + 1
+
         random_init = options["weights"] is None and options["pretrained_weights"] is None
         if random_init and options.get("num_classes") is None:
             options["num_classes"] = len(COCO)
@@ -57,6 +59,7 @@ class SuperGradientsYOLONASDetect(Detector):
                 UserWarning,
                 stacklevel=2,
             )
+
         self.model = sg_models.get(
             self.model_id,
             checkpoint_path=None if options["weights"] is None else str(options["weights"]),
@@ -80,6 +83,7 @@ class SuperGradientsYOLONASDetect(Detector):
                 ],
             ),
         )
+
         self.model.to(
             device=options["device"],
             dtype=(
@@ -88,6 +92,7 @@ class SuperGradientsYOLONASDetect(Detector):
                 else options["dtype"]
             ),
         ).eval()
+
         processing = options.get("processing") or saved.get("preprocessing")
         if processing is None and random_init:
             from super_gradients.training.processing.processing import default_yolo_nas_coco_processing_params
@@ -105,10 +110,12 @@ class SuperGradientsYOLONASDetect(Detector):
         self.names = (
             dict(names) if isinstance(names, dict) else dict(enumerate(names))
         )
+
         dtype_opt = str(options.get("dtype") or "").lower().replace("torch.", "")
         if dtype_opt == "float16" and "fp16" not in self._metadata.get("post", {}):
             self._metadata.setdefault("post", {})["fp16"] = True
             self._settings.setdefault("post", {})["fp16"] = True
+
         self.prompt_hook = ClassPrompt()
         self.output_hook = SuperGradientsDetectionOutput()
 

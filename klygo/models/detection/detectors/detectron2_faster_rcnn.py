@@ -15,7 +15,7 @@ except ImportError as exc:
     ) from exc
 
 from ..base import Detector
-from .._checkpoint import checkpoint_metadata, class_names
+from klygo.utils import checkpoint_metadata, class_names
 from ..hooks import ClassPrompt, Detectron2Input, Detectron2Output
 
 from .._hooks_inputs import _images

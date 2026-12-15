@@ -23,7 +23,7 @@ except (ImportError, RuntimeError) as exc:
 
 from klygo import files
 from klygo.models.detection.base import Detector
-from klygo.models.detection._checkpoint import checkpoint_metadata, class_names
+from klygo.utils import checkpoint_metadata, class_names
 from klygo.models.detection.hooks import (
     TorchvisionInput,
     ClassPrompt,
