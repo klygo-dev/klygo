@@ -1,6 +1,6 @@
 # Klygo — Trạng thái Refactor, Quyết định Kiến trúc và Việc cần làm
 
-Cập nhật: **14/12/2026** (nhánh `improvements_and_optimization`).
+Cập nhật: **15/12/2026** (nhánh `improvements_and_optimization`).
 
 Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `Inference`, `Graphics`, `License`), trạng thái code local hiện tại, các quyết định kiến trúc đã chốt và danh sách các mục còn lại chưa triển khai.
 
@@ -20,7 +20,7 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
    - Các detector Keras (`keras_hub_dfine`, `keras_hub_retinanet`, `keras_cv_yolov8`) kế thừa trực tiếp `Detector`.
 4. **4 Mode Inference (`MN` / `HR`)**:
    - `managed` / `native` (`MN`) dùng Klygo `media.load`, `workers`, `batch`, `prefetch`.
-   - `raw` / `hybrid` (`HR`) bỏ qua `media.load`, hỗ trợ đầu vào chia batch sẵn tối đa **`list[list]`** (`is_prebatched_source()` trong `_inference.py` và `_predict_backend()` trong `base.py`), và hỗ trợ capture/stream (`0`, `rtsp://`) cho cả `raw` lẫn `hybrid` trên `UltralyticsSource`.
+   - `raw` / `hybrid` (`HR`) bỏ qua `media.load`, hỗ trợ đầu vào chia batch sẵn tối đa **`list[list]`** (`is_prebatched_source()` trong `_inference.py` và `_predict_backend()` trong `base.py`), và hỗ trợ capture/stream (`0`, `rtsp://`) cho cả `raw` lẫn `hybrid`. Đã xóa mixin `UltralyticsSource` và hợp nhất logic giải mã Hybrid backend (`images=None`) trực tiếp vào `UltralyticsDetectionOutput` (`_hooks_outputs.py`), bỏ `_decode_backend_frame()` khỏi `Detector`.
 5. **Graphics & Detection (`klygo/graphics/`, `klygo/models/detection/results.py`)**:
    - `graphics.draw()` độc lập hoàn toàn Ultralytics (OpenCV mặc định cho ASCII, Pillow cho Unicode/custom font, hỗ trợ `color` nguồn, bảng 20 màu `COLOR_PALETTE`, đặt badge ngoài khung nhỏ).
    - Đổi `Detection._render()` sang `Detection.plot(format=...)`, đồng bộ `show()` và `save()`.
@@ -47,6 +47,18 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
 7. **License (`LICENSE`, `pyproject.toml`, `README.md`)**:
    - Chuyển khai báo giấy phép sang **`AGPL-3.0-only`** kèm văn bản chính thức GNU AGPL v3.0 trong `LICENSE`.
    - *Lưu ý*: Chưa hoàn tất legal audit về quyền tái cấp phép contributor hoặc nghĩa vụ giấy phép toàn bộ dependency graph/weights bên thứ ba.
+8. **Runtime Compatibility Audit & Expansion (`benchmarks/runtime_audit/`, `benchmarks/results/runtime_audit/`)**:
+   - Inventory động toàn bộ registry (`klygo/models/models.json`): **71 model cụ thể** thuộc **18 detector class** (`benchmarks/results/runtime_audit/inventory.md`).
+   - Sửa các lỗi tương thích thực tế trước và trong quá trình kiểm toán:
+     - Ultralytics (`YOLODetect`, `YOLOWorldDetect`): truyền tường minh `device` và `half` vào `model.predict(...)`.
+     - Hugging Face (`HuggingFaceTensorInput`): không ép CPU input về `float32` khi model dùng `bfloat16`/`float64`, hỗ trợ CPU `bfloat16` autocast và `hf_device_map` sharded/offloaded; bổ sung `accelerate>=1.5.2` cho profile `florence2`.
+     - Nhóm Keras (`keras_cv`, `keras_hub`, `keras_tiny_yolov2`): áp `_keras_dtype_policy`, mở hỗ trợ engine `jax`, tách xử lý pure dtype và `mixed_float16`.
+     - `SuperGradients` (`fp16=True` khi `dtype="float16"`), `PaddleDetection` (`paddle.amp.auto_cast(..., level="O1")`), `MMDetection` (`torch.amp.autocast`).
+   - **Kết quả kiểm toán trên Colab Tesla T4 (18/18 detector class, 318 cases, commit `9811768`)**:
+     - **Verified Native-Supported Coverage:** **`209 / 211` (99.05%)** — `PASS=209`, `FAIL=2`, `MISSING=0`, `MISMATCH=0`, `UNSUPPORTED=20`, `REVIEW=0`, `SKIP=72`, `ENV_ERROR=14`, `OOM=0`, `TIMEOUT=1`, `UNKNOWN=0`.
+     - Toàn bộ 17/18 detector khả dụng đều **PASS 100%** các mode `Managed / Native / Hybrid / Raw / Stream / Packed` (và `Batch=2`, ngoại trừ `TensorFlow SavedModel` cố định `batch=1` là `UNSUPPORTED`).
+     - **15/18 detector PASS `CUDA FP16`** (riêng `tensorflow/ssd-mobilenet-v2-320-coco` là `UNSUPPORTED` do SavedModel cố định FP32; `mmdet/rtmdet-tiny` còn 2 `FAIL` ở `cuda+float16`/`cpu+bfloat16` do upstream MMCV 2.1.0 `batched_nms` báo `expected scalar type Float but found Half/BFloat16`; `huggingface/locate-anything-3b` bị `ENV_ERROR` do `decord==0.6.0` lệch platform trên env Linux/Python 3.11.8).
+     - Báo cáo chi tiết lưu tại `benchmarks/results/runtime_audit/compatibility_matrix.md`, `audit_results.json`, `audit_results.csv`, và `inventory.md`.
 
 ---
 
