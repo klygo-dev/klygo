@@ -1,0 +1,19 @@
+{
+  "standard": "Origin-Raw Standard v1",
+  "dataset": "Klygo COCO15",
+  "source": "COCO val2017",
+  "seed": 42,
+  "device": "cuda:0",
+  "dtype": "float16",
+  "device_map": null,
+  "images": 15,
+  "batch": 1,
+  "warmup": 10,
+  "repeats": 3,
+  "confirmation_repeats": 5,
+  "max_confirmations": 1,
+  "stream": false,
+  "verbose": false,
+  "synchronization": true,
+  "parity": true
+}
