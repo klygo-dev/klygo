@@ -1148,6 +1148,94 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "14-paddle-ppyoloe": {
+      "turn": "14/18",
+      "class": "PaddlePPYOLOEDetect",
+      "profile": "paddle",
+      "model_id": "paddledetection/ppyoloe-plus-s-coco",
+      "variants_passed": 4,
+      "variants_total": 4,
+      "tested_staging_sha": "04bfeff",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "packages_count": 82,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 23.13,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 73.72, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 93.46,
+          "returncode": 0,
+          "device": "cpu",
+          "variants_passed": 4,
+          "variants_total": 4,
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 17.21,
+          "returncode": 0,
+          "device": "cpu",
+          "epoch": 1,
+          "vdl_count": 1
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 14.3,
+          "returncode": 0,
+          "device": "cpu",
+          "resumed_from": "model_final.pdparams",
+          "epoch_after_resume": 2
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 16.05,
+          "returncode": 0,
+          "device": "cpu",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "best_model.pdparams"],
+          "best_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 2.39,
+          "returncode": 0,
+          "format": "paddledet",
+          "axis": "step",
+          "best_step": 0,
+          "train_loss": 5.108337,
+          "mAP50-95": 0.001351
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 7.77,
+          "returncode": 0,
+          "device": "cpu",
+          "latency_avg_ms": 810.69,
+          "latency_median_ms": 838.99,
+          "latency_p95_ms": 848.42,
+          "fps": 1.2
+        }
+      },
+      "fixes_applied": [],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }
