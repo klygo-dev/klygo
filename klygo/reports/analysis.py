@@ -14,6 +14,66 @@ from klygo.models.detection.results import Detections
 from .loaders import load
 
 
+def _validate_run_item(
+    item: Any,
+    *,
+    location: str,
+) -> str | PathLike[str] | Mapping[str, Any]:
+    """Validate a single run path, loaded report mapping, or source descriptor."""
+    if isinstance(item, (bytes, bytearray)):
+        raise TypeError(f"{location} must be a run path or report mapping, not {type(item).__name__}")
+    if isinstance(item, (str, PathLike)):
+        if not str(item).strip():
+            raise ValueError(f"{location} must not be an empty path")
+        return item
+    if isinstance(item, Mapping):
+        if "history" in item:
+            if not isinstance(item["history"], Mapping):
+                raise TypeError(f"{location}['history'] must be a mapping")
+            if "config" in item and not isinstance(item["config"], Mapping):
+                raise TypeError(f"{location}['config'] must be a mapping")
+            return item
+        if "source" in item:
+            source = item["source"]
+            if isinstance(source, (bytes, bytearray)) or not isinstance(source, (str, PathLike)):
+                raise TypeError(f"{location}['source'] must be a path string or PathLike")
+            if not str(source).strip():
+                raise ValueError(f"{location}['source'] must not be empty")
+            return item
+        raise ValueError(
+            f"{location} must be a loaded report mapping (with 'history') or a descriptor (with 'source')"
+        )
+    if isinstance(item, Sequence):
+        raise TypeError(
+            f"{location} must be a run path or report mapping, not nested {type(item).__name__}"
+        )
+    raise TypeError(f"{location} must be a run path or report mapping, not {type(item).__name__}")
+
+
+def _normalize_group_items(
+    name: Any,
+    items: Any,
+) -> list[str | PathLike[str] | Mapping[str, Any]]:
+    """Normalize a single run/path or flat sequence of runs/paths into a list."""
+    location = f"grouped_runs[{name!r}]"
+    if isinstance(items, (bytes, bytearray)):
+        raise TypeError(
+            f"{location} must be a run, path, or sequence of runs/paths, not {type(items).__name__}"
+        )
+    if isinstance(items, (str, PathLike, Mapping)):
+        return [_validate_run_item(items, location=location)]
+    if isinstance(items, Sequence):
+        if not items:
+            raise ValueError(f"{location} must not be empty")
+        return [
+            _validate_run_item(elem, location=f"{location}[{idx}]")
+            for idx, elem in enumerate(items)
+        ]
+    raise TypeError(
+        f"{location} must be a run, path, or sequence of runs/paths, not {type(items).__name__}"
+    )
+
+
 def _resolve_run(
     item: str | PathLike[str] | Mapping[str, Any],
     *,
@@ -29,7 +89,13 @@ def _resolve_run(
 
 
 def aggregate_runs(
-    grouped_runs: Mapping[str, Sequence[str | PathLike[str] | Mapping[str, Any]]],
+    grouped_runs: Mapping[
+        str,
+        str
+        | PathLike[str]
+        | Mapping[str, Any]
+        | Sequence[str | PathLike[str] | Mapping[str, Any]],
+    ],
     *,
     format: str = "yolo",
     best: str = "auto",
@@ -40,8 +106,9 @@ def aggregate_runs(
 
     Parameters
     ----------
-    grouped_runs : Mapping[str, Sequence[str or PathLike or dict]]
-        Mapping of configuration name to a sequence of run directories or loaded runs.
+    grouped_runs : Mapping[str, run or path or Sequence[run or path]]
+        Mapping of configuration name to a single run directory/loaded report or
+        a sequence of run directories/loaded runs.
     format : str, default='yolo'
         Training log format used when loading run directories.
     best : str, default='auto'
@@ -74,9 +141,8 @@ def aggregate_runs(
 
     table, per_seed, groups = [], [], {}
     for name, items in grouped_runs.items():
-        if not items:
-            raise ValueError(f"grouped_runs[{name!r}] must not be empty")
-        runs = [_resolve_run(item, format=format, best=best) for item in items]
+        normalized_items = _normalize_group_items(name, items)
+        runs = [_resolve_run(item, format=format, best=best) for item in normalized_items]
         axes = {run.get("config", {}).get("axis", "epoch") for run in runs}
         if len(axes) != 1:
             raise ValueError("Cannot aggregate epoch and step histories without an explicit conversion")

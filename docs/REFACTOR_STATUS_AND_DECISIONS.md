@@ -70,6 +70,11 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
      - **TensorFlow SSD runtime audit & dynamic-batch verification (`TF 2.22.0`, Tesla T4)**:
        - Artifact mặc định `tensorflow/ssd-mobilenet-v2-320-coco` (`shape=(1, None, None, 3), dtype=uint8`) hoạt động đúng trên `Managed / Native / Hybrid / Raw / Batch=1` và hardcode `batch=1` ngay trong graph TF OD (`Preprocessor/unstack` và `Postprocessor/BatchMultiClassNonMaxSuppression/Reshape_*`), kể cả khi re-wrap bằng `@tf.function` với `shape=(None, None, None, 3)` → giữ nguyên trạng thái `UNSUPPORTED` cho native `batch > 1` ở artifact mặc định theo đúng hợp đồng.
        - Khi nạp một dynamic-batch `tf.float32` SavedModel thực sự (`shape=(None, None, None, 3)`), `TensorFlowSSDMobileNetV2Detect` chạy native batch thực cho **`Batch=1`, `Batch=2`, `Batch=4`** trên đủ `managed / native / hybrid / raw` với `TFDetectionInput(processor=None)` và bảo toàn chính xác giá trị `float32` không bị `round`.
+10. **So sánh nhiều model, seed và metric (`reports.aggregate_runs`, `graphics.curves`, `graphics.bars`)**:
+   - `reports.aggregate_runs()` (`klygo/reports/analysis.py`) chấp nhận thêm report đơn hoặc đường dẫn đơn cho mỗi nhóm (hỗ trợ nhóm đơn, nhiều seed hoặc trộn lẫn), từ chối danh sách lồng, `bytes` và mapping sai cấu trúc với thông báo rõ tên nhóm/chỉ số.
+   - `graphics.curves()` (`klygo/graphics/charts.py`) nhận trực tiếp report đơn (không tạo vùng sai số giả), nhận `metric: str | Sequence[str]` (tách 1 metric/Axes, cố định màu theo nhóm trên toàn Figure), bổ sung tham số keyword-only `rows`, `cols`, `best_marker` (chỉ đặt dấu cho run đơn / nhóm 1 run / `per_seed=True`, cảnh báo khi bật cho đường trung bình nhiều seed).
+   - `graphics.bars()` (`klygo/graphics/charts.py`) nhận trực tiếp report đơn và kết quả `aggregate_runs()` bên cạnh danh sách dòng cũ; báo rõ metric khả dụng và gợi ý `metric_names` nếu toàn bộ cột yêu cầu bị thiếu.
+   - Hoàn thiện ma trận kiểm thử `A01–A16` tại `test/reports/test_multi_model_comparison.py`, đồng bộ docs và ví dụ chạy được trên CPU (`MPLBACKEND=Agg`).
 
 ---
 
@@ -78,9 +83,10 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
 - **Tách ranh giới `MN` vs `HR`**: `HR` không tự động `workers`/`batch_size`/`prefetch`; chỉ nhận ảnh đơn, 1 batch phẳng, hoặc tối đa `list[list]` chia sẵn từ ngoài. `input_hook` giữ stateless per-batch (chỉ ép `device`/`dtype`/layout cho 1 batch).
 - **Đánh giá chất lượng LV2**: Dùng `klygo.metrics` cho `Hybrid`/`Managed`, giữ nguyên payload native cho `Raw`/`Native`.
 - **Env độc lập**: Không gộp tất cả backend vào một env; giữ Keras Torch và TensorFlow chạy tách process/kernel; không thêm TensorBoard/VisualDL làm dependency bắt buộc của `klygo` core.
-- **Lộ trình cho `tensorflow` và `super-gradients`**:
-  - **Trong giai đoạn hiện tại (hoàn tất đủ 3 level benchmark)**: Giữ nguyên trong `klygo.models` để nghiệm thu và đo đầy đủ 3 level.
-  - **Sau khi hoàn tất 3 level**: Gỡ `tensorflow` và `super-gradients` khỏi bộ model built-in mặc định (do TF đã vào maintenance mode / TF OD API đóng băng, còn Super Gradients khóa Python 3.10 và link pretrained YOLO-NAS đã ngừng hoạt động), nhưng **vẫn giữ các hook tương thích** (`TFDetectionInput`, `TFDetectionOutput`, `ImageBatchInput`, ...) và chuyển cách dùng 2 backend này sang **tài liệu hướng dẫn tích hợp (docs / custom detector recipe)**.
+- **Lộ trình backend sau khi hoàn tất đủ 3 level benchmark**:
+  - **Trong giai đoạn hiện tại (hoàn tất đủ 3 level benchmark)**: Giữ nguyên toàn bộ 18 detector trong `klygo.models` để nghiệm thu và đo đầy đủ 3 level.
+  - **Nhóm chuyển sang dạng tài liệu tích hợp (docs / custom detector recipe) + giữ lại các hook tương thích** *(5 backend)*: `tensorflow`, `super-gradients`, `keras-cv`, `mmdet`, `detectron2` — gỡ khỏi bộ model built-in mặc định sau khi xong 3 level vì ngừng phát triển / khóa version cũ / phải build native phức tạp (`TFDetectionInput/Output`, `ImageBatchInput`, `KerasImageInput`, `MMDetectionInput/Output`, `Detectron2Input/Output` vẫn được giữ lại).
+  - **Nhóm giữ lại làm Core Built-in lâu dài**: `torch`, `torchvision`, `ultralytics`, `huggingface` (bao gồm cả `locate-anything-3b`), `rfdetr`, `keras` (engine `torch`), `keras-hub` (engine `torch`), và `paddledetection`.
 
 ---
 
