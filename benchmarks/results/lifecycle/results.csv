@@ -1,0 +1,11 @@
+turn,slug,class,profile,model_id,stage,device,status,duration_s,tested_sha,notes
+01/18,01-torch-tiny-yolov2,TorchTinyYOLOV2Detect,torch,torch/tiny-yolov2-voc,unit_tests,cpu,PASS,21.55,e8de7d3,"29/29 unit tests passed"
+01/18,01-torch-tiny-yolov2,TorchTinyYOLOV2Detect,torch,torch/tiny-yolov2-voc,environment,cuda:0,PASS,96.47,e8de7d3,"Isolated Python 3.11 venv with torch+torchvision+pycocotools+klygo (57 pkgs)"
+01/18,01-torch-tiny-yolov2,TorchTinyYOLOV2Detect,torch,torch/tiny-yolov2-voc,env_reuse_repair,cuda:0,PASS,0.0,e8de7d3,"reuse=PASS; repair=PASS (unmanaged preserved); check=PASS; pkgs_unchanged=True"
+01/18,01-torch-tiny-yolov2,TorchTinyYOLOV2Detect,torch,torch/tiny-yolov2-voc,inference,cuda:0,PASS,77.66,e8de7d3,"random_init; raw==native [1,20,24]; raw/hybrid/native/managed/batch=2/stream/packed + vis"
+01/18,01-torch-tiny-yolov2,TorchTinyYOLOV2Detect,torch,torch/tiny-yolov2-voc,train,cuda:0,PASS,9.65,e8de7d3,"amp=False; epoch 1; train/loss=2.6396; weight_delta=356.93"
+01/18,01-torch-tiny-yolov2,TorchTinyYOLOV2Detect,torch,torch/tiny-yolov2-voc,resume,cuda:0,PASS,9.8,e8de7d3,"fresh process epoch 1->2; step 2->4; scheduler_last_epoch=2; optimizer state preserved"
+01/18,01-torch-tiny-yolov2,TorchTinyYOLOV2Detect,torch,torch/tiny-yolov2-voc,reload,cuda:0,PASS,8.27,e8de7d3,"run_dir+best.pth+last.pth; names auto-restored; parity==native; missing raises FileNotFoundError"
+01/18,01-torch-tiny-yolov2,TorchTinyYOLOV2Detect,torch,torch/tiny-yolov2-voc,report,cuda:0,PASS,3.06,e8de7d3,"format=torch; epochs=[1,2]; best_epoch=1; tabulate+curves+bars PNGs verified"
+01/18,01-torch-tiny-yolov2,TorchTinyYOLOV2Detect,torch,torch/tiny-yolov2-voc,benchmark,cuda:0,PASS,6.94,e8de7d3,"isolated interpreter; latency_avg_ms=5.93; fps=168.5"
+01/18,01-torch-tiny-yolov2,TorchTinyYOLOV2Detect,torch,torch/tiny-yolov2-voc,packages_invariance,cuda:0,PASS,0.0,e8de7d3,"57 packages before == 57 packages after workflow"

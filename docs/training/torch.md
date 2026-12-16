@@ -140,7 +140,7 @@ data = "artifacts/datasets/coco"
 output = "artifacts/runs/torch"
 epochs, batch, size = 10, 2, 416
 device = "cuda:0" if torch.cuda.is_available() else "cpu"
-amp = device.startswith("cuda")
+amp = False  # TinyYOLOV2 uses -inf ConstantPad2d before stride-1 MaxPool2d; use FP32 on CUDA.
 resume = None
 
 torch.manual_seed(42)

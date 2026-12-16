@@ -1,0 +1,19 @@
+# Klygo Lifecycle Environment Matrix
+
+| Profile | Python | Backend | OS / Device | Install | Check | Reuse | Repair | Core Sync | Cleanup | Classes Using Profile | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `torch` | `3.11` | `PyTorch` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `TorchTinyYOLOV2Detect` (01) | `PASS` |
+| `torchvision` | `3.11` | `Torchvision` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `FasterRCNNDetect` (02) | `UNTESTED` |
+| `ultralytics` | `3.11` | `Ultralytics` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `YOLODetect` (03), `YOLOWorldDetect` (04) | `UNTESTED` |
+| `transformers` | `3.11` | `Hugging Face` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `DETRDetect` (05), `GroundingDinoDetect` (06) | `UNTESTED` |
+| `keras` | `3.11` | `Keras` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `KerasTinyYOLOV2Detect` (07) | `UNTESTED` |
+| `keras-cv` | `3.11` | `Keras` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `KerasCVYOLOV8Detect` (08) | `UNTESTED` |
+| `keras-hub` | `3.11` | `Keras` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `KerasHubRetinaNetDetect` (09), `DFineDetect` (10) | `UNTESTED` |
+| `rfdetr` | `3.11` | `RF-DETR` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `RFDETRDetect` (11) | `UNTESTED` |
+| `detectron2` | `3.11` | `Detectron2` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `Detectron2FasterRCNNDetect` (12) | `UNTESTED` |
+| `mmdet` | `3.11` | `MMDetection` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `MMDetRTMDetDetect` (13) | `UNTESTED` |
+| `paddle` | `3.11` | `PaddleDetection` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `PaddlePPYOLOEDetect` (14) | `UNTESTED` |
+| `super-gradients` | `3.10` | `SuperGradients` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `SuperGradientsYOLONASDetect` (15) | `UNTESTED` |
+| `tensorflow` | `3.11` | `TensorFlow` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `TensorFlowSSDMobileNetV2Detect` (16) | `UNTESTED` |
+| `florence2` | `3.11` | `Hugging Face` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `Florence2Detect` (17) | `UNTESTED` |
+| `locate-anything` | `3.11.8` | `Hugging Face` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `LocateAnythingDetect` (18) | `UNTESTED` |

@@ -18,6 +18,7 @@ Local Tutorial Notebooks (`tutorials/models/`, 1-to-1 with `klygo/models/` submo
 
 Focused guides:
 
+- [Model lifecycle guides (environment to benchmark)](lifecycle/README.md)
 - [Native training, resume and reports for 13 backend groups](../training/README.md)
 - [Training run directories and checkpoint reload](../training/checkpoints.md)
 

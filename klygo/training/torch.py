@@ -655,6 +655,7 @@ def train(
                 begin = time.perf_counter()
                 model.train()
                 totals, counts = {}, {}
+                epoch_steps = 0
                 for batch in train_loader:
                     optimizer.zero_grad(set_to_none=True)
                     with torch.autocast(device.type, enabled=amp):
@@ -684,6 +685,7 @@ def train(
                     scaler.update()
                     if scaler.get_scale() >= previous_scale:
                         global_step += 1
+                        epoch_steps += 1
                 if not totals:
                     raise ValueError("Training loader produced no batches")
                 means = _means(totals, counts)
@@ -738,7 +740,7 @@ def train(
                             "ReduceLROnPlateau mode must match the training monitor mode"
                         )
                     scheduler.step(score)
-                elif scheduler is not None:
+                elif scheduler is not None and epoch_steps > 0:
                     scheduler.step()
                 if device.type == "cuda":
                     torch.cuda.synchronize(device)

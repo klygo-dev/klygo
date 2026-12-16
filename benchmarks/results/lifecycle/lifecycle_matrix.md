@@ -1,0 +1,24 @@
+# Klygo Model Lifecycle Matrix
+
+Baseline SHA: `4be458b` (`improvements_and_optimization`).
+
+| # | Class | Profile | Model ID | Variants | Env | Inference | Train | Resume | Reload | Report | Benchmark | Status | Guide |
+|---:|---|---|---|---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|---|
+| 01 | `TorchTinyYOLOV2Detect` | `torch` | `torch/tiny-yolov2-voc` | 1/1 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [01-torch-tiny-yolov2.md](../../../docs/models/lifecycle/01-torch-tiny-yolov2.md) |
+| 02 | `FasterRCNNDetect` | `torchvision` | `torchvision/faster-rcnn-mobilenet-v3-large-320-fpn` | 0/3 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 03 | `YOLODetect` | `ultralytics` | `ultralytics/yolo11n` | 0/17 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 04 | `YOLOWorldDetect` | `ultralytics` | `ultralytics/yolov8s-worldv2` | 0/8 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 05 | `DETRDetect` | `transformers` | `huggingface/detr-resnet-50` | 0/4 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 06 | `GroundingDinoDetect` | `transformers` | `huggingface/grounding-dino-base` | 0/2 | `UNTESTED` | `UNTESTED` | `N/A` | `N/A` | `UNTESTED` | `N/A` | `UNTESTED` | `UNTESTED` | - |
+| 07 | `KerasTinyYOLOV2Detect` | `keras` | `keras/tiny-yolov2-voc` | 0/1 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 08 | `KerasCVYOLOV8Detect` | `keras-cv` | `keras-cv/yolo-v8-m-pascalvoc` | 0/1 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 09 | `KerasHubRetinaNetDetect` | `keras-hub` | `keras-hub/retinanet-resnet50-fpn-coco` | 0/2 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 10 | `DFineDetect` | `keras-hub` | `keras-hub/dfine-nano-coco` | 0/5 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 11 | `RFDETRDetect` | `rfdetr` | `rfdetr/nano` | 0/5 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 12 | `Detectron2FasterRCNNDetect` | `detectron2` | `detectron2/faster-rcnn-r50-fpn` | 0/3 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 13 | `MMDetRTMDetDetect` | `mmdet` | `mmdet/rtmdet-tiny` | 0/5 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 14 | `PaddlePPYOLOEDetect` | `paddle` | `paddledetection/ppyoloe-plus-s-coco` | 0/4 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 15 | `SuperGradientsYOLONASDetect` | `super-gradients` | `super-gradients/yolo-nas-s` | 0/3 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 16 | `TensorFlowSSDMobileNetV2Detect` | `tensorflow` | `tensorflow/ssd-mobilenet-v2-320-coco` | 0/4 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 17 | `Florence2Detect` | `florence2` | `huggingface/florence-2-base` | 0/2 | `UNTESTED` | `UNTESTED` | `N/A` | `N/A` | `UNTESTED` | `N/A` | `UNTESTED` | `UNTESTED` | - |
+| 18 | `LocateAnythingDetect` | `locate-anything` | `huggingface/locate-anything-3b` | 0/1 | `UNTESTED` | `UNTESTED` | `N/A` | `N/A` | `UNTESTED` | `N/A` | `UNTESTED` | `UNTESTED` | - |

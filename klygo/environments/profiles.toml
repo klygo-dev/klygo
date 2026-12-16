@@ -10,7 +10,7 @@ backend = "Ultralytics"
 [profiles.torch]
 python = "3.11"
 python_locked = false
-dependencies = ["torch>=2.7,<3.0", "torchvision>=0.22,<1.0"]
+dependencies = ["torch>=2.7,<3.0", "torchvision>=0.22,<1.0", "pycocotools"]
 backend = "PyTorch"
 
 [profiles.torchvision]

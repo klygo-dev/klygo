@@ -1,0 +1,115 @@
+{
+  "baseline_sha": "4be458b",
+  "updated_at": "2026-12-16T11:08:43Z",
+  "classes": {
+    "01-torch-tiny-yolov2": {
+      "turn": "01/18",
+      "class": "TorchTinyYOLOV2Detect",
+      "profile": "torch",
+      "model_id": "torch/tiny-yolov2-voc",
+      "variants_passed": 1,
+      "variants_total": 1,
+      "tested_staging_sha": "e8de7d3",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "packages_count": 57,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "command": "python3 -m unittest test.environments.test_lifecycle_policies test.environments.test_environments test.environments.test_core_sync test.models.test_optional_dependencies -v",
+        "passed": 29,
+        "total": 29,
+        "duration_s": 21.55,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {
+          "status": "PASS",
+          "duration_s": 96.47,
+          "returncode": 0
+        },
+        "inference": {
+          "status": "PASS",
+          "duration_s": 77.66,
+          "returncode": 0,
+          "device": "cuda:0",
+          "weights_source": "random_init (no pretrained weights)",
+          "native_shape": [1, 20, 24],
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"],
+          "managed_boxes": 400
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 9.65,
+          "returncode": 0,
+          "device": "cuda:0",
+          "amp": false,
+          "dataset_sha256": "fc55c188926de995bd02de51a45d4b10a30d13f165f8e81a45060940e43a67f1",
+          "epochs_completed": [1],
+          "best_epoch": 1,
+          "train_loss": 2.6396438479423523,
+          "weight_delta": 356.931839,
+          "artifacts": ["args.yaml", "results.csv", "train.log", "weights"]
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 9.8,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch_before_resume": 1,
+          "epoch_after_resume": 2,
+          "step_before_resume": 2,
+          "step_after_resume": 4,
+          "history_epochs": [1, 2],
+          "scheduler_last_epoch": 2
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 8.27,
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "weights/best.pth", "weights/last.pth"],
+          "dir_matches_native": true,
+          "best_matches_native": true,
+          "missing_weights_error": "FileNotFoundError"
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 3.06,
+          "returncode": 0,
+          "format": "torch",
+          "axis": "epoch",
+          "epochs": [1, 2],
+          "best_epoch": 1
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 6.94,
+          "returncode": 0,
+          "device": "cuda:0",
+          "latency_avg_ms": 5.93,
+          "latency_median_ms": 5.84,
+          "latency_p95_ms": 6.16,
+          "fps": 168.5
+        }
+      },
+      "fixes_applied": [
+        "Added pycocotools to [profiles.torch] in klygo/environments/profiles.toml for CocoDetection training",
+        "Skipped train/build-only profile deps (_INFERENCE_OPTIONAL_DEPS) in klygo/models/_environment.py to protect inference-only klygo[torch] installs",
+        "Fixed policy='reuse' config-drift detection and policy='repair' in-place repair on existing prefixes in klygo/environments/__init__.py",
+        "Guarded scheduler.step() with epoch_steps > 0 in klygo/training/torch.py and used FP32 (amp=False) on CUDA for TinyYOLOV2 (-inf ConstantPad2d)"
+      ],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
+    }
+  }
+}

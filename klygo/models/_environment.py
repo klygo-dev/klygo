@@ -52,6 +52,15 @@ _IMPORT_NAME_OVERRIDES = {
     "pytorch": "torch",
 }
 
+_INFERENCE_OPTIONAL_DEPS = frozenset({
+    "pycocotools",
+    "visualdl",
+    "tensorboard",
+    "setuptools",
+    "wheel",
+    "ninja",
+})
+
 _DEP_RE = re.compile(r"^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?(.*)$")
 
 
@@ -181,6 +190,8 @@ def _validate_profile_dependencies(
         if not match:
             continue
         pkg_name, version_spec = match.groups()
+        if normalize_name(pkg_name) in _INFERENCE_OPTIONAL_DEPS:
+            continue
         mod_name = _IMPORT_NAME_OVERRIDES.get(pkg_name.lower(), pkg_name.lower().replace("-", "_"))
 
         installed_ver: Optional[str] = None

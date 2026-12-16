@@ -30,6 +30,7 @@ from ._native import (
     create_conda_prefix,
     create_venv_prefix,
     detect_prefix_type,
+    is_executable_python,
     query_interpreter,
     resolve_python_executable,
 )
@@ -472,19 +473,114 @@ def install(
 
         if record is not None:
             state = record.get("state")
+            effective_backend = backend or ("uv" if mode == "venv" else "conda")
+            expected_cfg_fp = (
+                None
+                if custom
+                else config_fingerprint(
+                    mode=mode,
+                    python=python,
+                    backend=effective_backend,
+                    requirements=deps,
+                    inherit=inherit if mode == "venv" else False,
+                    channels=("conda-forge",) if mode == "conda" else (),
+                )
+            )
+            prefix_path = Path(record["canonical_prefix"]).resolve()
+            detected_type = detect_prefix_type(prefix_path) if prefix_path.exists() else None
+            existing_exe = (
+                resolve_python_executable(prefix_path, env_type=record.get("type", mode))
+                if prefix_path.exists()
+                else None
+            )
             if policy == "reuse":
-                if (state != "READY" and not (state == "DIRTY" and record.get("core_sync_failed"))) or (
-                    steps and record.get("profile_post_install") != steps
-                ):
+                not_ready = state != "READY" and not (state == "DIRTY" and record.get("core_sync_failed"))
+                post_drift = (record.get("profile_post_install") or []) != (steps or [])
+                cfg_drift = (
+                    expected_cfg_fp is not None
+                    and record.get("config_fingerprint") is not None
+                    and record.get("config_fingerprint") != expected_cfg_fp
+                )
+                prefix_broken = (
+                    not prefix_path.exists()
+                    or (record.get("type") != "system" and detected_type != record.get("type"))
+                    or existing_exe is None
+                )
+                if not_ready or post_drift or cfg_drift or prefix_broken:
+                    if not_ready or prefix_broken:
+                        reason = f"incomplete (state={state!r})"
+                        code = "ENV_NOT_READY"
+                    else:
+                        reason = "profile configuration changed"
+                        code = "ENV_CONFIG_DRIFT"
                     raise EnvironmentError(
-                        f"Existing environment {name!r} is incomplete (state={state!r}); use policy='repair'.",
-                        code="ENV_NOT_READY",
+                        f"Existing environment {name!r} cannot be reused ({reason}); use policy='repair' or policy='recreate'.",
+                        code=code,
                     )
                 env = _instantiate_from_record(record, root=root)
                 env._ensure_core(offline=offline)
                 if benchmark is None:
                     session.event("USE", f"Reusing environment | {name}", seconds=time.monotonic() - started, scope=name)
                 return env
+            if policy == "repair":
+                if not is_managed(record):
+                    raise ValidationError(
+                        f"Environment {name!r} is externally registered and cannot be repaired.",
+                        code="ENV_EXTERNAL",
+                    )
+                if (
+                    record.get("type") == mode
+                    and detected_type == mode
+                    and existing_exe is not None
+                    and is_executable_python(existing_exe)
+                ):
+                    session.event("REPR", f"Repairing environment | {name}", scope=name)
+                    token = _profile_setup.set(_ProfileSetup(steps, session))
+                    paths = ensure_layout(root)
+                    log_path = paths["logs"] / f"{name}.log"
+                    try:
+                        with file_lock(paths["locks"] / f"env-{name}.lock"):
+                            reg.upsert(
+                                name,
+                                {
+                                    **record,
+                                    "python_executable": str(existing_exe),
+                                    "core_offline": offline,
+                                    "core_sync_failed": False,
+                                    "requirements": deps,
+                                    "config_fingerprint": expected_cfg_fp or record.get("config_fingerprint"),
+                                    "state": "INSTALLING",
+                                },
+                            )
+                            env = _instantiate_from_record(reg.get_record(name), root=root)
+                            if deps:
+                                session.event("INST", f"Installing dependencies | {name}", scope=name)
+                                install_packages(
+                                    env_type=mode,
+                                    prefix=prefix_path,
+                                    python_exe=existing_exe,
+                                    packages=deps,
+                                    channels=record.get("channels", ("conda-forge",)) if mode == "conda" else (),
+                                    offline=offline,
+                                    env=env._child_environ(),
+                                    log_path=log_path,
+                                )
+                            _finish_creation(env, log_path)
+                    except BaseException:
+                        reg.set_state(name, "BROKEN")
+                        raise
+                    finally:
+                        _profile_setup.reset(token)
+                    if benchmark is None:
+                        session.event("DONE", f"Environment ready | {name}", seconds=time.monotonic() - started, scope=name)
+                    return env
+                if record.get("ownership", True):
+                    remove(name, root=root)
+                else:
+                    raise EnvironmentError(
+                        f"Existing environment {name!r} at {prefix_path} has a broken prefix and is not owned by Klygo.",
+                        code="ENV_NOT_OWNED",
+                    )
             if policy == "recreate":
                 remove(name, root=root)
 
