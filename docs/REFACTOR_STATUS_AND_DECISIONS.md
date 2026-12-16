@@ -78,6 +78,9 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
 - **Tách ranh giới `MN` vs `HR`**: `HR` không tự động `workers`/`batch_size`/`prefetch`; chỉ nhận ảnh đơn, 1 batch phẳng, hoặc tối đa `list[list]` chia sẵn từ ngoài. `input_hook` giữ stateless per-batch (chỉ ép `device`/`dtype`/layout cho 1 batch).
 - **Đánh giá chất lượng LV2**: Dùng `klygo.metrics` cho `Hybrid`/`Managed`, giữ nguyên payload native cho `Raw`/`Native`.
 - **Env độc lập**: Không gộp tất cả backend vào một env; giữ Keras Torch và TensorFlow chạy tách process/kernel; không thêm TensorBoard/VisualDL làm dependency bắt buộc của `klygo` core.
+- **Lộ trình cho `tensorflow` và `super-gradients`**:
+  - **Trong giai đoạn hiện tại (hoàn tất đủ 3 level benchmark)**: Giữ nguyên trong `klygo.models` để nghiệm thu và đo đầy đủ 3 level.
+  - **Sau khi hoàn tất 3 level**: Gỡ `tensorflow` và `super-gradients` khỏi bộ model built-in mặc định (do TF đã vào maintenance mode / TF OD API đóng băng, còn Super Gradients khóa Python 3.10 và link pretrained YOLO-NAS đã ngừng hoạt động), nhưng **vẫn giữ các hook tương thích** (`TFDetectionInput`, `TFDetectionOutput`, `ImageBatchInput`, ...) và chuyển cách dùng 2 backend này sang **tài liệu hướng dẫn tích hợp (docs / custom detector recipe)**.
 
 ---
 
