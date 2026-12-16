@@ -16,7 +16,7 @@ Each class runs in its own isolated environment root under `artifacts/lifecycle/
 | 06 | `GroundingDinoDetect` | `transformers` | `huggingface/grounding-dino-base` | 2 | N/A | - | `SKIPPED` (open-vocab) |
 | 07 | `KerasTinyYOLOV2Detect` | `keras` | `keras/tiny-yolov2-voc` | 1 | `keras` | [07-keras-tiny-yolov2.md](07-keras-tiny-yolov2.md) | `PASS` |
 | 08 | `KerasCVYOLOV8Detect` | `keras-cv` | `keras-cv/yolo-v8-m-pascalvoc` | 1 | `keras` | [08-keras-cv-yolov8.md](08-keras-cv-yolov8.md) | `PASS` |
-| 09 | `KerasHubRetinaNetDetect` | `keras-hub` | `keras-hub/retinanet-resnet50-fpn-coco` | 2 | `keras` | Pending | `UNTESTED` |
+| 09 | `KerasHubRetinaNetDetect` | `keras-hub` | `keras-hub/retinanet-resnet50-fpn-coco` | 2 | `keras` | [09-keras-hub-retinanet.md](09-keras-hub-retinanet.md) | `PASS` |
 | 10 | `DFineDetect` | `keras-hub` | `keras-hub/dfine-nano-coco` | 5 | `keras` | Pending | `UNTESTED` |
 | 11 | `RFDETRDetect` | `rfdetr` | `rfdetr/nano` | 5 | `rfdetr` | Pending | `UNTESTED` |
 | 12 | `Detectron2FasterRCNNDetect` | `detectron2` | `detectron2/faster-rcnn-r50-fpn` | 3 | `detectron2` | Pending | `UNTESTED` |
