@@ -781,6 +781,104 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "10-keras-hub-dfine": {
+      "turn": "10/18",
+      "class": "DFineDetect",
+      "profile": "keras-hub",
+      "model_id": "keras-hub/dfine-nano-coco",
+      "variants_passed": 5,
+      "variants_total": 5,
+      "tested_staging_sha": "1b7e906",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "keras_backend": "torch",
+        "packages_count": 94,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 19.39,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 134.74, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 165.17,
+          "returncode": 0,
+          "device": "cuda:0",
+          "keras_backend": "torch",
+          "variants_passed": 5,
+          "variants_total": 5,
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 24.19,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch": 1,
+          "iterations": 2,
+          "weight_delta": 483.832339,
+          "best_epoch": 1
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 33.62,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch_before_resume": 1,
+          "epoch_after_resume": 2,
+          "iterations_before_resume": 2,
+          "iterations_after_resume": 4,
+          "best_epoch": 1
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 25.49,
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "best.keras", "last.keras"],
+          "dir_matches_native": true,
+          "best_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 2.31,
+          "returncode": 0,
+          "format": "keras",
+          "axis": "epoch",
+          "epochs": [1, 2],
+          "best_epoch": 1,
+          "train_loss": 46.392284,
+          "val_loss": 51.036064
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 17.69,
+          "returncode": 0,
+          "device": "cuda:0",
+          "runtime_backend": "keras-torch",
+          "latency_avg_ms": 217.23,
+          "latency_median_ms": 214.87,
+          "latency_p95_ms": 223.78,
+          "fps": 4.6
+        }
+      },
+      "fixes_applied": [],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }
