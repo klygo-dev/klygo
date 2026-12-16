@@ -217,6 +217,99 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "03-ultralytics-yolo": {
+      "turn": "03/18",
+      "class": "YOLODetect",
+      "profile": "ultralytics",
+      "model_id": "ultralytics/yolo11n",
+      "variants_passed": 17,
+      "variants_total": 17,
+      "tested_staging_sha": "2497b40",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "packages_count": 71,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 22.91,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 103.99, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 18.0,
+          "returncode": 0,
+          "device": "cuda:0",
+          "weights_source": "Ultralytics pretrained",
+          "variants_passed": 17,
+          "variants_total": 17,
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 22.56,
+          "returncode": 0,
+          "device": "cuda:0",
+          "dataset_sha256": "a4dc23c8bac7745da89b94531573f6b8932da1450bdcaa03413b31419d748469",
+          "interrupted_after_epoch": 1,
+          "has_optimizer_state": true
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 19.6,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch_index_before_resume": 0,
+          "history_epochs": [1, 2],
+          "best_epoch": 2
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 5.37,
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "weights/best.pt", "weights/last.pt"],
+          "dir_matches_native": true,
+          "best_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 3.12,
+          "returncode": 0,
+          "format": "yolo",
+          "axis": "epoch",
+          "epochs": [1, 2],
+          "best_epoch": 2
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 4.38,
+          "returncode": 0,
+          "device": "cuda:0",
+          "latency_avg_ms": 12.87,
+          "latency_median_ms": 10.96,
+          "latency_p95_ms": 16.74,
+          "fps": 77.7
+        }
+      },
+      "fixes_applied": [
+        "Set absolute dataset path in data.yaml for Ultralytics trainer independent of working directory"
+      ],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }

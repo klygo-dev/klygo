@@ -10,7 +10,7 @@ Each class runs in its own isolated environment root under `artifacts/lifecycle/
 |---:|---|---|---|---:|---|---|---|
 | 01 | `TorchTinyYOLOV2Detect` | `torch` | `torch/tiny-yolov2-voc` | 1 | `torch` | [01-torch-tiny-yolov2.md](01-torch-tiny-yolov2.md) | `PASS` |
 | 02 | `FasterRCNNDetect` | `torchvision` | `torchvision/faster-rcnn-mobilenet-v3-large-320-fpn` | 3 | `torch` | [02-torchvision-faster-rcnn.md](02-torchvision-faster-rcnn.md) | `PASS` |
-| 03 | `YOLODetect` | `ultralytics` | `ultralytics/yolo11n` | 17 | `yolo` | Pending | `UNTESTED` |
+| 03 | `YOLODetect` | `ultralytics` | `ultralytics/yolo11n` | 17 | `yolo` | [03-ultralytics-yolo.md](03-ultralytics-yolo.md) | `PASS` |
 | 04 | `YOLOWorldDetect` | `ultralytics` | `ultralytics/yolov8s-worldv2` | 8 | `yolo` | Pending | `UNTESTED` |
 | 05 | `DETRDetect` | `transformers` | `huggingface/detr-resnet-50` | 4 | `transformers` | Pending | `UNTESTED` |
 | 06 | `GroundingDinoDetect` | `transformers` | `huggingface/grounding-dino-base` | 2 | N/A | Pending | `UNTESTED` |
