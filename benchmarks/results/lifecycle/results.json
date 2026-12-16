@@ -587,6 +587,102 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "08-keras-cv-yolov8": {
+      "turn": "08/18",
+      "class": "KerasCVYOLOV8Detect",
+      "profile": "keras-cv",
+      "model_id": "keras-cv/yolo-v8-m-pascalvoc",
+      "variants_passed": 1,
+      "variants_total": 1,
+      "tested_staging_sha": "f24d5b1",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "keras_backend": "torch",
+        "packages_count": 106,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 21.87,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 131.23, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 23.6,
+          "returncode": 0,
+          "device": "cuda:0",
+          "keras_backend": "torch",
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 16.97,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch": 1,
+          "iterations": 2,
+          "weight_delta": 1123.091206,
+          "best_epoch": 1
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 17.96,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch_before_resume": 1,
+          "epoch_after_resume": 2,
+          "iterations_before_resume": 2,
+          "iterations_after_resume": 4,
+          "best_epoch": 1
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 15.49,
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "best.keras", "last.keras"],
+          "dir_matches_native": true,
+          "best_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 2.33,
+          "returncode": 0,
+          "format": "keras",
+          "axis": "epoch",
+          "epochs": [1, 2],
+          "best_epoch": 1,
+          "train_loss": 71.812866,
+          "val_loss": 60.594101
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 12.95,
+          "returncode": 0,
+          "device": "cuda:0",
+          "runtime_backend": "keras-torch",
+          "latency_avg_ms": 90.93,
+          "latency_median_ms": 87.38,
+          "latency_p95_ms": 98.62,
+          "fps": 11.0
+        }
+      },
+      "fixes_applied": [],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }
