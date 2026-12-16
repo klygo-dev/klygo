@@ -971,6 +971,95 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "12-detectron2-faster-rcnn": {
+      "turn": "12/18",
+      "class": "Detectron2FasterRCNNDetect",
+      "profile": "detectron2",
+      "model_id": "detectron2/faster-rcnn-r50-fpn",
+      "variants_passed": 3,
+      "variants_total": 3,
+      "tested_staging_sha": "c520679",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "packages_count": 83,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 21.56,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 397.72, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 17.03,
+          "returncode": 0,
+          "device": "cuda:0",
+          "variants_passed": 3,
+          "variants_total": 3,
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 13.46,
+          "returncode": 0,
+          "device": "cuda:0",
+          "max_iter": 2,
+          "last_checkpoint": "model_final.pth"
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 14.17,
+          "returncode": 0,
+          "device": "cuda:0",
+          "iter_before_resume": 2,
+          "iter_after_resume": 5
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 11.39,
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "model_final.pth"],
+          "dir_matches_native": true,
+          "final_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 2.37,
+          "returncode": 0,
+          "format": "detectron2",
+          "axis": "step",
+          "best_step": 4,
+          "mAP50": 0.1,
+          "mAP50-95": 0.02
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 8.7,
+          "returncode": 0,
+          "device": "cuda:0",
+          "latency_avg_ms": 100.96,
+          "latency_median_ms": 90.34,
+          "latency_p95_ms": 124.24,
+          "fps": 9.9
+        }
+      },
+      "fixes_applied": [],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }
