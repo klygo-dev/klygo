@@ -82,6 +82,13 @@ def _images(images):
     return result
 
 
+class ImageBatchInput:
+    """Validate and normalize materialized image batches."""
+
+    def __call__(self, images):
+        return _images(images)
+
+
 class TorchvisionInput:
     """Apply the native image processor, retaining a list of CHW tensors."""
 

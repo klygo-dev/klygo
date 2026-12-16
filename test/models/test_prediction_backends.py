@@ -13,7 +13,7 @@ from PIL import Image
 import torch
 
 from klygo import models
-from klygo.models.detection._labels import COCO, COCO_CATEGORY_NAMES
+from klygo.datasets.labels import COCO, COCO_CATEGORY_NAMES
 from klygo.models.detection.hooks import (
     SuperGradientsDetectionOutput,
     SupervisionDetectionOutput,

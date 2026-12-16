@@ -10,10 +10,10 @@ except ImportError as exc:
     raise ImportError('TensorFlow detection requires pip install "tensorflow".') from exc
 
 from klygo import archive, files
+from klygo.datasets.labels import COCO_CATEGORY_NAMES
 from klygo.utils import checkpoint_metadata, class_names
 from klygo.utils.locking import file_lock, lock_path_for
 
-from .._labels import COCO_CATEGORY_NAMES
 from ..base import Detector
 from ..hooks import (
     ClassPrompt,
@@ -105,8 +105,8 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
             raise ValueError("SavedModel signature must expose exactly one named image TensorSpec")
 
         name, spec = next(iter(keywords.items()))
-        if spec.dtype != tf.uint8 or spec.shape.rank != 4 or spec.shape[-1] != 3:
-            raise ValueError("SavedModel signature must accept NHWC uint8 RGB images")
+        if spec.dtype not in (tf.uint8, tf.float32) or spec.shape.rank != 4 or spec.shape[-1] != 3:
+            raise ValueError("SavedModel signature must accept NHWC uint8 or float32 RGB images")
 
         self.names = class_names(
             checkpoint_metadata({**options, "weights": directory}).get(
@@ -117,15 +117,13 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
         processor = None
         height, width = spec.shape[1:3]
         if height is not None and width is not None:
-            processor = tf.keras.Sequential(
-                [
-                    tf.keras.layers.Resizing(height, width, data_format="channels_last"),
-                    tf.keras.layers.Lambda(tf.keras.ops.round),
-                ]
-            )
+            layers = [tf.keras.layers.Resizing(height, width, data_format="channels_last")]
+            if spec.dtype == tf.uint8:
+                layers.append(tf.keras.layers.Lambda(tf.keras.ops.round))
+            processor = tf.keras.Sequential(layers)
             processor.build((None, None, None, 3))
 
-        # Round resized pixels before uint8 packing; the graph owns normalization.
+        # Round resized pixels only for uint8 packing; the graph owns normalization.
         self.input_hook = TFDetectionInput(spec=spec, input_name=name, processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = TFDetectionOutput(label_offset=options["label_offset"])

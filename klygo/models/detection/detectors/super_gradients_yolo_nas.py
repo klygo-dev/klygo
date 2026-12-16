@@ -12,12 +12,11 @@ except ImportError as exc:
     ) from exc
 
 from klygo import utils
+from klygo.datasets.labels import COCO
 from klygo.utils import checkpoint_metadata, class_names
 
-from .._hooks_inputs import _images
-from .._labels import COCO
 from ..base import Detector
-from ..hooks import ClassPrompt, SuperGradientsDetectionOutput
+from ..hooks import ClassPrompt, ImageBatchInput, SuperGradientsDetectionOutput
 
 __all__ = ["SuperGradientsYOLONASDetect"]
 
@@ -113,13 +112,14 @@ class SuperGradientsYOLONASDetect(Detector):
             self._metadata.setdefault("post", {})["fp16"] = True
             self._settings.setdefault("post", {})["fp16"] = True
 
+        self.input_hook = ImageBatchInput()
         self.prompt_hook = ClassPrompt()
         self.output_hook = SuperGradientsDetectionOutput()
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Return native ImagesDetectionPrediction or converted Detection frames."""
 
-        images = _images(images)
+        images = self.input_hook(images)
         kwargs.pop("verbose", None)
         self.prompt_hook(prompt, names=self.names)
         post = dict(self.metadata["post"])

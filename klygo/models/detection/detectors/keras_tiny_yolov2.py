@@ -13,9 +13,9 @@ except ImportError as exc:
         'Tiny YOLOv2 requires pip install "klygo[keras]" and a Keras engine.'
     ) from exc
 
+from klygo.datasets.labels import PASCAL_VOC
 from klygo.utils import checkpoint_metadata, class_names
 
-from .._labels import PASCAL_VOC
 from ..base import Detector
 from ..hooks import (
     ClassPrompt,

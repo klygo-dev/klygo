@@ -6,7 +6,7 @@ The former `models/backend` package has been removed. Old imports from
 `klygo.models.backend` must migrate to native wrappers and the existing hooks.
 
 Concrete model implementations live in `klygo/models/detection/detectors/`.
-The shared `base.py`, `hooks.py`, `functional.py`, `results.py` and `_labels.py`
+The shared `base.py`, `hooks.py`, `functional.py`, `results.py` and `klygo.datasets.labels`
 remain in `detection/`. The private Keras runner lives beside its concrete
 implementations in `detectors/_keras_detector.py`.
 

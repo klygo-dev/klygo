@@ -9,6 +9,7 @@ try:
 except ImportError as exc:
     raise ImportError('D-FINE requires pip install "klygo[keras-hub]".') from exc
 
+from klygo.datasets.labels import COCO
 from klygo.models.detection.hooks import (
     ClassPrompt,
     KerasDetectionOutput,
@@ -16,7 +17,6 @@ from klygo.models.detection.hooks import (
 )
 from klygo.utils import checkpoint_metadata, class_names
 
-from .._labels import COCO
 from ..base import Detector
 
 __all__ = ["DFineDetect"]

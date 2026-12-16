@@ -15,12 +15,11 @@ except ImportError as exc:
     raise ImportError('RF-DETR requires pip install "klygo[rfdetr]".') from exc
 
 from klygo import utils
+from klygo.datasets.labels import COCO, COCO_CATEGORY_NAMES
 from klygo.utils import checkpoint_metadata
 
-from .._hooks_inputs import _images
-from .._labels import COCO, COCO_CATEGORY_NAMES
 from ..base import Detector
-from ..hooks import ClassPrompt, SupervisionDetectionOutput
+from ..hooks import ClassPrompt, ImageBatchInput, SupervisionDetectionOutput
 
 __all__ = ["RFDETRDetect"]
 
@@ -87,13 +86,14 @@ class RFDETRDetect(Detector):
         if options["dtype"] is not None:
             self.model = self.model.inference(compile=False, dtype=options["dtype"])
 
+        self.input_hook = ImageBatchInput()
         self.prompt_hook = ClassPrompt()
         self.output_hook = SupervisionDetectionOutput()
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Call the original RF-DETR predictor, including its processor/postprocessor."""
 
-        images = _images(images)
+        images = self.input_hook(images)
         kwargs.pop("verbose", None)
         self.prompt_hook(prompt, names=self.names)
         options = {**self.metadata["post"], **kwargs}

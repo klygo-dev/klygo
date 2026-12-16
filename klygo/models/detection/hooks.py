@@ -3,6 +3,7 @@
 from ._hooks_inputs import (
     Detectron2Input,
     HuggingFaceTensorInput,
+    ImageBatchInput,
     KerasImageInput,
     MMDetectionInput,
     PaddleDetectionInput,
@@ -48,6 +49,7 @@ __all__ = [
     "GroundedDetectionOutput",
     "GroundingPrompt",
     "HuggingFaceTensorInput",
+    "ImageBatchInput",
     "InstructionPrompt",
     "KerasDetectionOutput",
     "KerasImageInput",

@@ -7,7 +7,7 @@ from klygo import archive, datasets, files, media
 from . import utils
 from klygo.utils.locking import file_lock, lock_path_for
 from .detection.results import Detection, Detections
-from .detection._labels import COCO
+from klygo.datasets.labels import COCO
 from ._benchmark import _plain, _digest
 
 _COCO_URL = "https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip"

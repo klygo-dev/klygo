@@ -9,9 +9,9 @@ try:
 except ImportError as exc:
     raise ImportError('RetinaNet requires pip install "klygo[keras-hub]".') from exc
 
+from klygo.datasets.labels import COCO_CATEGORY_NAMES
 from klygo.utils import checkpoint_metadata, class_names
 
-from .._labels import COCO_CATEGORY_NAMES
 from ..base import Detector
 from ..hooks import (
     ClassPrompt,

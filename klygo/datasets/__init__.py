@@ -26,9 +26,10 @@ Uses klygo.files, klygo.config, klygo.archive, and klygo.media
 for filesystem, metadata, archive, and image operations.
 """
 
-from .info import info
+from . import labels
 from .convert import convert
 from .flatten import flatten
+from .info import info
 from .load import load
 from .merge import merge
 from .partition import partition
@@ -38,14 +39,15 @@ from .split import split
 from .unpartition import unpartition
 
 __all__ = [
-    "load",
-    "info",
     "convert",
     "flatten",
-    "partition",
-    "repartition",
-    "unpartition",
+    "info",
+    "labels",
+    "load",
     "merge",
-    "split",
+    "partition",
     "remap_classes",
+    "repartition",
+    "split",
+    "unpartition",
 ]
