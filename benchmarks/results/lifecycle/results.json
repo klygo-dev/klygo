@@ -403,6 +403,91 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "05-transformers-detr": {
+      "turn": "05/18",
+      "class": "DETRDetect",
+      "profile": "transformers",
+      "model_id": "huggingface/detr-resnet-50",
+      "variants_passed": 4,
+      "variants_total": 4,
+      "tested_staging_sha": "2de1f17",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "packages_count": 71,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "returncode": 0, "transformers": "4.57.1"},
+        "inference": {
+          "status": "PASS",
+          "returncode": 0,
+          "device": "cuda:0",
+          "variants_passed": 4,
+          "variants_total": 4,
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "returncode": 0,
+          "device": "cuda:0",
+          "fp16": false,
+          "report_to": [],
+          "weight_delta": 1432.57
+        },
+        "resume": {
+          "status": "PASS",
+          "returncode": 0,
+          "device": "cuda:0",
+          "resumed_from": "checkpoint-2",
+          "step_before_resume": 2,
+          "step_after_resume": 4
+        },
+        "reload": {
+          "status": "PASS",
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "export", "checkpoint-4"],
+          "dir_matches_native": true,
+          "export_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "returncode": 0,
+          "format": "transformers",
+          "mAP50-95": 0.1189,
+          "mAP50": 0.5
+        },
+        "benchmark": {
+          "status": "PASS",
+          "returncode": 0,
+          "device": "cuda:0",
+          "latency_avg_ms": 102.59,
+          "fps": 9.7
+        }
+      },
+      "fixes_applied": [
+        "Added torchvision>=0.22,<1.0 and pycocotools to [profiles.transformers] in klygo/environments/profiles.toml and pinned transformers==4.57.1",
+        "Skipped torchvision in klygo/models/_environment.py for profile_name=='transformers' to protect inference-only klygo[transformers] installs",
+        "Set report_to=[] in docs/training/huggingface.md and lifecycle scripts so trainer_state.json works without TensorBoard",
+        "Used fp16=False on CUDA for DETR 2-step smoke training to prevent GradScaler skipping optimizer steps"
+      ],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }

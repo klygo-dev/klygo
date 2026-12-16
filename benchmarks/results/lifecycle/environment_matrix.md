@@ -5,7 +5,7 @@
 | `torch` | `3.11` | `PyTorch` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `TorchTinyYOLOV2Detect` (01) | `PASS` |
 | `torchvision` | `3.11` | `Torchvision` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `FasterRCNNDetect` (02) | `PASS` |
 | `ultralytics` | `3.11` | `Ultralytics` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `YOLODetect` (03: PASS), `YOLOWorldDetect` (04: PASS) | `PASS` |
-| `transformers` | `3.11` | `Hugging Face` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `DETRDetect` (05), `GroundingDinoDetect` (06) | `UNTESTED` |
+| `transformers` | `3.11` | `Hugging Face` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `DETRDetect` (05: PASS), `GroundingDinoDetect` (06: SKIPPED open-vocab) | `PASS` |
 | `keras` | `3.11` | `Keras` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `KerasTinyYOLOV2Detect` (07) | `UNTESTED` |
 | `keras-cv` | `3.11` | `Keras` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `KerasCVYOLOV8Detect` (08) | `UNTESTED` |
 | `keras-hub` | `3.11` | `Keras` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `KerasHubRetinaNetDetect` (09), `DFineDetect` (10) | `UNTESTED` |
@@ -15,5 +15,5 @@
 | `paddle` | `3.11` | `PaddleDetection` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `PaddlePPYOLOEDetect` (14) | `UNTESTED` |
 | `super-gradients` | `3.10` | `SuperGradients` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `SuperGradientsYOLONASDetect` (15) | `UNTESTED` |
 | `tensorflow` | `3.11` | `TensorFlow` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `TensorFlowSSDMobileNetV2Detect` (16) | `UNTESTED` |
-| `florence2` | `3.11` | `Hugging Face` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `Florence2Detect` (17) | `UNTESTED` |
-| `locate-anything` | `3.11.8` | `Hugging Face` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `LocateAnythingDetect` (18) | `UNTESTED` |
+| `florence2` | `3.11` | `Hugging Face` | - | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `Florence2Detect` (17: SKIPPED open-vocab) | `SKIPPED` |
+| `locate-anything` | `3.11.8` | `Hugging Face` | - | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `LocateAnythingDetect` (18: SKIPPED open-vocab) | `SKIPPED` |

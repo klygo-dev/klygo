@@ -192,6 +192,8 @@ def _validate_profile_dependencies(
         pkg_name, version_spec = match.groups()
         if normalize_name(pkg_name) in _INFERENCE_OPTIONAL_DEPS:
             continue
+        if profile_name == "transformers" and normalize_name(pkg_name) == "torchvision":
+            continue
         mod_name = _IMPORT_NAME_OVERRIDES.get(pkg_name.lower(), pkg_name.lower().replace("-", "_"))
 
         installed_ver: Optional[str] = None

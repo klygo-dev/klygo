@@ -12,7 +12,7 @@ Each class runs in its own isolated environment root under `artifacts/lifecycle/
 | 02 | `FasterRCNNDetect` | `torchvision` | `torchvision/faster-rcnn-mobilenet-v3-large-320-fpn` | 3 | `torch` | [02-torchvision-faster-rcnn.md](02-torchvision-faster-rcnn.md) | `PASS` |
 | 03 | `YOLODetect` | `ultralytics` | `ultralytics/yolo11n` | 17 | `yolo` | [03-ultralytics-yolo.md](03-ultralytics-yolo.md) | `PASS` |
 | 04 | `YOLOWorldDetect` | `ultralytics` | `ultralytics/yolov8s-worldv2` | 8 | `yolo` | [04-ultralytics-yolo-world.md](04-ultralytics-yolo-world.md) | `PASS` |
-| 05 | `DETRDetect` | `transformers` | `huggingface/detr-resnet-50` | 4 | `transformers` | Pending | `UNTESTED` |
+| 05 | `DETRDetect` | `transformers` | `huggingface/detr-resnet-50` | 4 | `transformers` | [05-transformers-detr.md](05-transformers-detr.md) | `PASS` |
 | 06 | `GroundingDinoDetect` | `transformers` | `huggingface/grounding-dino-base` | 2 | N/A | Pending | `UNTESTED` |
 | 07 | `KerasTinyYOLOV2Detect` | `keras` | `keras/tiny-yolov2-voc` | 1 | `keras` | Pending | `UNTESTED` |
 | 08 | `KerasCVYOLOV8Detect` | `keras-cv` | `keras-cv/yolo-v8-m-pascalvoc` | 1 | `keras` | Pending | `UNTESTED` |
