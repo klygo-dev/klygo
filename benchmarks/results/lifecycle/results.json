@@ -310,6 +310,99 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "04-ultralytics-yolo-world": {
+      "turn": "04/18",
+      "class": "YOLOWorldDetect",
+      "profile": "ultralytics",
+      "model_id": "ultralytics/yolov8s-worldv2",
+      "variants_passed": 8,
+      "variants_total": 8,
+      "tested_staging_sha": "7d4319a",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "packages_count": 75,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 21.49,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 112.75, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 81.67,
+          "returncode": 0,
+          "device": "cuda:0",
+          "prompt": ["person", "car"],
+          "variants_passed": 8,
+          "variants_total": 8,
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 27.34,
+          "returncode": 0,
+          "device": "cuda:0",
+          "dataset_sha256": "7d56a3e193a2ce77b013f6d152599fbb577f25ca6d8f8742d8843f8b12f2aa70",
+          "custom_vocabulary": ["red_object", "green_object"],
+          "interrupted_after_epoch": 1,
+          "has_optimizer_state": true
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 18.75,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch_index_before_resume": 0,
+          "history_epochs": [1, 2],
+          "best_epoch": 1
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 12.41,
+          "returncode": 0,
+          "device": "cuda:0",
+          "default_classes": ["red_object", "green_object"],
+          "artifacts_verified": ["run_dir", "weights/best.pt", "weights/last.pt"],
+          "dir_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 2.6,
+          "returncode": 0,
+          "format": "yolo",
+          "axis": "epoch",
+          "epochs": [1, 2],
+          "best_epoch": 1
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 4.53,
+          "returncode": 0,
+          "device": "cuda:0",
+          "latency_avg_ms": 14.1,
+          "latency_median_ms": 12.39,
+          "latency_p95_ms": 17.72,
+          "fps": 70.9
+        }
+      },
+      "fixes_applied": [
+        "Added Ultralytics CLIP fork (git+https://github.com/ultralytics/CLIP.git) to [profiles.ultralytics] post_install so YOLO-World never auto-installs packages at runtime"
+      ],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }

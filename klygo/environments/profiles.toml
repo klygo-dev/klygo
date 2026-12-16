@@ -5,6 +5,9 @@
 python = "3.11"
 python_locked = false
 dependencies = ["ultralytics"]
+post_install = [
+    ["{uv}", "pip", "install", "--python", "{python}", "git+https://github.com/ultralytics/CLIP.git"],
+]
 backend = "Ultralytics"
 
 [profiles.torch]
