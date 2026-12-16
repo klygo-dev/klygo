@@ -11,7 +11,7 @@
 | `keras-hub` | `3.11` | `Keras` | Linux 6.6 / Tesla T4 (`cuda:0`, `keras-torch`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `KerasHubRetinaNetDetect` (09: PASS), `DFineDetect` (10: PASS) | `PASS` |
 | `rfdetr` | `3.11` | `RF-DETR` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `RFDETRDetect` (11: PASS) | `PASS` |
 | `detectron2` | `3.11` | `Detectron2` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `Detectron2FasterRCNNDetect` (12: PASS) | `PASS` |
-| `mmdet` | `3.11` | `MMDetection` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `MMDetRTMDetDetect` (13) | `UNTESTED` |
+| `mmdet` | `3.11` | `MMDetection` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `MMDetRTMDetDetect` (13: PASS) | `PASS` |
 | `paddle` | `3.11` | `PaddleDetection` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `PaddlePPYOLOEDetect` (14) | `UNTESTED` |
 | `super-gradients` | `3.10` | `SuperGradients` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `SuperGradientsYOLONASDetect` (15) | `UNTESTED` |
 | `tensorflow` | `3.11` | `TensorFlow` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `TensorFlowSSDMobileNetV2Detect` (16) | `UNTESTED` |

@@ -20,7 +20,7 @@ Each class runs in its own isolated environment root under `artifacts/lifecycle/
 | 10 | `DFineDetect` | `keras-hub` | `keras-hub/dfine-nano-coco` | 5 | `keras` | [10-keras-hub-dfine.md](10-keras-hub-dfine.md) | `PASS` |
 | 11 | `RFDETRDetect` | `rfdetr` | `rfdetr/nano` | 5 | `rfdetr` | [11-rfdetr.md](11-rfdetr.md) | `PASS` |
 | 12 | `Detectron2FasterRCNNDetect` | `detectron2` | `detectron2/faster-rcnn-r50-fpn` | 3 | `detectron2` | [12-detectron2-faster-rcnn.md](12-detectron2-faster-rcnn.md) | `PASS` |
-| 13 | `MMDetRTMDetDetect` | `mmdet` | `mmdet/rtmdet-tiny` | 5 | `mmdet` | Pending | `UNTESTED` |
+| 13 | `MMDetRTMDetDetect` | `mmdet` | `mmdet/rtmdet-tiny` | 5 | `mmdet` | [13-mmdet-rtmdet.md](13-mmdet-rtmdet.md) | `PASS` |
 | 14 | `PaddlePPYOLOEDetect` | `paddle` | `paddledetection/ppyoloe-plus-s-coco` | 4 | `paddledet` | Pending | `UNTESTED` |
 | 15 | `SuperGradientsYOLONASDetect` | `super-gradients` | `super-gradients/yolo-nas-s` | 3 | `super_gradients` | Pending | `UNTESTED` |
 | 16 | `TensorFlowSSDMobileNetV2Detect` | `tensorflow` | `tensorflow/ssd-mobilenet-v2-320-coco` | 4 | `tensorflow` | Pending | `UNTESTED` |

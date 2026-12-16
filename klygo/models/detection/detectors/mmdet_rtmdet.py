@@ -1,5 +1,6 @@
 """MMDetection RTMDet Tiny COCO detector and its configured test pipeline."""
 
+from os import PathLike
 from typing import Any
 
 try:
@@ -51,7 +52,7 @@ class MMDetRTMDetDetect(Detector):
                 "Custom MMDetection weights require the training config in model_config"
             )
         inferencer = DetInferencer(
-            model=architecture if architecture is not None else self.model_id,
+            model=str(architecture) if isinstance(architecture, PathLike) else (architecture if architecture is not None else self.model_id),
             weights=None if options["weights"] is None else str(options["weights"]),
             device=options["device"],
             show_progress=False,

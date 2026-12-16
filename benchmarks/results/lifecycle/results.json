@@ -1060,6 +1060,94 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "13-mmdet-rtmdet": {
+      "turn": "13/18",
+      "class": "MMDetRTMDetDetect",
+      "profile": "mmdet",
+      "model_id": "mmdet/rtmdet-tiny",
+      "variants_passed": 5,
+      "variants_total": 5,
+      "tested_staging_sha": "712c6e0",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "packages_count": 67,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 21.27,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 87.32, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 97.02,
+          "returncode": 0,
+          "device": "cuda:0",
+          "variants_passed": 5,
+          "variants_total": 5,
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 14.36,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch": 1
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 11.85,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch_before_resume": 1,
+          "epoch_after_resume": 2
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 15.66,
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "epoch_2.pth"],
+          "epoch_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 2.22,
+          "returncode": 0,
+          "format": "mmdet",
+          "axis": "step",
+          "best_epoch": 1,
+          "train_loss": 0.008771
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 6.06,
+          "returncode": 0,
+          "device": "cuda:0",
+          "latency_avg_ms": 38.75,
+          "latency_median_ms": 39.7,
+          "latency_p95_ms": 42.29,
+          "fps": 25.8
+        }
+      },
+      "fixes_applied": [
+        "Fixed MMDetRTMDetDetect in klygo/models/detection/detectors/mmdet_rtmdet.py to coerce PathLike model_config to str before passing to DetInferencer"
+      ],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }

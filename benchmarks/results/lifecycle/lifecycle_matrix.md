@@ -16,7 +16,7 @@ Baseline SHA: `4be458b` (`improvements_and_optimization`).
 | 10 | `DFineDetect` | `keras-hub` | `keras-hub/dfine-nano-coco` | 5/5 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [10-keras-hub-dfine.md](../../../docs/models/lifecycle/10-keras-hub-dfine.md) |
 | 11 | `RFDETRDetect` | `rfdetr` | `rfdetr/nano` | 5/5 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [11-rfdetr.md](../../../docs/models/lifecycle/11-rfdetr.md) |
 | 12 | `Detectron2FasterRCNNDetect` | `detectron2` | `detectron2/faster-rcnn-r50-fpn` | 3/3 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [12-detectron2-faster-rcnn.md](../../../docs/models/lifecycle/12-detectron2-faster-rcnn.md) |
-| 13 | `MMDetRTMDetDetect` | `mmdet` | `mmdet/rtmdet-tiny` | 0/5 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 13 | `MMDetRTMDetDetect` | `mmdet` | `mmdet/rtmdet-tiny` | 5/5 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [13-mmdet-rtmdet.md](../../../docs/models/lifecycle/13-mmdet-rtmdet.md) |
 | 14 | `PaddlePPYOLOEDetect` | `paddle` | `paddledetection/ppyoloe-plus-s-coco` | 0/4 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
 | 15 | `SuperGradientsYOLONASDetect` | `super-gradients` | `super-gradients/yolo-nas-s` | 0/3 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
 | 16 | `TensorFlowSSDMobileNetV2Detect` | `tensorflow` | `tensorflow/ssd-mobilenet-v2-320-coco` | 0/4 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
