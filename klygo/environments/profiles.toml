@@ -76,7 +76,7 @@ backend = "RF-DETR"
 [profiles.tensorflow]
 python = "3.11"
 python_locked = false
-dependencies = ["tensorflow"]
+dependencies = ["tensorflow", "tensorboard"]
 backend = "TensorFlow"
 
 [profiles.paddle]

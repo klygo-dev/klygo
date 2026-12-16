@@ -23,7 +23,7 @@ Each class runs in its own isolated environment root under `artifacts/lifecycle/
 | 13 | `MMDetRTMDetDetect` | `mmdet` | `mmdet/rtmdet-tiny` | 5 | `mmdet` | [13-mmdet-rtmdet.md](13-mmdet-rtmdet.md) | `PASS` |
 | 14 | `PaddlePPYOLOEDetect` | `paddle` | `paddledetection/ppyoloe-plus-s-coco` | 4 | `paddledet` | [14-paddle-ppyoloe.md](14-paddle-ppyoloe.md) | `PASS` |
 | 15 | `SuperGradientsYOLONASDetect` | `super-gradients` | `super-gradients/yolo-nas-s` | 3 | `super_gradients` | [15-super-gradients-yolo-nas.md](15-super-gradients-yolo-nas.md) | `PASS` |
-| 16 | `TensorFlowSSDMobileNetV2Detect` | `tensorflow` | `tensorflow/ssd-mobilenet-v2-320-coco` | 4 | `tensorflow` | Pending | `UNTESTED` |
+| 16 | `TensorFlowSSDMobileNetV2Detect` | `tensorflow` | `tensorflow/ssd-mobilenet-v2-320-coco` | 4 | `tensorflow` | [16-tensorflow-ssd-mobilenet-v2.md](16-tensorflow-ssd-mobilenet-v2.md) | `PASS` |
 | 17 | `Florence2Detect` | `florence2` | `huggingface/florence-2-base` | 2 | N/A | - | `SKIPPED` (open-vocab) |
 | 18 | `LocateAnythingDetect` | `locate-anything` | `huggingface/locate-anything-3b` | 1 | N/A | - | `SKIPPED` (open-vocab) |
 

@@ -1326,6 +1326,100 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "16-tensorflow-ssd-mobilenet-v2": {
+      "turn": "16/18",
+      "class": "TensorFlowSSDMobileNetV2Detect",
+      "profile": "tensorflow",
+      "model_id": "tensorflow/ssd-mobilenet-v2-320-coco",
+      "variants_passed": 4,
+      "variants_total": 4,
+      "tested_staging_sha": "3a0f4a3",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "packages_count": 57,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 19.82,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 56.05, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 55.95,
+          "returncode": 0,
+          "device": "/CPU:0",
+          "variants_passed": 4,
+          "variants_total": 4,
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=1", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 8.23,
+          "returncode": 0,
+          "device": "/CPU:0",
+          "step": 1,
+          "total_loss": 0.883473,
+          "weight_delta": 3.595988
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 7.09,
+          "returncode": 0,
+          "device": "/CPU:0",
+          "step_before_resume": 1,
+          "step_after_resume": 2,
+          "total_loss": 0.881276
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 8.11,
+          "returncode": 0,
+          "device": "/CPU:0",
+          "reloaded_names": {"1": "red_object", "2": "green_object"},
+          "artifacts_verified": ["run_dir", "exported/saved_model"],
+          "dir_matches_native": true,
+          "export_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 7.0,
+          "returncode": 0,
+          "format": "tensorflow",
+          "axis": "step",
+          "best_step": 2,
+          "train_loss": 0.881276,
+          "mAP50": 0.6,
+          "mAP50-95": 0.35
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 7.94,
+          "returncode": 0,
+          "device": "/CPU:0",
+          "latency_avg_ms": 10.32,
+          "latency_median_ms": 9.74,
+          "latency_p95_ms": 11.52,
+          "fps": 96.9
+        }
+      },
+      "fixes_applied": [
+        "Added tensorboard to [profiles.tensorflow] in klygo/environments/profiles.toml so tf.summary.scalar and reports.load(..., format='tensorflow') work out of the box"
+      ],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }
