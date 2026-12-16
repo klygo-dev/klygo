@@ -13,7 +13,7 @@
 | `detectron2` | `3.11` | `Detectron2` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `Detectron2FasterRCNNDetect` (12: PASS) | `PASS` |
 | `mmdet` | `3.11` | `MMDetection` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `MMDetRTMDetDetect` (13: PASS) | `PASS` |
 | `paddle` | `3.11` | `PaddleDetection` | Linux 6.6 / Colab (`paddlepaddle` CPU wheel) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PaddlePPYOLOEDetect` (14: PASS) | `PASS` |
-| `super-gradients` | `3.10` | `SuperGradients` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `SuperGradientsYOLONASDetect` (15) | `UNTESTED` |
+| `super-gradients` | `3.10` | `SuperGradients` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `SuperGradientsYOLONASDetect` (15: PASS) | `PASS` |
 | `tensorflow` | `3.11` | `TensorFlow` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `TensorFlowSSDMobileNetV2Detect` (16) | `UNTESTED` |
 | `florence2` | `3.11` | `Hugging Face` | - | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `Florence2Detect` (17: SKIPPED open-vocab) | `SKIPPED` |
 | `locate-anything` | `3.11.8` | `Hugging Face` | - | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `SKIPPED` | `LocateAnythingDetect` (18: SKIPPED open-vocab) | `SKIPPED` |

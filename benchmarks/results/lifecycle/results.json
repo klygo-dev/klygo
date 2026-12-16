@@ -1236,6 +1236,96 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "15-super-gradients-yolo-nas": {
+      "turn": "15/18",
+      "class": "SuperGradientsYOLONASDetect",
+      "profile": "super-gradients",
+      "model_id": "super-gradients/yolo-nas-s",
+      "variants_passed": 3,
+      "variants_total": 3,
+      "tested_staging_sha": "f89d797",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.10",
+        "packages_count": 168,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 20.79,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 116.56, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 15.7,
+          "returncode": 0,
+          "device": "cuda:0",
+          "weights_source": "random_init (pretrained_weights=None; upstream sghub.deci.ai decommissioned)",
+          "variants_passed": 3,
+          "variants_total": 3,
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 12.9,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch": 1
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 12.1,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch_after_resume": 2
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 15.07,
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "ckpt_latest.pth"],
+          "dir_matches_native": true,
+          "best_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 2.49,
+          "returncode": 0,
+          "format": "super_gradients",
+          "axis": "step",
+          "best_step": 1,
+          "train_loss": 4.28528,
+          "val_loss": 4.366915
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 11.69,
+          "returncode": 0,
+          "device": "cuda:0",
+          "latency_avg_ms": 167.34,
+          "latency_median_ms": 167.09,
+          "latency_p95_ms": 175.67,
+          "fps": 6.0
+        }
+      },
+      "fixes_applied": [
+        "Fixed SuperGradientsYOLONASDetect in klygo/models/detection/detectors/super_gradients_yolo_nas.py to infer num_classes from checkpoint processing_params.class_names and normalize self.names via class_names()"
+      ],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }

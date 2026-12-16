@@ -48,6 +48,15 @@ class SuperGradientsYOLONASDetect(Detector):
 
         if saved.get("names") is not None and options.get("num_classes") is None:
             options["num_classes"] = max(class_names(saved["names"])) + 1
+        if options["weights"] is not None and options.get("num_classes") is None:
+            try:
+                ckpt = torch.load(str(options["weights"]), map_location="cpu")
+            except Exception:
+                ckpt = None
+            if isinstance(ckpt, dict):
+                ckpt_names = (ckpt.get("processing_params") or {}).get("class_names")
+                if ckpt_names:
+                    options["num_classes"] = len(ckpt_names)
 
         random_init = options["weights"] is None and options["pretrained_weights"] is None
         if random_init and options.get("num_classes") is None:
@@ -105,7 +114,7 @@ class SuperGradientsYOLONASDetect(Detector):
         if names is None:
             raise ValueError("SuperGradients model must expose native class names")
 
-        self.names = dict(names) if isinstance(names, dict) else dict(enumerate(names))
+        self.names = class_names(names)
 
         dtype_opt = str(options.get("dtype") or "").lower().replace("torch.", "")
         if dtype_opt == "float16" and "fp16" not in self._metadata.get("post", {}):
