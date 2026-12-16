@@ -1,6 +1,6 @@
 # Klygo — Trạng thái Refactor, Quyết định Kiến trúc và Việc cần làm
 
-Cập nhật: **15/12/2026** (nhánh `improvements_and_optimization`).
+Cập nhật: **16/12/2026** (nhánh `improvements_and_optimization`).
 
 Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `Inference`, `Graphics`, `License`), trạng thái code local hiện tại, các quyết định kiến trúc đã chốt và danh sách các mục còn lại chưa triển khai.
 
@@ -16,7 +16,7 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
    - Xóa toàn bộ **32 API cũ** khỏi `transforms.py` và `preprocessing.__all__` (hiện `preprocessing.__all__` giữ 102 public exports gồm 66 transforms + `Compose`, `trace`, `metrics`).
 3. **Input Hooks & Keras (`klygo/models/detection/`)**:
    - Xóa `_hooks_transforms.py` và `_keras_detector.py`.
-   - Còn **8 Input Hooks** (`TorchImageInput`, `TorchvisionInput`, `KerasImageInput`, `Detectron2Input`, `MMDetectionInput`, `TFDetectionInput`, `PaddleDetectionInput`, `HuggingFaceTensorInput`) và **0 Transform Hooks**.
+   - Hiện có **9 Input Hooks** (`ImageBatchInput`, `TorchImageInput`, `TorchvisionInput`, `KerasImageInput`, `Detectron2Input`, `MMDetectionInput`, `TFDetectionInput`, `PaddleDetectionInput`, `HuggingFaceTensorInput`) và **0 Transform Hooks**.
    - Các detector Keras (`keras_hub_dfine`, `keras_hub_retinanet`, `keras_cv_yolov8`) kế thừa trực tiếp `Detector`.
 4. **4 Mode Inference (`MN` / `HR`)**:
    - `managed` / `native` (`MN`) dùng Klygo `media.load`, `workers`, `batch`, `prefetch`.
@@ -60,6 +60,16 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
      - **16/18 detector PASS `CUDA FP16`** (bao gồm cả `huggingface/locate-anything-3b` sau khi đổi `decord` → `eva-decord>=0.6.1` và chuyển `_PixelArray` → `PIL.Image` cho `process_vision_info`; 2 trường hợp không hỗ trợ FP16 là `tensorflow/ssd-mobilenet-v2-320-coco` và `mmdet/rtmdet-tiny` đều guard rõ `TypeError` → `UNSUPPORTED`).
      - 3 ghi nhận tài nguyên phần cứng/biên dịch (không phải lỗi Klygo): `huggingface/locate-anything-3b` `OOM` khi load FP32 trên máy Colab 12.7 GB RAM (2 case: `default`, `cuda+float32`); `keras-hub/retinanet-resnet50-fpn-coco` `TIMEOUT` (1 case: `engine:tensorflow+default`, còn engine `torch` `PASS` 100%).
      - Bảng tra cứu chính thức lưu tại `benchmarks/results/runtime_audit/compatibility_matrix.md`, `audit_results.json`, `audit_results.csv`, và `inventory.md`.
+9. **Input Hooks (`ImageBatchInput`), Public `klygo.datasets.labels` & TensorFlow Dynamic Batch (commit `d1720f3`)**:
+   - **Shared `ImageBatchInput`**: Thêm `ImageBatchInput` vào `klygo/models/detection/_hooks_inputs.py` (export tại `klygo/models/detection/hooks.py`) cho `SuperGradientsYOLONASDetect` và `RFDETRDetect`; xóa toàn bộ import `_images` trực tiếp khỏi `detectors/`.
+   - **Public `klygo.datasets.labels`**: Di chuyển `klygo/models/detection/_labels.py` → `klygo/datasets/labels.py` (export qua `klygo/datasets/__init__.py`) gồm đầy đủ `COCO`, `COCO_CATEGORY_IDS`, `COCO_CATEGORY_NAMES`, `PASCAL_VOC`; cập nhật toàn bộ caller/test/docs và xóa `_labels.py`.
+   - **TensorFlow Dynamic-Batch Signature (`tensorflow_ssd_mobilenet_v2.py`)**: Chấp nhận cả `tf.uint8` và `tf.float32` (NHWC 3 kênh), chỉ áp `tf.keras.ops.round` khi `spec.dtype == tf.uint8` (giữ nguyên pixel `float32` khi `spec.dtype == tf.float32`).
+   - **Nghiệm thu tập trung trên Colab Tesla T4 (commit `d1720f3`, không chạy lại toàn bộ 318 case)**:
+     - **Unit tests**: **24 / 24 PASS** (`test_input_hooks_labels_tf_batch`, `test_hooks_helpers_refactor`, `test_checkpoint_and_locking`, `test_public_api`, `test_public_imports`).
+     - **1-shot smoke tests (`cuda`)**: `super-gradients/yolo-nas-s` và `rfdetr/nano` đều **PASS**, xác nhận `isinstance(det.input_hook, ImageBatchInput)` và trả `Detections(len=1)`.
+     - **TensorFlow SSD runtime audit & dynamic-batch verification (`TF 2.22.0`, Tesla T4)**:
+       - Artifact mặc định `tensorflow/ssd-mobilenet-v2-320-coco` (`shape=(1, None, None, 3), dtype=uint8`) hoạt động đúng trên `Managed / Native / Hybrid / Raw / Batch=1` và hardcode `batch=1` ngay trong graph TF OD (`Preprocessor/unstack` và `Postprocessor/BatchMultiClassNonMaxSuppression/Reshape_*`), kể cả khi re-wrap bằng `@tf.function` với `shape=(None, None, None, 3)` → giữ nguyên trạng thái `UNSUPPORTED` cho native `batch > 1` ở artifact mặc định theo đúng hợp đồng.
+       - Khi nạp một dynamic-batch `tf.float32` SavedModel thực sự (`shape=(None, None, None, 3)`), `TensorFlowSSDMobileNetV2Detect` chạy native batch thực cho **`Batch=1`, `Batch=2`, `Batch=4`** trên đủ `managed / native / hybrid / raw` với `TFDetectionInput(processor=None)` và bảo toàn chính xác giá trị `float32` không bị `round`.
 
 ---
 
