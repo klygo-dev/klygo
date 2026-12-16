@@ -6,7 +6,7 @@
 | `torchvision` | `3.11` | `Torchvision` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `FasterRCNNDetect` (02) | `PASS` |
 | `ultralytics` | `3.11` | `Ultralytics` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `YOLODetect` (03: PASS), `YOLOWorldDetect` (04: PASS) | `PASS` |
 | `transformers` | `3.11` | `Hugging Face` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `DETRDetect` (05: PASS), `GroundingDinoDetect` (06: SKIPPED open-vocab) | `PASS` |
-| `keras` | `3.11` | `Keras` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `KerasTinyYOLOV2Detect` (07) | `UNTESTED` |
+| `keras` | `3.11` | `Keras` | Linux 6.6 / Tesla T4 (`cuda:0`, `keras-torch`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `KerasTinyYOLOV2Detect` (07: PASS) | `PASS` |
 | `keras-cv` | `3.11` | `Keras` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `KerasCVYOLOV8Detect` (08) | `UNTESTED` |
 | `keras-hub` | `3.11` | `Keras` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `KerasHubRetinaNetDetect` (09), `DFineDetect` (10) | `UNTESTED` |
 | `rfdetr` | `3.11` | `RF-DETR` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `RFDETRDetect` (11) | `UNTESTED` |

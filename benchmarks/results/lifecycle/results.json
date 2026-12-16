@@ -488,6 +488,105 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "07-keras-tiny-yolov2": {
+      "turn": "07/18",
+      "class": "KerasTinyYOLOV2Detect",
+      "profile": "keras",
+      "model_id": "keras/tiny-yolov2-voc",
+      "variants_passed": 1,
+      "variants_total": 1,
+      "tested_staging_sha": "5b9c474",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "keras_backend": "torch",
+        "packages_count": 79,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 22.16,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 180.9, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 137.36,
+          "returncode": 0,
+          "device": "cuda:0",
+          "keras_backend": "torch",
+          "native_shape": [1, 20, 24],
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 20.5,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch": 1,
+          "iterations": 2,
+          "weight_delta": 89.941717,
+          "best_epoch": 1
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 14.71,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch_before_resume": 1,
+          "epoch_after_resume": 2,
+          "iterations_before_resume": 2,
+          "iterations_after_resume": 4,
+          "best_epoch": 1
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 13.87,
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "best.keras", "last.keras"],
+          "dir_matches_native": true,
+          "best_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 3.52,
+          "returncode": 0,
+          "format": "keras",
+          "axis": "epoch",
+          "epochs": [1, 2],
+          "best_epoch": 1,
+          "train_loss": 4.610041,
+          "val_loss": 3.144512
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 12.26,
+          "returncode": 0,
+          "device": "cuda:0",
+          "runtime_backend": "keras-torch",
+          "latency_avg_ms": 13.96,
+          "latency_median_ms": 13.14,
+          "latency_p95_ms": 16.05,
+          "fps": 71.6
+        }
+      },
+      "fixes_applied": [
+        "Used keras.callbacks.CSVLogger without TensorBoard callback so native history.csv works in clean [profiles.keras] without extra tensorboard dependency"
+      ],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }

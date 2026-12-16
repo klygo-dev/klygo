@@ -10,7 +10,7 @@ Baseline SHA: `4be458b` (`improvements_and_optimization`).
 | 04 | `YOLOWorldDetect` | `ultralytics` | `ultralytics/yolov8s-worldv2` | 8/8 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [04-ultralytics-yolo-world.md](../../../docs/models/lifecycle/04-ultralytics-yolo-world.md) |
 | 05 | `DETRDetect` | `transformers` | `huggingface/detr-resnet-50` | 4/4 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [05-transformers-detr.md](../../../docs/models/lifecycle/05-transformers-detr.md) |
 | 06 | `GroundingDinoDetect` | `transformers` | `huggingface/grounding-dino-base` | 0/2 | `SKIPPED` | `SKIPPED` | `N/A` | `N/A` | `SKIPPED` | `N/A` | `SKIPPED` | `SKIPPED` (open-vocab) | - |
-| 07 | `KerasTinyYOLOV2Detect` | `keras` | `keras/tiny-yolov2-voc` | 0/1 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 07 | `KerasTinyYOLOV2Detect` | `keras` | `keras/tiny-yolov2-voc` | 1/1 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [07-keras-tiny-yolov2.md](../../../docs/models/lifecycle/07-keras-tiny-yolov2.md) |
 | 08 | `KerasCVYOLOV8Detect` | `keras-cv` | `keras-cv/yolo-v8-m-pascalvoc` | 0/1 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
 | 09 | `KerasHubRetinaNetDetect` | `keras-hub` | `keras-hub/retinanet-resnet50-fpn-coco` | 0/2 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
 | 10 | `DFineDetect` | `keras-hub` | `keras-hub/dfine-nano-coco` | 0/5 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |

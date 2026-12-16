@@ -13,8 +13,8 @@ Each class runs in its own isolated environment root under `artifacts/lifecycle/
 | 03 | `YOLODetect` | `ultralytics` | `ultralytics/yolo11n` | 17 | `yolo` | [03-ultralytics-yolo.md](03-ultralytics-yolo.md) | `PASS` |
 | 04 | `YOLOWorldDetect` | `ultralytics` | `ultralytics/yolov8s-worldv2` | 8 | `yolo` | [04-ultralytics-yolo-world.md](04-ultralytics-yolo-world.md) | `PASS` |
 | 05 | `DETRDetect` | `transformers` | `huggingface/detr-resnet-50` | 4 | `transformers` | [05-transformers-detr.md](05-transformers-detr.md) | `PASS` |
-| 06 | `GroundingDinoDetect` | `transformers` | `huggingface/grounding-dino-base` | 2 | N/A | Pending | `UNTESTED` |
-| 07 | `KerasTinyYOLOV2Detect` | `keras` | `keras/tiny-yolov2-voc` | 1 | `keras` | Pending | `UNTESTED` |
+| 06 | `GroundingDinoDetect` | `transformers` | `huggingface/grounding-dino-base` | 2 | N/A | - | `SKIPPED` (open-vocab) |
+| 07 | `KerasTinyYOLOV2Detect` | `keras` | `keras/tiny-yolov2-voc` | 1 | `keras` | [07-keras-tiny-yolov2.md](07-keras-tiny-yolov2.md) | `PASS` |
 | 08 | `KerasCVYOLOV8Detect` | `keras-cv` | `keras-cv/yolo-v8-m-pascalvoc` | 1 | `keras` | Pending | `UNTESTED` |
 | 09 | `KerasHubRetinaNetDetect` | `keras-hub` | `keras-hub/retinanet-resnet50-fpn-coco` | 2 | `keras` | Pending | `UNTESTED` |
 | 10 | `DFineDetect` | `keras-hub` | `keras-hub/dfine-nano-coco` | 5 | `keras` | Pending | `UNTESTED` |
@@ -24,8 +24,8 @@ Each class runs in its own isolated environment root under `artifacts/lifecycle/
 | 14 | `PaddlePPYOLOEDetect` | `paddle` | `paddledetection/ppyoloe-plus-s-coco` | 4 | `paddledet` | Pending | `UNTESTED` |
 | 15 | `SuperGradientsYOLONASDetect` | `super-gradients` | `super-gradients/yolo-nas-s` | 3 | `super_gradients` | Pending | `UNTESTED` |
 | 16 | `TensorFlowSSDMobileNetV2Detect` | `tensorflow` | `tensorflow/ssd-mobilenet-v2-320-coco` | 4 | `tensorflow` | Pending | `UNTESTED` |
-| 17 | `Florence2Detect` | `florence2` | `huggingface/florence-2-base` | 2 | N/A | Pending | `UNTESTED` |
-| 18 | `LocateAnythingDetect` | `locate-anything` | `huggingface/locate-anything-3b` | 1 | N/A | Pending | `UNTESTED` |
+| 17 | `Florence2Detect` | `florence2` | `huggingface/florence-2-base` | 2 | N/A | - | `SKIPPED` (open-vocab) |
+| 18 | `LocateAnythingDetect` | `locate-anything` | `huggingface/locate-anything-3b` | 1 | N/A | - | `SKIPPED` (open-vocab) |
 
 ## Evidence Matrices
 
