@@ -5,7 +5,7 @@ Baseline SHA: `4be458b` (`improvements_and_optimization`).
 | # | Class | Profile | Model ID | Variants | Env | Inference | Train | Resume | Reload | Report | Benchmark | Status | Guide |
 |---:|---|---|---|---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|---|
 | 01 | `TorchTinyYOLOV2Detect` | `torch` | `torch/tiny-yolov2-voc` | 1/1 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [01-torch-tiny-yolov2.md](../../../docs/models/lifecycle/01-torch-tiny-yolov2.md) |
-| 02 | `FasterRCNNDetect` | `torchvision` | `torchvision/faster-rcnn-mobilenet-v3-large-320-fpn` | 0/3 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 02 | `FasterRCNNDetect` | `torchvision` | `torchvision/faster-rcnn-mobilenet-v3-large-320-fpn` | 3/3 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [02-torchvision-faster-rcnn.md](../../../docs/models/lifecycle/02-torchvision-faster-rcnn.md) |
 | 03 | `YOLODetect` | `ultralytics` | `ultralytics/yolo11n` | 0/17 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
 | 04 | `YOLOWorldDetect` | `ultralytics` | `ultralytics/yolov8s-worldv2` | 0/8 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
 | 05 | `DETRDetect` | `transformers` | `huggingface/detr-resnet-50` | 0/4 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |

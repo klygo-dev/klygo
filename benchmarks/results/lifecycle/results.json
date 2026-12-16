@@ -110,6 +110,113 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "02-torchvision-faster-rcnn": {
+      "turn": "02/18",
+      "class": "FasterRCNNDetect",
+      "profile": "torchvision",
+      "model_id": "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
+      "variants_passed": 3,
+      "variants_total": 3,
+      "tested_staging_sha": "55f7eee",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "packages_count": 57,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 20.15,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 480.35, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 12.36,
+          "returncode": 0,
+          "device": "cuda:0",
+          "weights_source": "DEFAULT (COCO pretrained)",
+          "variants_checked": [
+            "torchvision/faster-rcnn-mobilenet-v3-large-320-fpn",
+            "torchvision/faster-rcnn-mobilenet-v3-large-fpn",
+            "torchvision/faster-rcnn-resnet50-fpn-v2"
+          ],
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 14.01,
+          "returncode": 0,
+          "device": "cuda:0",
+          "amp": true,
+          "dataset_sha256": "fc55c188926de995bd02de51a45d4b10a30d13f165f8e81a45060940e43a67f1",
+          "names": {"1": "red_object", "2": "green_object"},
+          "num_classes_with_bg": 3,
+          "epochs_completed": [1],
+          "best_epoch": 1,
+          "train_loss": 1.8065199255943298,
+          "weight_delta": 46.266378
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 12.46,
+          "returncode": 0,
+          "device": "cuda:0",
+          "epoch_before_resume": 1,
+          "epoch_after_resume": 2,
+          "step_before_resume": 1,
+          "step_after_resume": 2,
+          "history_epochs": [1, 2],
+          "best_epoch": 2,
+          "train_loss": 1.6977710723876953,
+          "scheduler_last_epoch": 2
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 9.34,
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"1": "red_object", "2": "green_object"},
+          "head_out_features": 3,
+          "artifacts_verified": ["run_dir", "weights/best.pth", "weights/last.pth"],
+          "dir_matches_native": true,
+          "best_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 2.22,
+          "returncode": 0,
+          "format": "torch",
+          "axis": "epoch",
+          "epochs": [1, 2],
+          "best_epoch": 2
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 6.25,
+          "returncode": 0,
+          "device": "cuda:0",
+          "latency_avg_ms": 19.49,
+          "latency_median_ms": 19.45,
+          "latency_p95_ms": 20.69,
+          "fps": 51.3
+        }
+      },
+      "fixes_applied": [
+        "Added pycocotools to [profiles.torchvision] in klygo/environments/profiles.toml for CocoDetection training"
+      ],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }

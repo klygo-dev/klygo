@@ -3,7 +3,7 @@
 | Profile | Python | Backend | OS / Device | Install | Check | Reuse | Repair | Core Sync | Cleanup | Classes Using Profile | Status |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | `torch` | `3.11` | `PyTorch` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `TorchTinyYOLOV2Detect` (01) | `PASS` |
-| `torchvision` | `3.11` | `Torchvision` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `FasterRCNNDetect` (02) | `UNTESTED` |
+| `torchvision` | `3.11` | `Torchvision` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `FasterRCNNDetect` (02) | `PASS` |
 | `ultralytics` | `3.11` | `Ultralytics` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `YOLODetect` (03), `YOLOWorldDetect` (04) | `UNTESTED` |
 | `transformers` | `3.11` | `Hugging Face` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `DETRDetect` (05), `GroundingDinoDetect` (06) | `UNTESTED` |
 | `keras` | `3.11` | `Keras` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `KerasTinyYOLOV2Detect` (07) | `UNTESTED` |
