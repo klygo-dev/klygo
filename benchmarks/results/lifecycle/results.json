@@ -879,6 +879,98 @@
       "cases_passed": 10,
       "cases_total": 10,
       "status": "PASS"
+    },
+    "11-rfdetr": {
+      "turn": "11/18",
+      "class": "RFDETRDetect",
+      "profile": "rfdetr",
+      "model_id": "rfdetr/nano",
+      "variants_passed": 5,
+      "variants_total": 5,
+      "tested_staging_sha": "1907336",
+      "environment": {
+        "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+        "gpu": "Tesla T4, 15360 MiB, 580.82.07",
+        "host_python": "3.13.18",
+        "isolated_python": "3.11",
+        "packages_count": 184,
+        "packages_unchanged_after_workflow": true,
+        "reuse_policy": "PASS",
+        "repair_policy": "PASS",
+        "check_ok": true
+      },
+      "unit_tests": {
+        "passed": 29,
+        "total": 29,
+        "duration_s": 21.09,
+        "status": "PASS"
+      },
+      "stages": {
+        "environment": {"status": "PASS", "duration_s": 114.89, "returncode": 0},
+        "inference": {
+          "status": "PASS",
+          "duration_s": 27.62,
+          "returncode": 0,
+          "device": "cuda:0",
+          "variants_passed": 5,
+          "variants_total": 5,
+          "raw_matches_native": true,
+          "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"]
+        },
+        "train": {
+          "status": "PASS",
+          "duration_s": 29.04,
+          "returncode": 0,
+          "device": "cuda:0",
+          "checkpoint": "checkpoint_0.ckpt"
+        },
+        "resume": {
+          "status": "PASS",
+          "duration_s": 27.52,
+          "returncode": 0,
+          "device": "cuda:0",
+          "resumed_from": "checkpoint_0.ckpt",
+          "checkpoint_after": "checkpoint_1.ckpt"
+        },
+        "reload": {
+          "status": "PASS",
+          "duration_s": 11.23,
+          "returncode": 0,
+          "device": "cuda:0",
+          "reloaded_names": {"0": "red_object", "1": "green_object"},
+          "artifacts_verified": ["run_dir", "checkpoint_best_total.pth"],
+          "dir_matches_native": true,
+          "best_matches_native": true
+        },
+        "report": {
+          "status": "PASS",
+          "duration_s": 2.29,
+          "returncode": 0,
+          "format": "rfdetr",
+          "axis": "epoch",
+          "epochs": [1, 2],
+          "best_epoch": 2,
+          "mAP50": 1.0,
+          "mAP50-95": 1.0
+        },
+        "benchmark": {
+          "status": "PASS",
+          "duration_s": 8.42,
+          "returncode": 0,
+          "device": "cuda:0",
+          "latency_avg_ms": 33.73,
+          "latency_median_ms": 32.48,
+          "latency_p95_ms": 37.29,
+          "fps": 29.6
+        }
+      },
+      "fixes_applied": [
+        "Updated [profiles.rfdetr] in klygo/environments/profiles.toml to rfdetr[train,loggers] so training dependencies (pytorch_lightning) are provisioned out of the box",
+        "Fixed RFDETRDetect in klygo/models/detection/detectors/roboflow_rf_detr.py to normalize self.names via klygo.utils.class_names() so JSON checkpoint string keys become integer class IDs"
+      ],
+      "cases_passed": 10,
+      "cases_total": 10,
+      "status": "PASS"
     }
   }
 }

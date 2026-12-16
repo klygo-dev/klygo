@@ -14,7 +14,7 @@ Baseline SHA: `4be458b` (`improvements_and_optimization`).
 | 08 | `KerasCVYOLOV8Detect` | `keras-cv` | `keras-cv/yolo-v8-m-pascalvoc` | 1/1 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [08-keras-cv-yolov8.md](../../../docs/models/lifecycle/08-keras-cv-yolov8.md) |
 | 09 | `KerasHubRetinaNetDetect` | `keras-hub` | `keras-hub/retinanet-resnet50-fpn-coco` | 2/2 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [09-keras-hub-retinanet.md](../../../docs/models/lifecycle/09-keras-hub-retinanet.md) |
 | 10 | `DFineDetect` | `keras-hub` | `keras-hub/dfine-nano-coco` | 5/5 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [10-keras-hub-dfine.md](../../../docs/models/lifecycle/10-keras-hub-dfine.md) |
-| 11 | `RFDETRDetect` | `rfdetr` | `rfdetr/nano` | 0/5 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
+| 11 | `RFDETRDetect` | `rfdetr` | `rfdetr/nano` | 5/5 | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` (10/10) | [11-rfdetr.md](../../../docs/models/lifecycle/11-rfdetr.md) |
 | 12 | `Detectron2FasterRCNNDetect` | `detectron2` | `detectron2/faster-rcnn-r50-fpn` | 0/3 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
 | 13 | `MMDetRTMDetDetect` | `mmdet` | `mmdet/rtmdet-tiny` | 0/5 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |
 | 14 | `PaddlePPYOLOEDetect` | `paddle` | `paddledetection/ppyoloe-plus-s-coco` | 0/4 | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | - |

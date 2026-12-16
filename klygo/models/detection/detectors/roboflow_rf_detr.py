@@ -16,7 +16,7 @@ except ImportError as exc:
 
 from klygo import utils
 from klygo.datasets.labels import COCO, COCO_CATEGORY_NAMES
-from klygo.utils import checkpoint_metadata
+from klygo.utils import checkpoint_metadata, class_names
 
 from ..base import Detector
 from ..hooks import ClassPrompt, ImageBatchInput, SupervisionDetectionOutput
@@ -81,7 +81,7 @@ class RFDETRDetect(Detector):
         ):
             names = COCO_CATEGORY_NAMES
 
-        self.names = dict(names) if isinstance(names, Mapping) else dict(enumerate(names))
+        self.names = class_names(names)
         self._background_id = self.model.model_config.num_classes
         if options["dtype"] is not None:
             self.model = self.model.inference(compile=False, dtype=options["dtype"])

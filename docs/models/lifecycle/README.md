@@ -18,7 +18,7 @@ Each class runs in its own isolated environment root under `artifacts/lifecycle/
 | 08 | `KerasCVYOLOV8Detect` | `keras-cv` | `keras-cv/yolo-v8-m-pascalvoc` | 1 | `keras` | [08-keras-cv-yolov8.md](08-keras-cv-yolov8.md) | `PASS` |
 | 09 | `KerasHubRetinaNetDetect` | `keras-hub` | `keras-hub/retinanet-resnet50-fpn-coco` | 2 | `keras` | [09-keras-hub-retinanet.md](09-keras-hub-retinanet.md) | `PASS` |
 | 10 | `DFineDetect` | `keras-hub` | `keras-hub/dfine-nano-coco` | 5 | `keras` | [10-keras-hub-dfine.md](10-keras-hub-dfine.md) | `PASS` |
-| 11 | `RFDETRDetect` | `rfdetr` | `rfdetr/nano` | 5 | `rfdetr` | Pending | `UNTESTED` |
+| 11 | `RFDETRDetect` | `rfdetr` | `rfdetr/nano` | 5 | `rfdetr` | [11-rfdetr.md](11-rfdetr.md) | `PASS` |
 | 12 | `Detectron2FasterRCNNDetect` | `detectron2` | `detectron2/faster-rcnn-r50-fpn` | 3 | `detectron2` | Pending | `UNTESTED` |
 | 13 | `MMDetRTMDetDetect` | `mmdet` | `mmdet/rtmdet-tiny` | 5 | `mmdet` | Pending | `UNTESTED` |
 | 14 | `PaddlePPYOLOEDetect` | `paddle` | `paddledetection/ppyoloe-plus-s-coco` | 4 | `paddledet` | Pending | `UNTESTED` |

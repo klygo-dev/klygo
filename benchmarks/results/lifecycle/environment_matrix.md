@@ -9,7 +9,7 @@
 | `keras` | `3.11` | `Keras` | Linux 6.6 / Tesla T4 (`cuda:0`, `keras-torch`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `KerasTinyYOLOV2Detect` (07: PASS) | `PASS` |
 | `keras-cv` | `3.11` | `Keras` | Linux 6.6 / Tesla T4 (`cuda:0`, `keras-torch`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `KerasCVYOLOV8Detect` (08: PASS) | `PASS` |
 | `keras-hub` | `3.11` | `Keras` | Linux 6.6 / Tesla T4 (`cuda:0`, `keras-torch`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `KerasHubRetinaNetDetect` (09: PASS), `DFineDetect` (10: PASS) | `PASS` |
-| `rfdetr` | `3.11` | `RF-DETR` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `RFDETRDetect` (11) | `UNTESTED` |
+| `rfdetr` | `3.11` | `RF-DETR` | Linux 6.6 / Tesla T4 (`cuda:0`) | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `PASS` | `RFDETRDetect` (11: PASS) | `PASS` |
 | `detectron2` | `3.11` | `Detectron2` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `Detectron2FasterRCNNDetect` (12) | `UNTESTED` |
 | `mmdet` | `3.11` | `MMDetection` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `MMDetRTMDetDetect` (13) | `UNTESTED` |
 | `paddle` | `3.11` | `PaddleDetection` | - | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `UNTESTED` | `PaddlePPYOLOEDetect` (14) | `UNTESTED` |
