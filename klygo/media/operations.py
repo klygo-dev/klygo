@@ -1,4 +1,5 @@
 import builtins
+from collections import deque
 import importlib
 import math
 from numbers import Integral
@@ -6,6 +7,7 @@ import os
 import random
 import tempfile
 import threading
+import time
 import uuid
 import weakref
 from pathlib import Path
@@ -86,6 +88,11 @@ class MediaFrames:
         *,
         sample_rate: int = 1,
         max_frames: Optional[int] = None,
+        start: int = 0,
+        stop: Optional[int] = None,
+        buffer_size: int = 0,
+        overflow: str = "block",
+        timeout: Optional[float] = None,
         recursive: bool = False,
         verbose: bool = False,
         stream: bool = False,
@@ -99,15 +106,22 @@ class MediaFrames:
         live = _is_capture_source(source)
         if not live:
             validate_type(source, (str, os.PathLike), "source")
-        validate_count(sample_rate, "sample_rate")
+        _validate_source_controls(
+            live=live,
+            stream=True,
+            indexed=indexed,
+            start=start,
+            stop=stop,
+            sample_rate=sample_rate,
+            max_frames=max_frames,
+            buffer_size=buffer_size,
+            overflow=overflow,
+            timeout=timeout,
+        )
         validate_type(recursive, bool, "recursive")
         validate_type(verbose, bool, "verbose")
         validate_type(stream, bool, "stream")
         validate_type(indexed, bool, "indexed")
-        if indexed:
-            raise ValueError("stream and indexed modes are mutually exclusive")
-        if max_frames is not None:
-            validate_count(max_frames, "max_frames")
 
         path = None if live else files.path(source)
         if not live and not files.exists(path):
@@ -117,8 +131,14 @@ class MediaFrames:
         self.path = path
         self._capture_source = source if live else None
         self._capture_started = False
+        self.start = start
+        self.stop = stop
         self.sample_rate = sample_rate
         self.max_frames = max_frames
+        self.buffer_size = buffer_size
+        self.overflow = overflow
+        self.timeout = timeout
+        self.dropped_frames = 0
         self.recursive = recursive
         self.verbose = verbose
         self.is_stream = True
@@ -185,7 +205,9 @@ class MediaFrames:
         if self.source_type == "video" and source_total <= 0:
             self._total_frames = None
         else:
-            sampled_total = (source_total + sample_rate - 1) // sample_rate
+            effective_stop = source_total if stop is None else min(source_total, stop)
+            span = max(0, effective_stop - start)
+            sampled_total = (span + sample_rate - 1) // sample_rate if span > 0 else 0
             self._total_frames = min(sampled_total, max_frames) if max_frames is not None else sampled_total
 
     @classmethod
@@ -806,12 +828,98 @@ class MediaFrames:
             self.height = reader.height or None
             self.fps = reader.fps / self.sample_rate
             capture_id = f"capture:{uuid.uuid4().hex}"
-            emitted = frame_index = 0
+            start_idx = getattr(self, "start", 0)
+            stop_idx = getattr(self, "stop", None)
+            buf_size = getattr(self, "buffer_size", 0)
+            overflow_policy = getattr(self, "overflow", "block")
+            read_timeout = getattr(self, "timeout", None)
+
+            if buf_size > 0:
+                cond = threading.Condition()
+                queue: deque[Any] = deque()
+                done = {"flag": False, "error": None}
+                stop_event = threading.Event()
+
+                def _capture_worker():
+                    idx = start_idx
+                    try:
+                        while not stop_event.is_set():
+                            if stop_idx is not None and idx >= stop_idx:
+                                break
+                            frame = reader.read_frame(idx)
+                            if frame is None:
+                                if idx == start_idx and reader in self._active_readers:
+                                    done["error"] = OSError("Video capture ended before its first frame")
+                                break
+                            self.width = self.width or reader.width
+                            self.height = self.height or reader.height
+                            with cond:
+                                if len(queue) >= buf_size:
+                                    if overflow_policy == "drop_oldest":
+                                        queue.popleft()
+                                        self.dropped_frames += 1
+                                        queue.append((idx, frame))
+                                    elif overflow_policy == "drop_newest":
+                                        self.dropped_frames += 1
+                                    else:
+                                        while len(queue) >= buf_size and not stop_event.is_set():
+                                            cond.wait(timeout=0.05)
+                                        if stop_event.is_set():
+                                            break
+                                        queue.append((idx, frame))
+                                else:
+                                    queue.append((idx, frame))
+                                cond.notify_all()
+                            idx += self.sample_rate
+                    except BaseException as exc:
+                        done["error"] = exc
+                    finally:
+                        with cond:
+                            done["flag"] = True
+                            cond.notify_all()
+
+                worker = threading.Thread(target=_capture_worker, name="klygo-capture-buffer", daemon=True)
+                worker.start()
+                emitted = 0
+                try:
+                    while self.max_frames is None or emitted < self.max_frames:
+                        with cond:
+                            if not queue and not done["flag"]:
+                                waited = cond.wait(timeout=read_timeout)
+                                if not queue and not done["flag"] and read_timeout is not None and not waited:
+                                    raise TimeoutError(f"Timed out waiting for live capture frame after {read_timeout}s")
+                            if not queue:
+                                if done["error"] is not None:
+                                    raise done["error"]
+                                break
+                            f_idx, frame = queue.popleft()
+                            cond.notify_all()
+                        prepared = prepare(LazyImage._from_capture(capture, frame, f_idx, capture_id))
+                        if prepared is not None:
+                            emitted += 1
+                            yield prepared
+                finally:
+                    stop_event.set()
+                    with cond:
+                        cond.notify_all()
+                    reader.close()
+                    if reader in self._active_readers:
+                        self._active_readers.remove(reader)
+                    worker.join(timeout=1.0)
+                return
+
+            emitted = 0
+            frame_index = start_idx
             try:
                 while self.max_frames is None or emitted < self.max_frames:
+                    if stop_idx is not None and frame_index >= stop_idx:
+                        break
+                    t0 = time.monotonic() if read_timeout is not None else 0.0
                     frame = reader.read_frame(frame_index)
+                    if read_timeout is not None and (time.monotonic() - t0) > read_timeout:
+                        raise TimeoutError(f"Live capture read exceeded timeout={read_timeout}s")
                     if frame is None:
-                        if frame_index == 0 and reader in self._active_readers:
+                        if frame_index == start_idx and reader in self._active_readers:
                             raise OSError("Video capture ended before its first frame")
                         break
                     self.width = self.width or reader.width
@@ -831,9 +939,13 @@ class MediaFrames:
             reader = VideoReader(self.path)
             self._active_readers.append(reader)
             emitted = 0
-            frame_index = 0
+            start_idx = getattr(self, "start", 0)
+            stop_idx = getattr(self, "stop", None)
+            frame_index = start_idx
             try:
                 while reader.total_frames <= 0 or frame_index < reader.total_frames:
+                    if stop_idx is not None and frame_index >= stop_idx:
+                        break
                     if self.max_frames is not None and emitted >= self.max_frames:
                         break
 
@@ -876,8 +988,14 @@ class MediaFrames:
             paths = self._iter_image_paths()
 
         emitted = 0
+        start_idx = getattr(self, "start", 0)
+        stop_idx = getattr(self, "stop", None)
         for index, path in enumerate(paths):
-            if index % self.sample_rate != 0:
+            if index < start_idx:
+                continue
+            if stop_idx is not None and index >= stop_idx:
+                break
+            if (index - start_idx) % self.sample_rate != 0:
                 continue
             if self.max_frames is not None and emitted >= self.max_frames:
                 break
@@ -1046,15 +1164,80 @@ where = compose.where
 # 1. Media Load / Save / Convert / Copy / Info
 # =========================================================================
 
+_OVERFLOW_POLICIES = frozenset({"block", "drop_oldest", "drop_newest"})
+
+
+def _validate_source_controls(
+    *,
+    live: bool,
+    stream: bool,
+    indexed: bool,
+    start: int,
+    stop: Optional[int],
+    sample_rate: int,
+    max_frames: Optional[int],
+    buffer_size: int,
+    overflow: str,
+    timeout: Optional[float],
+) -> None:
+    validate_type(stream, bool, "stream")
+    validate_type(indexed, bool, "indexed")
+    if stream and indexed:
+        raise ValueError("stream and indexed modes are mutually exclusive")
+    if live and not stream:
+        raise ValueError("Video capture sources require stream=True")
+    if isinstance(start, bool) or not isinstance(start, int) or start < 0:
+        raise ValueError("start must be an integer >= 0")
+    if stop is not None and (isinstance(stop, bool) or not isinstance(stop, int) or stop < 0):
+        raise ValueError("stop must be None or an integer >= 0")
+    validate_count(sample_rate, "sample_rate")
+    if max_frames is not None:
+        validate_count(max_frames, "max_frames")
+    if isinstance(buffer_size, bool) or not isinstance(buffer_size, int) or buffer_size < 0:
+        raise ValueError("buffer_size must be an integer >= 0")
+    if not isinstance(overflow, str) or overflow not in _OVERFLOW_POLICIES:
+        raise ValueError(f"overflow must be one of {sorted(_OVERFLOW_POLICIES)}")
+    if overflow in ("drop_oldest", "drop_newest") and (not live or buffer_size <= 0):
+        raise ValueError("drop_oldest and drop_newest overflow policies require a live capture source with buffer_size > 0")
+    if buffer_size > 0 and not stream:
+        raise ValueError("buffer_size > 0 requires stream=True")
+    if timeout is not None:
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+            raise ValueError("timeout must be None or a positive number of seconds")
+
+
+def _select_indices(
+    total: int,
+    *,
+    start: int = 0,
+    stop: Optional[int] = None,
+    sample_rate: int = 1,
+    max_frames: Optional[int] = None,
+) -> List[int]:
+    end = total if stop is None else min(total, stop)
+    if start >= end:
+        return []
+    selected = list(range(start, end, sample_rate))
+    if max_frames is not None:
+        selected = selected[:max_frames]
+    return selected
+
+
 def _read_video_frames(
     path: Path,
     verbose: bool = False,
+    *,
+    start: int = 0,
+    stop: Optional[int] = None,
+    sample_rate: int = 1,
+    max_frames: Optional[int] = None,
 ) -> MediaFrames:
     reader = VideoReader(path)
     total_frames = reader.total_frames
-    fps = reader.fps
+    fps = reader.fps / sample_rate
     width = reader.width
     height = reader.height
+    indices = _select_indices(total_frames, start=start, stop=stop, sample_rate=sample_rate, max_frames=max_frames)
 
     lazy_frames = [
         LazyImage(
@@ -1062,7 +1245,7 @@ def _read_video_frames(
             frame_index=i,
             reader=reader,
         )
-        for i in range(total_frames)
+        for i in indices
     ]
 
     return MediaFrames._from_items(
@@ -1102,13 +1285,17 @@ def _find_image_paths(root: Path, *, recursive: bool = False) -> List[Path]:
 
 def load(
     source: Union[int, str, os.PathLike[str]],
-    recursive: bool = False,
-    verbose: bool = False,
-    *,
     stream: bool = False,
     indexed: bool = False,
+    recursive: bool = False,
+    start: int = 0,
+    stop: Optional[int] = None,
     sample_rate: int = 1,
     max_frames: Optional[int] = None,
+    buffer_size: int = 0,
+    overflow: str = "block",
+    timeout: Optional[float] = None,
+    verbose: bool = False,
 ) -> MediaFrames:
     """Load local media or stream frames from a video capture source.
 
@@ -1121,57 +1308,53 @@ def load(
         Local media, a camera index, a video stream URL, or a GStreamer
         pipeline. Capture sources require stream=True and compatible OpenCV
         backends. Their frame count is unknown.
-    recursive : bool, default=False
-        Search subdirectories when ``source`` is a directory.
-    verbose : bool, default=False
-        Enable progress output where supported.
     stream : bool, default=False
         Yield frames sequentially instead of storing all frame proxies.
     indexed : bool, default=False
         Store only paths or video frame numbers and create ``LazyImage``
         proxies on demand. This mode preserves random access without eagerly
         allocating one proxy per frame.
+    recursive : bool, default=False
+        Search subdirectories when ``source`` is a directory.
+    start : int, default=0
+        Zero-based inclusive start frame/image index.
+    stop : int or None, default=None
+        Zero-based exclusive stop frame/image index.
     sample_rate : int, default=1
-        Use every nth frame when ``stream=True``.
+        Select every nth item starting from ``start``.
     max_frames : int or None, default=None
-        Maximum number of yielded frames when ``stream=True``.
+        Maximum number of yielded frames/items after filtering.
+    buffer_size : int, default=0
+        Live capture buffer size in frames (0 reads on demand).
+    overflow : {'block', 'drop_oldest', 'drop_newest'}, default='block'
+        Live buffer overflow policy when ``buffer_size > 0``.
+    timeout : float or None, default=None
+        Optional timeout in seconds for live open/read operations.
+    verbose : bool, default=False
+        Enable progress output where supported.
 
     Returns
     -------
     MediaFrames
         Unified container in materialized-proxy mode by default, path-indexed
         mode with ``indexed=True``, or streaming mode with ``stream=True``.
-
-    Raises
-    ------
-    TypeError
-        If an argument has an unsupported type.
-    FileNotFoundError
-        If ``source`` does not exist.
-    ValueError
-        If the source is unsupported, or streaming options are
-        invalid or supplied without ``stream=True``.
-
-    Examples
-    --------
-    >>> import klygo.media as media
-    >>> frames = media.load("video.mp4")
-    >>> first = frames[0]
-    >>> streamed = media.load("video.mp4", stream=True, sample_rate=2)
-    >>> first_sampled = next(iter(streamed))
     """
-    validate_count(sample_rate, "sample_rate")
-    if max_frames is not None:
-        validate_count(max_frames, "max_frames")
     if isinstance(source, (MediaFrames, LazyImage, Image.Image, np.ndarray, list, tuple)):
-        validate_type(stream, bool, "stream")
-        validate_type(indexed, bool, "indexed")
-        if stream and indexed:
-            raise ValueError("stream and indexed modes are mutually exclusive")
-        if not stream and (sample_rate != 1 or max_frames is not None):
-            raise ValueError("sample_rate and max_frames require stream=True")
+        _validate_source_controls(
+            live=False,
+            stream=stream,
+            indexed=indexed,
+            start=start,
+            stop=stop,
+            sample_rate=sample_rate,
+            max_frames=max_frames,
+            buffer_size=buffer_size,
+            overflow=overflow,
+            timeout=timeout,
+        )
         if isinstance(source, MediaFrames):
-            if sample_rate == 1 and max_frames is None and (not stream or source.is_stream) and (not indexed or source.is_indexed):
+            no_slice = start == 0 and stop is None and sample_rate == 1 and max_frames is None
+            if no_slice and (not stream or source.is_stream) and (not indexed or source.is_indexed):
                 return source
             if source.is_stream:
                 raise ValueError("A streaming MediaFrames source cannot be reconfigured; configure its original source")
@@ -1183,44 +1366,62 @@ def load(
             if not isinstance(item, (LazyImage, Image.Image, np.ndarray)):
                 raise TypeError("In-memory media must contain PIL images, NumPy arrays, or LazyImage frames")
             frames.append(item if isinstance(item, LazyImage) else LazyImage(item))
+        if not stream:
+            indices = _select_indices(len(frames), start=start, stop=stop, sample_rate=sample_rate, max_frames=max_frames)
+            frames = [frames[i] for i in indices]
         result = MediaFrames._from_items(frames, source_type="image" if len(frames) == 1 else "frames")
         if isinstance(source, MediaFrames):
-            result.fps = source.fps
+            result.fps = source.fps / sample_rate if not stream else source.fps
             result.source_path = source.source_path
         if stream:
+            indices = _select_indices(len(frames), start=start, stop=stop, sample_rate=1, max_frames=None)
+            result._items = [frames[i] for i in indices]
+            result.start = 0
+            result.stop = None
             result.sample_rate = sample_rate
             result.max_frames = max_frames
             result.is_stream = True
             result._memory_frames = True
-            result._total_frames = min((len(frames) + sample_rate - 1) // sample_rate, max_frames) if max_frames is not None else (len(frames) + sample_rate - 1) // sample_rate
+            span = len(result._items)
+            sampled = (span + sample_rate - 1) // sample_rate if span > 0 else 0
+            result._total_frames = min(sampled, max_frames) if max_frames is not None else sampled
             result.fps /= sample_rate
         if indexed:
             result = MediaFrames._from_index(frames, source_type=result.source_type)
         return result
+
     live = _is_capture_source(source)
     if not live:
         validate_type(source, (str, os.PathLike), "source")
     validate_type(recursive, bool, "recursive")
     validate_type(verbose, bool, "verbose")
-    validate_type(stream, bool, "stream")
-    validate_type(indexed, bool, "indexed")
-
-    if stream and indexed:
-        raise ValueError("stream and indexed modes are mutually exclusive")
-    if live and not stream:
-        raise ValueError("Video capture sources require stream=True")
+    _validate_source_controls(
+        live=live,
+        stream=stream,
+        indexed=indexed,
+        start=start,
+        stop=stop,
+        sample_rate=sample_rate,
+        max_frames=max_frames,
+        buffer_size=buffer_size,
+        overflow=overflow,
+        timeout=timeout,
+    )
 
     if stream:
         return MediaFrames(
             source,
             stream=True,
+            start=start,
+            stop=stop,
             sample_rate=sample_rate,
             max_frames=max_frames,
+            buffer_size=buffer_size,
+            overflow=overflow,
+            timeout=timeout,
             recursive=recursive,
             verbose=verbose,
         )
-    if sample_rate != 1 or max_frames is not None:
-        raise ValueError("sample_rate and max_frames require stream=True")
 
     p = files.path(source)
     if not files.exists(p):
@@ -1237,16 +1438,21 @@ def load(
                 if total_frames <= 0:
                     reader.close()
                     raise ValueError("indexed video loading requires a known frame count")
+                indices = _select_indices(
+                    total_frames, start=start, stop=stop, sample_rate=sample_rate, max_frames=max_frames
+                )
                 return MediaFrames._from_index(
-                    range(total_frames),
-                    fps=reader.fps,
+                    indices,
+                    fps=reader.fps / sample_rate,
                     source_path=p,
                     width=reader.width,
                     height=reader.height,
                     source_type="video",
                     reader=reader,
                 )
-            return _read_video_frames(p, verbose=verbose)
+            return _read_video_frames(
+                p, verbose=verbose, start=start, stop=stop, sample_rate=sample_rate, max_frames=max_frames
+            )
         elif suf in IMAGE_SUFFIXES:
             image_paths = [p]
         elif suf == ".zip":
@@ -1264,6 +1470,11 @@ def load(
             raise ValueError(f"No supported image files found in directory: {p}")
     else:
         raise ValueError(f"source must be a file or directory: {p}")
+
+    selected_idx = _select_indices(
+        len(image_paths), start=start, stop=stop, sample_rate=sample_rate, max_frames=max_frames
+    )
+    image_paths = [image_paths[i] for i in selected_idx]
 
     if indexed:
         result = MediaFrames._from_index(
@@ -1990,15 +2201,16 @@ def info(path: Union[int, str, Path]) -> Dict[str, Any]:
 # 2. Format Conversions (to_array, to_pil)
 # =========================================================================
 
-def to_array(image: Any, *, color: str = "bgr") -> np.ndarray:
+def to_array(image: Any, *, color: Optional[str] = "bgr") -> np.ndarray:
     """Convert a PIL, NumPy or lazy image to the requested channel order.
 
     Parameters
     ----------
     image : PIL.Image.Image, numpy.ndarray or LazyImage
         Source pixels. External NumPy arrays default to OpenCV BGR/BGRA.
-    color : str, default="bgr"
-        Output BGR, RGB, BGRA, RGBA or GRAY channel order.
+    color : str or None, default="bgr"
+        Output BGR, RGB, BGRA, RGBA or GRAY channel order, or ``None`` to keep
+        the image's actual color space after preprocessing.
 
     Returns
     -------
@@ -2023,7 +2235,7 @@ def to_pil(image: Any, *, color: Optional[str] = None) -> Image.Image:
     Parameters
     ----------
     image : PIL.Image.Image, numpy.ndarray or LazyImage
-        Source pixels. External arrays default to RGB/RGBA.
+        Source pixels. External NumPy arrays default to OpenCV BGR/BGRA.
     color : str or None, default=None
         PIL output mode: ``'rgb'``, ``'rgba'``, ``'gray'``, or ``None`` to preserve
         source channels without silently dropping alpha.

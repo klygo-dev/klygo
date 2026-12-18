@@ -56,9 +56,13 @@ from .operations import (
     IMAGE_SUFFIXES,
     VIDEO_SUFFIXES,
 )
+from ._batches import batches, MediaBatches, MediaBatch
 
 __all__ = [
     "load",
+    "batches",
+    "MediaBatches",
+    "MediaBatch",
     "save",
     "convert",
     "copy",

@@ -13,16 +13,15 @@ from klygo.models.detection.base import Detector
 
 
 class _StubPILDetector(Detector):
-    input_format = "pil"
-
     def __init__(self):
         super().__init__(metadata={"model": {}, "post": {}}, backend="StubPIL")
         self.seen_types = []
 
     def forward(self, images, prompt=None, native=False, **kwargs):
-        self.seen_types.extend(type(img) for img in images)
+        pil_images = [media.to_pil(img) for img in images]
+        self.seen_types.extend(type(img) for img in pil_images)
         if native:
-            return [{"count": len(images)}]
+            return [{"count": len(images)} for _ in images]
         return [{"boxes": [[1.0, 2.0, 10.0, 12.0]], "scores": [0.9], "labels": ["obj"]} for _ in images]
 
 

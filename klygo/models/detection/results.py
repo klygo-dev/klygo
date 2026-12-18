@@ -272,6 +272,11 @@ class Detection:
         "_image_size",
         "_source",
         "_restore_trace",
+        "_is_restored",
+        "_original_size",
+        "_processed_size",
+        "_original_source",
+        "_trace_history",
         "metadata",
         "_registry",
         "_label_ids",
@@ -309,6 +314,15 @@ class Detection:
         self._image_size = _size(image_size or source_size(source))
         self._source = source
         self._restore_trace = getattr(source, "_preprocessing_trace", None) or None
+        self._is_restored = False
+        self._trace_history = tuple(dict(step) for step in self._restore_trace) if isinstance(self._restore_trace, (list, tuple)) else ()
+        self._processed_size = self._image_size
+        self._original_size = (
+            _size(self._trace_history[0]["before"])
+            if self._trace_history and "before" in self._trace_history[0]
+            else getattr(source, "_preprocessing_original_size", None) or self._image_size
+        )
+        self._original_source = None
         if metadata is not None and not isinstance(metadata, Mapping):
             raise TypeError("metadata must be a mapping or None")
         self.metadata = _clone_meta_value(dict(metadata)) if metadata else {}
@@ -375,6 +389,19 @@ class Detection:
             if restore_trace is _RESTORED or restore_trace is not None
             else (getattr(source, "_preprocessing_trace", None) or None)
         )
+        instance._is_restored = instance._restore_trace is _RESTORED
+        instance._trace_history = (
+            tuple(dict(step) for step in instance._restore_trace)
+            if isinstance(instance._restore_trace, (list, tuple))
+            else ()
+        )
+        instance._processed_size = instance._image_size
+        instance._original_size = (
+            _size(instance._trace_history[0]["before"])
+            if instance._trace_history and "before" in instance._trace_history[0]
+            else getattr(source, "_preprocessing_original_size", None) or instance._image_size
+        )
+        instance._original_source = None
         if metadata is not None and not isinstance(metadata, Mapping):
             raise TypeError("metadata must be a mapping or None")
         instance.metadata = _clone_meta_value(dict(metadata)) if metadata else {}
@@ -1486,60 +1513,96 @@ class Detection:
             names=_coerce_names(data.get("names")),
         )
 
+    @property
+    def is_restored(self) -> bool:
+        """Whether this frame has already been restored to original image coordinates."""
+        return bool(self._is_restored or self._restore_trace is _RESTORED)
+
+    @property
+    def original_size(self) -> Optional[tuple[int, int]]:
+        """Original ``(width, height)`` before Klygo preprocessing."""
+        return self._original_size
+
+    @property
+    def processed_size(self) -> Optional[tuple[int, int]]:
+        """Processed ``(width, height)`` passed to the model."""
+        return self._processed_size
+
+    @property
+    def trace(self) -> tuple[dict[str, Any], ...]:
+        """Read-only preprocessing geometry trace history for this frame."""
+        if self._trace_history:
+            return tuple(dict(step) for step in self._trace_history)
+        if isinstance(self._restore_trace, (list, tuple)):
+            return tuple(dict(step) for step in self._restore_trace)
+        return ()
+
     def _mark_restored(self) -> None:
         """Mark coordinates as restored without applying the trace again."""
+        self._is_restored = True
         self._restore_trace = _RESTORED
 
     def restore(self, trace: Optional[Iterable[Mapping[str, Any]]] = None) -> None:
-        """Restore this frame's box coordinates to the original image space.
+        """Restore this frame's boxes and source image to the original image space.
 
-        Parameters
-        ----------
-        trace : iterable of mappings, optional
-            Preprocessing geometry history. By default, use the trace carried
-            by the source image.
+        Atomic and idempotent: if already restored, does nothing; if an error
+        occurs while validating or inverting geometry, leaves the frame unchanged.
         """
-        if self._restore_trace is _RESTORED:
+        if self._is_restored or self._restore_trace is _RESTORED:
             return
         active = trace if trace is not None else self._restore_trace
         if active is None:
             active = getattr(self._source, "_preprocessing_trace", None)
-        if active is None:
-            return
-        try:
-            steps = list(active)
-        except TypeError as error:
-            raise TypeError("trace must be an iterable of mappings or None") from error
-        if not steps:
-            return
-        if any(not isinstance(step, Mapping) for step in steps):
-            raise TypeError("trace entries must be mappings")
-        if "before" not in steps[0]:
-            raise ValueError("the first trace entry must contain the original image size")
 
-        from klygo import preprocessing
+        steps: list[Mapping[str, Any]] = []
+        if active is not None:
+            try:
+                steps = list(active)
+            except TypeError as error:
+                raise TypeError("trace must be an iterable of mappings or None") from error
+            if any(not isinstance(step, Mapping) for step in steps):
+                raise TypeError("trace entries must be mappings")
+            if steps and "before" not in steps[0]:
+                raise ValueError("the first trace entry must contain the original image size")
 
-        restored = preprocessing.restore_boxes(self._xyxy, steps)
-        image_size = _size(steps[0]["before"])
-        module = _array_module(self._device)
-        dtype = _float_dtype(module, self._precision)
-        xyxy = module.asarray(restored, dtype=dtype).reshape((-1, 4))
+        # Determine restored source before mutating state so failures stay atomic.
+        new_source = self._source
+        if self._original_source is not None:
+            new_source = self._original_source
+        elif self._source.__class__.__name__ == "LazyImage" and hasattr(self._source, "original"):
+            new_source = self._source.original()
+
+        has_non_geom_change = (new_source is not self._source) or (
+            self._source.__class__.__name__ == "LazyImage"
+            and bool(getattr(self._source, "_preprocessing_ops", ()))
+        )
+
+        if not steps and not has_non_geom_change:
+            return
+
+        if steps:
+            from klygo import preprocessing
+
+            restored = preprocessing.restore_boxes(self._xyxy, steps)
+            image_size = _size(steps[0]["before"])
+            module = _array_module(self._device)
+            dtype = _float_dtype(module, self._precision)
+            xyxy = module.asarray(restored, dtype=dtype).reshape((-1, 4))
+        else:
+            xyxy = self._xyxy
+            image_size = self._original_size or self._image_size
+
+        # All validation and computation succeeded; commit atomically.
         if self._owner is not None:
             self._owner._snapshot_frame_baseline(self)
+        if steps and not self._trace_history:
+            self._trace_history = tuple(dict(step) for step in steps)
         self._xyxy = xyxy
         self._image_size = image_size
+        self._original_size = image_size
+        self._source = new_source
+        self._is_restored = True
         self._restore_trace = _RESTORED
-        # A lazy source still points at the original file, so discard queued
-        # preprocessing as coordinates return to that original pixel space.
-        if self._source.__class__.__name__ == "LazyImage" and hasattr(self._source, "path"):
-            from klygo import media
-
-            self._source = media.LazyImage(
-                self._source.path,
-                backend=getattr(self._source, "backend", "pil"),
-                frame_index=getattr(self._source, "frame_index", None),
-                reader=getattr(self._source, "reader", None),
-            )
         if self._boxes_cache is not None:
             for index, box in enumerate(self._boxes_cache):
                 if box is not None:

@@ -91,7 +91,8 @@ class YOLODetect(Detector):
         if classes is not None:
             options["classes"] = classes
 
-        predictions = self.model.predict(source=images, **options)
+        source = list(images) if isinstance(images, tuple) else images
+        predictions = self.model.predict(source=source, **options)
 
         return self.output_hook(
             images,

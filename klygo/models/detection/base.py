@@ -23,12 +23,11 @@ from klygo import validators
 from klygo.models import utils
 from klygo.models.base import BaseModel
 from klygo.models.detection._inference import (
-    BACKEND_INPUT,
+    SOURCE_OPTIONS,
     UnsupportedInference,
-    backend_source_supported,
     select_modes,
-    validate_capability,
     validate_execution,
+    validate_input_metadata,
 )
 from klygo.models.detection.hooks import ClassPrompt, TextPrompt
 from klygo.models.detection.results import Detection, Detections
@@ -335,6 +334,17 @@ class Detector(BaseModel):
         self.model: Any = None
         self.names: Dict[int, Optional[str]] = {}
         self._predict_config = {"prompt": None}
+        self._input_config = validate_input_metadata(self.metadata)
+        self._active_stream: Any = None
+
+    def _split_native_batch(self, payload: Any, expected_count: int) -> List[Any]:
+        """Split one batch native payload into ``expected_count`` per-image items."""
+        hook = getattr(self, "output_hook", None)
+        if hook is not None and hasattr(hook, "split_native"):
+            return hook.split_native(payload, expected_count)
+        from ._hooks_outputs import BaseOutputHook
+
+        return BaseOutputHook().split_native(payload, expected_count)
 
     # =========================================================================
     # 1. CORE INFERENCE API (predict, __call__, forward)
@@ -344,98 +354,118 @@ class Detector(BaseModel):
         self,
         source: Any,
         prompt: Any = _UNSET,
-        batch: int = _UNSET,
-        workers: int = _UNSET,
-        prefetch: int = _UNSET,
-        vid_stride: int = _UNSET,
-        max_frames: Optional[int] = _UNSET,
+        native: bool = False,
+        packed: bool = False,
+        stream: Any = _UNSET,
+        indexed: Any = _UNSET,
+        recursive: Any = _UNSET,
+        start: Any = _UNSET,
+        stop: Any = _UNSET,
+        sample_rate: Any = _UNSET,
+        max_frames: Any = _UNSET,
+        buffer_size: Any = _UNSET,
+        overflow: Any = _UNSET,
+        timeout: Any = _UNSET,
+        batch: int = 1,
+        workers: int = 1,
+        prefetch: int = 1,
         verbose: bool = True,
-        stream: bool = _UNSET,
-        *,
-        mode: str = "managed",
-        packed: bool = _UNSET,
-        indexed: bool = _UNSET,
-        sample_rate: int = _UNSET,
         **kwargs,
     ) -> Any:
-        """Predict with independently selectable input and output ownership.
+        """Run detection on ``source`` using shared ``media.load()`` and ``media.batches()``.
 
-        Managed and native use the Klygo reader. Hybrid and raw pass the original
-        source to the backend. Managed and hybrid return Detections. Native
-        returns one unchanged payload per prepared batch, and raw returns the
-        backend payload directly when materialized.
-
-        Omitted prompt reuses the previous prompt. Explicit None clears it.
-        Execution controls are never remembered. Exhaust or close the result
-        stream before another operation on the same instance.
+        Returns ``Detections`` (or streaming ``Detections``) when ``native=False``,
+        and a flat per-image ``list`` (or ``Iterator``) when ``native=True``.
+        Boxes remain in preprocessed coordinates until ``restore()`` is called.
         """
         validators.validate_type(verbose, bool, "verbose")
-        if vid_stride is not _UNSET:
-            if sample_rate is not _UNSET:
-                raise InvalidConfigError("Pass only one of sample_rate and vid_stride")
-            sample_rate = vid_stride
-        supplied = dict(batch=batch, workers=workers, prefetch=prefetch,
-                        sample_rate=sample_rate, max_frames=max_frames,
-                        indexed=indexed, stream=stream, packed=packed)
-        execution = validate_execution(self, source, mode, supplied, kwargs, _UNSET)
-        stream, packed = execution["stream"], execution["packed"]
-        metadata, prompts = self._resolve_prediction(prompt, kwargs)
-        validate_capability(
-            self, source, mode, stream=stream, packed=packed, explicit_batch=batch is not _UNSET,
-        )
-        if mode in BACKEND_INPUT:
-            backend_options = {"stream": stream} if self._supports_backend_stream else {}
-            if batch is not _UNSET:
-                backend_options["batch"] = batch
-            return self._predict_backend(
-                source, metadata, prompts, mode=mode, stream=stream, packed=packed,
-                verbose=verbose, backend_options=backend_options,
+        if self._active_stream is not None:
+            raise RuntimeError(
+                "Another prediction stream is already active on this detector; exhaust or close it first."
             )
 
-        native = mode == "native"
-        batch, workers, prefetch = (execution[key] for key in ("batch", "workers", "prefetch"))
-        vid_stride, max_frames = execution["sample_rate"], execution["max_frames"]
-        images, is_single = utils.resolve_images(
+        source_supplied = {
+            "stream": stream,
+            "indexed": indexed,
+            "recursive": recursive,
+            "start": start,
+            "stop": stop,
+            "sample_rate": sample_rate,
+            "max_frames": max_frames,
+            "buffer_size": buffer_size,
+            "overflow": overflow,
+            "timeout": timeout,
+        }
+        execution = validate_execution(
             source,
-            step=vid_stride,
-            max_frames=max_frames,
-            stream=stream,
-            copy_pil=(self.input_format == "pil"),
-            indexed=execution["indexed"],
+            native=native,
+            packed=packed,
+            batch=batch,
+            workers=workers,
+            prefetch=prefetch,
+            source_supplied=source_supplied,
+            extra_kwargs=kwargs,
+            unset=_UNSET,
         )
-        source_type = getattr(images, "source_type", "image" if is_single else "frames")
+        effective_stream = execution["stream"]
+        metadata, prompts = self._resolve_prediction(prompt, kwargs)
+        input_cfg = validate_input_metadata(metadata)
+
+        from klygo import media
+
+        owned_source = not isinstance(source, media.MediaFrames)
+        if owned_source:
+            images = media.load(source, **execution["source_kwargs"])
+        else:
+            images = source
+
+        source_type = getattr(images, "source_type", "frames")
         previous = self._snapshot_prediction_state()
         previous_config = self._predict_config
+
         try:
             with self._use_metadata(metadata):
                 names = self._session_prompt(prompts)
-            if not stream:
-                frames = []
+            if not effective_stream:
+                frames: List[Any] = []
                 prediction_snapshot = self._config_snapshot(metadata, prompts)
+                total_items = len(images) if hasattr(images, "__len__") and not getattr(images, "is_stream", False) else None
                 with (
                     self._prediction_session(metadata) as infer,
-                    closing(_prepared_batches(images, batch, workers, prefetch, self.input_format)) as batches,
+                    media.batches(
+                        images,
+                        batch=batch,
+                        workers=workers,
+                        prefetch=prefetch,
+                        format="numpy",
+                        color=input_cfg["color"],
+                        contiguous=input_cfg["contiguous"],
+                        stack=False,
+                        drop_last=False,
+                    ) as batch_iter,
                     ProgressBar(
-                        total=len(images), desc="Predict", unit="frame",
+                        total=total_items, desc="Predict", unit="frame",
                         verbose=verbose, colour="cyan",
                     ) as progress,
                 ):
-                    offset = 0
-                    for part, prepared in batches:
+                    for item in batch_iter:
                         output = self._infer_batch(
-                            part, prompts, metadata, offset * vid_stride, vid_stride,
-                            prepared_images=prepared, prediction_snapshot=prediction_snapshot,
-                            inference=infer, vocabulary=names,
+                            item.sources,
+                            prompts,
+                            metadata,
+                            0,
+                            1,
+                            prepared_images=item.data,
+                            batch_records=item.records,
+                            prediction_snapshot=prediction_snapshot,
+                            inference=infer,
+                            vocabulary=names,
                             native=native,
                         )
-                        if native:
-                            frames.append(output)
-                        else:
-                            frames.extend(output)
-                        progress.update(len(part))
-                        offset += len(part)
+                        frames.extend(output)
+                        progress.update(len(item))
                 result = (
-                    (frames[0] if len(frames) == 1 else frames)
+                    frames
                     if native
                     else Detections(
                         frames,
@@ -448,15 +478,19 @@ class Detector(BaseModel):
                 )
         except Exception:
             self._restore_prediction_state(previous)
+            if owned_source:
+                close_fn = getattr(images, "close", None)
+                if callable(close_fn):
+                    close_fn()
             raise
         finally:
-            if not stream:
-                reader = getattr(images, "reader", None)
-                if reader is not None:
-                    reader.close()
+            if not effective_stream and owned_source:
+                close_fn = getattr(images, "close", None)
+                if callable(close_fn):
+                    close_fn()
 
         self._remember_prediction(metadata, prompts)
-        if not stream:
+        if not effective_stream:
             return result
 
         names = dict(names)
@@ -466,42 +500,55 @@ class Detector(BaseModel):
 
         prediction_snapshot = self._config_snapshot(metadata, prompts)
         stream_metadata = None
+        token = object()
+        self._active_stream = token
 
         def generate():
-            offset = 0
+            first_batch = True
             try:
                 with (
                     self._prediction_session(metadata) as session_infer,
-                    closing(_prepared_batches(images, batch, workers, prefetch, self.input_format)) as batches,
+                    media.batches(
+                        images,
+                        batch=batch,
+                        workers=workers,
+                        prefetch=prefetch,
+                        format="numpy",
+                        color=input_cfg["color"],
+                        contiguous=input_cfg["contiguous"],
+                        stack=False,
+                        drop_last=False,
+                    ) as batch_iter,
                 ):
-                    for part, prepared in batches:
-                        if offset == 0 and stream_metadata is not None:
+                    for item in batch_iter:
+                        if first_batch and stream_metadata is not None:
                             stream_metadata["fps"] = getattr(images, "fps", 30.0)
-                        frames = self._infer_batch(
-                            part,
+                            first_batch = False
+                        out_items = self._infer_batch(
+                            item.sources,
                             prompts,
                             metadata,
-                            offset * vid_stride,
-                            vid_stride,
-                            prepared_images=prepared,
+                            0,
+                            1,
+                            prepared_images=item.data,
+                            batch_records=item.records,
                             prediction_snapshot=prediction_snapshot,
                             inference=session_infer,
                             vocabulary=names,
                             native=native,
                         )
-                        if native:
-                            yield frames
-                        else:
-                            yield from frames
-                        offset += len(part)
+                        yield from out_items
             except Exception:
                 self._predict_config = previous_config
                 self._restore_prediction_state(previous)
                 raise
             finally:
-                close = getattr(images, "close", None)
-                if callable(close):
-                    close()
+                if self._active_stream is token:
+                    self._active_stream = None
+                if owned_source:
+                    close_fn = getattr(images, "close", None)
+                    if callable(close_fn):
+                        close_fn()
 
         if native:
             return generate()
@@ -1132,12 +1179,13 @@ class Detector(BaseModel):
 
     def _infer_batch(
         self,
-        images: List[Any],
+        images: Sequence[Any],
         prompt: Any,
         metadata: Dict[str, Any],
         offset: int = 0,
         frame_step: int = 1,
-        prepared_images: Optional[List[Any]] = None,
+        prepared_images: Optional[Sequence[Any]] = None,
+        batch_records: Optional[Sequence[Any]] = None,
         prediction_snapshot: Optional[Dict[str, Any]] = None,
         inference: Any = None,
         vocabulary: Optional[Dict[int, str]] = None,
@@ -1158,14 +1206,15 @@ class Detector(BaseModel):
             prepared = (
                 prepared_images
                 if prepared_images is not None
-                else _materialize_model_images(images, input_format=self.input_format)
+                else _materialize_model_images(images, input_format=self._input_config.get("color", "bgr"))
             )
             if len(prepared) != len(images):
                 raise ValueError("prepared image count must match source image count")
             if native:
-                return infer(
+                payload = infer(
                     images=prepared, prompt=utils.clone_value(prompt), native=True
                 )
+                return self._split_native_batch(payload, len(images))
             raw = list(infer(images=prepared, prompt=utils.clone_value(prompt)))
             elapsed = (time.perf_counter() - start) * 1000 / max(1, len(images))
             if len(raw) != len(images):
@@ -1181,10 +1230,16 @@ class Detector(BaseModel):
                 if prediction_snapshot is not None
                 else self._config_snapshot(metadata, prompt)
             )
-            for index, (result, image) in enumerate(zip(raw, images)):
+            records = batch_records if batch_records is not None else [None] * len(images)
+            for index, (result, image, record) in enumerate(zip(raw, images, records)):
                 validators.validate_type(result, (dict, Detection), "forward result")
                 frame = self._pack_detection(
-                    result, image, offset + index * frame_step, lat_ms, fps_val
+                    result,
+                    image,
+                    offset + index * frame_step,
+                    lat_ms,
+                    fps_val,
+                    record=record,
                 )
                 self._bind_vocabulary(frame, names)
                 self._annotate_frame(frame, metadata, prompt, pred_snapshot)
@@ -1203,9 +1258,15 @@ class Detector(BaseModel):
         frame.metadata = config
 
     def _pack_detection(
-        self, det: Any, image: Any, frame_index: int, lat_ms: float, fps_val: float
+        self,
+        det: Any,
+        image: Any,
+        frame_index: int,
+        lat_ms: float,
+        fps_val: float,
+        record: Any = None,
     ) -> Detection:
-        """Normalise one raw result (dict or Detection) into a fully-populated Detection."""
+        """Normalise one raw result into a Detection in processed coordinates (no auto-restore)."""
         np, media, outputs, preprocessing = _runtime_modules()
         is_lazy = isinstance(image, media.LazyImage)
         img_path = (
@@ -1213,34 +1274,34 @@ class Detector(BaseModel):
             if is_lazy
             else getattr(image, "path", getattr(image, "filename", None))
         )
-        final_image = (
-            image
-            if is_lazy
-            else (media.LazyImage(img_path) if img_path is not None else image)
-        )
-        actual_idx = getattr(final_image, "frame_index", None)
-        actual_idx = int(frame_index if actual_idx is None else actual_idx)
 
-        raw_trace = getattr(image, "_preprocessing_trace", None)
-        trace = preprocessing.get_trace(image) if raw_trace is not None else ()
-        original_size = getattr(image, "_preprocessing_original_size", None)
-        if trace and is_lazy and image._capture_pixels is not None:
-            final_image = media.LazyImage._from_capture(
-                image.url, image._capture_pixels, actual_idx, image._capture_id
-            )
-        elif (
-            trace
-            and original_size is not None
-            and getattr(image, "path", None) is not None
-        ):
-            final_image = media.LazyImage(
-                image.path, frame_index=getattr(image, "frame_index", None)
-            )
-        target_size = (
-            original_size
-            if (trace and original_size is not None)
-            else getattr(final_image, "size", None)
-        )
+        # Resolve per-execution trace, sizes, and processed/original sources.
+        if record is not None:
+            trace = tuple(dict(step) for step in record.trace)
+            original_size = record.original_size
+            processed_size = record.processed_size
+            actual_idx = int(record.frame_index if record.frame_index is not None else record.position)
+            processed_pixels = record.processed_pixels
+        else:
+            raw_trace = getattr(image, "_preprocessing_trace", None)
+            trace = tuple(dict(step) for step in preprocessing.get_trace(image)) if raw_trace else ()
+            original_size = getattr(image, "_preprocessing_original_size", None)
+            processed_size = getattr(image, "size", None)
+            rec_idx = getattr(image, "frame_index", None)
+            actual_idx = int(frame_index if rec_idx is None else rec_idx)
+            processed_pixels = None
+
+        orig_source = image.original() if is_lazy else image
+        if processed_pixels is not None:
+            display_source = media.LazyImage(processed_pixels, frame_index=actual_idx)
+            display_source._capture_id = getattr(image, "_capture_id", None)
+            if img_path is not None:
+                display_source._path = getattr(image, "path", None)
+                display_source._url = str(img_path)
+        else:
+            display_source = image if is_lazy else (media.LazyImage(img_path) if img_path is not None else image)
+
+        target_size = processed_size or getattr(display_source, "size", None)
 
         if isinstance(det, dict):
             b_list, s_list = det.get("boxes", []), det.get(
@@ -1249,10 +1310,8 @@ class Detector(BaseModel):
             l_list, c_list = det.get("labels", ["object"] * len(b_list)), det.get(
                 "class_ids", range(len(b_list))
             )
-            if trace:
-                b_list = preprocessing.restore_boxes(b_list, trace)
             det = outputs.build_detections(
-                [final_image],
+                [display_source],
                 [
                     {
                         "boxes": b_list,
@@ -1263,8 +1322,6 @@ class Detector(BaseModel):
                 ],
                 names=self.names,
             )[0]
-            if trace:
-                det._mark_restored()
             det._frame_index = actual_idx
             det._identity = (det._source_id, actual_idx)
             if target_size is not None:
@@ -1278,32 +1335,28 @@ class Detector(BaseModel):
                 str(img_path) if img_path is not None else det._source_path
             )
             det._image_size = (
-                target_size if target_size is not None else final_image.size
+                target_size if target_size is not None else getattr(display_source, "size", None)
             )
-            if det._source is not final_image:
-                det._source = final_image
-                det._source_id, _ = outputs._source(final_image, None)
+            if det._source is not display_source:
+                det._source = display_source
+                det._source_id, _ = outputs._source(display_source, None)
             det._frame_index = actual_idx
             det._identity = (det._source_id, actual_idx)
-            if trace:
-                if len(det._labels) > 0:
-                    restored = preprocessing.restore_boxes(det.boxes, trace)
-                    dtype = np.float32 if det.dtype == 32 else np.float64
-                    det._xyxy = np.array(restored, dtype=dtype)
-                    if det._boxes_cache is not None:
-                        for i, b in enumerate(det._boxes_cache):
-                            if b is not None:
-                                row = det._xyxy[i]
-                                b._box = (
-                                    float(row[0]),
-                                    float(row[1]),
-                                    float(row[2]),
-                                    float(row[3]),
-                                )
-                det._mark_restored()
+
+        det._trace_history = trace
+        det._restore_trace = list(trace) if trace else None
+        det._is_restored = False
+        det._processed_size = target_size
+        det._original_size = (
+            original_size
+            if original_size is not None
+            else (tuple(int(v) for v in trace[0]["before"]) if trace and "before" in trace[0] else target_size)
+        )
+        if is_lazy and (trace or getattr(image, "_preprocessing_ops", ()) or processed_pixels is not None):
+            det._original_source = orig_source
         det._source_path = (
-            str(getattr(final_image, "path", None) or getattr(final_image, "url", img_path))
-            if (img_path or getattr(final_image, "url", None))
+            str(getattr(orig_source, "path", None) or getattr(orig_source, "url", img_path))
+            if (img_path or getattr(orig_source, "url", None))
             else None
         )
         det.metadata.update({"speed": {"inference": lat_ms, "fps": fps_val}})

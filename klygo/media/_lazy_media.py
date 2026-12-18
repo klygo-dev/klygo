@@ -599,12 +599,37 @@ class LazyImage(Image.Image):
             return value if cache and value.mode == target else value.convert(target)
         return _pil(value, color)
 
-    def to_array(self, cache: bool = False, *, color: str = "bgr") -> np.ndarray:
-        """Materialize the requested BGR/RGB/BGRA/RGBA/GRAY channel order without mutating cache."""
+    def to_array(self, cache: bool = False, *, color: Optional[str] = "bgr") -> np.ndarray:
+        """Materialize the requested BGR/RGB/BGRA/RGBA/GRAY channel order (or actual color if None)."""
         value = self._execute_preprocessing(cache=cache)
         if isinstance(value, Image.Image):
             value = _from_pil(value)
+        if color is None:
+            return _tag(value, _color(value))
         return _convert(value, color)
+
+    def original(self) -> "LazyImage":
+        """Return a lazy proxy to the original source without queued preprocessing."""
+        if self._capture_pixels is not None:
+            orig = LazyImage._from_capture(
+                self._url, self._capture_pixels, self.frame_index, self._capture_id
+            )
+            orig._memory_id = self._memory_id
+            return orig
+        if self._source_pixels is not None:
+            orig = LazyImage(self._source_pixels, frame_index=self.frame_index, reader=self.reader)
+            orig._source_color = self._source_color
+            orig._memory_id = self._memory_id
+            if self._path is not None:
+                orig._path = self._path
+                orig._url = self._url
+            return orig
+        orig = LazyImage(self._path, frame_index=self.frame_index, reader=self.reader)
+        orig._url = self._url
+        orig._memory_id = self._memory_id
+        if hasattr(self, "_temp_dir"):
+            orig._temp_dir = self._temp_dir
+        return orig
 
     def _execute_preprocessing(self, cache: bool = False) -> Any:
         """Decode and apply queued operations on NumPy pixels, reusing the result when cached."""

@@ -1,124 +1,154 @@
-"""Shared inference ownership and capability validation."""
+"""Shared inference ownership, source control, and capability validation."""
 
-from collections.abc import Sequence
-from os import PathLike
+from __future__ import annotations
 
-from PIL import Image
+from collections.abc import Mapping, Sequence
+from typing import Any
 
-from klygo import files, media, validators
-from klygo.media._lazy_media import _is_capture_source
+from klygo import media, validators
 from klygo.models.errors import InvalidConfigError
 
+MODES = ("managed", "native")
+BACKEND_OUTPUT = frozenset(("native",))
 
-MODES = ("managed", "native", "hybrid", "raw")
-BACKEND_INPUT = frozenset(("hybrid", "raw"))
-BACKEND_OUTPUT = frozenset(("native", "raw"))
+SOURCE_OPTIONS = (
+    "stream",
+    "indexed",
+    "recursive",
+    "start",
+    "stop",
+    "sample_rate",
+    "max_frames",
+    "buffer_size",
+    "overflow",
+    "timeout",
+)
+
+_REMOVED_KWARGS = frozenset({"mode", "raw", "hybrid", "vid_stride", "model_stream"})
+_VALID_INPUT_COLORS = frozenset({"bgr", "rgb", "bgra", "rgba", "gray", "hsv", "lab", "hls"})
+_VALID_INPUT_KEYS = frozenset({"color", "contiguous"})
 
 
 class UnsupportedInference(NotImplementedError):
-    """A declared inference mode or execution capability is unavailable."""
+    """A declared inference execution capability is unavailable."""
 
 
-def mode_name(mode):
-    if not isinstance(mode, str) or mode not in MODES:
-        raise InvalidConfigError(f"mode must be one of {MODES}")
-    return mode
-
-
-def select_modes(mode):
+def select_modes(mode: Any) -> tuple[str, ...]:
+    """Validate and deduplicate benchmark mode selections (``managed`` / ``native``)."""
     if isinstance(mode, str):
-        return (mode_name(mode),)
+        if mode not in MODES:
+            raise InvalidConfigError(f"mode must be one of {MODES}")
+        return (mode,)
     if not isinstance(mode, Sequence) or not mode:
         raise InvalidConfigError("mode must be a mode name or a non-empty sequence of modes")
-    return tuple(dict.fromkeys(mode_name(item) for item in mode))
+    out = []
+    for item in mode:
+        if not isinstance(item, str) or item not in MODES:
+            raise InvalidConfigError(f"mode must be one of {MODES}")
+        if item not in out:
+            out.append(item)
+    return tuple(out)
 
 
-def validate_execution(model, source, mode, supplied, options, unset):
-    """Resolve execution defaults after validating caller-supplied ownership."""
-    mode_name(mode)
-    defaults = {
-        "batch": 1, "workers": 1, "prefetch": 1, "sample_rate": 1,
-        "max_frames": None, "indexed": None, "stream": False, "packed": False,
-    }
-    legacy = {"raw", "native", "model_stream"} & options.keys()
-    if legacy:
-        raise InvalidConfigError(f"Use mode and stream instead of {sorted(legacy)}")
-    values = {key: defaults[key] if value is unset else value for key, value in supplied.items()}
-    for key, minimum in (("batch", 1), ("workers", 0), ("prefetch", 0), ("sample_rate", 1)):
-        validators.validate_count(values[key], key, minimum=minimum)
-    if values["max_frames"] is not None:
-        validators.validate_count(values["max_frames"], "max_frames")
-    for key in ("indexed", "stream", "packed"):
-        if supplied[key] is not unset:
-            validators.validate_type(values[key], bool, key)
-
-    if mode in BACKEND_INPUT:
-        blocked = {"workers", "prefetch", "sample_rate", "max_frames", "indexed"}
-        explicit = sorted(key for key in blocked if supplied[key] is not unset)
-        if explicit:
-            raise InvalidConfigError(f"{explicit} are unavailable in {mode} mode")
-        finite_url = isinstance(source, str) and source.lower().startswith(("http://", "https://")) and (
-            files.extension(source.partition("?")[0]).lower() in (*media.IMAGE_SUFFIXES, *media.VIDEO_SUFFIXES)
+def validate_input_metadata(metadata: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Read and validate ``details.input`` metadata for a detector."""
+    details = (metadata or {}).get("details")
+    raw = details.get("input") if isinstance(details, Mapping) else None
+    if raw is None:
+        return {"color": "bgr", "contiguous": False}
+    if not isinstance(raw, Mapping):
+        raise InvalidConfigError("details.input must be a mapping when provided")
+    unknown = sorted(set(raw.keys()) - _VALID_INPUT_KEYS)
+    if unknown:
+        raise InvalidConfigError(
+            f"Unsupported details.input key(s): {unknown}; allowed keys are {sorted(_VALID_INPUT_KEYS)}"
         )
-        if (_is_capture_source(source) and not finite_url and not values["stream"]
-                and model.native_source):
-            raise InvalidConfigError("Backend capture sources require stream=True")
-    else:
-        if getattr(source, "is_stream", False):
-            if supplied["stream"] is False:
-                raise InvalidConfigError("stream=False conflicts with streaming input")
-            values["stream"] = True
-        if values["stream"] and values["indexed"]:
-            raise InvalidConfigError("indexed=True conflicts with stream=True")
-        if values["indexed"] is not None and not isinstance(source, (str, PathLike, media.MediaFrames)):
-            raise InvalidConfigError("indexed requires a finite path or MediaFrames source")
-
-    return values
+    color = raw.get("color", "bgr")
+    if not isinstance(color, str) or color.lower() not in _VALID_INPUT_COLORS:
+        raise InvalidConfigError(
+            f"details.input.color must be one of {sorted(_VALID_INPUT_COLORS)}"
+        )
+    contiguous = raw.get("contiguous", False)
+    if not isinstance(contiguous, bool):
+        raise InvalidConfigError("details.input.contiguous must be a bool")
+    return {"color": color.lower(), "contiguous": contiguous}
 
 
-def validate_capability(model, source, mode, *, stream, packed, explicit_batch):
-    if packed and (mode in BACKEND_OUTPUT or stream):
-        raise UnsupportedInference("packed=True requires materialized managed or hybrid results")
-    if mode not in BACKEND_INPUT:
-        return
-    if mode == "hybrid" and not model._supports_hybrid:
-        raise UnsupportedInference(f"{type(model).__name__} does not declare hybrid metadata")
-    if stream and not model._supports_backend_stream:
-        raise UnsupportedInference(f"{type(model).__name__} does not support backend streaming")
-    if explicit_batch and not model._supports_backend_batch:
-        raise UnsupportedInference(f"{type(model).__name__} does not support a backend batch option")
-    model._validate_backend_source(source, mode)
+def validate_execution(
+    source: Any,
+    *,
+    native: Any,
+    packed: Any,
+    batch: Any,
+    workers: Any,
+    prefetch: Any,
+    source_supplied: Mapping[str, Any],
+    extra_kwargs: Mapping[str, Any],
+    unset: Any,
+) -> dict[str, Any]:
+    """Validate predict() controls before opening or reading any source."""
+    removed = sorted(_REMOVED_KWARGS & set(extra_kwargs.keys()))
+    if removed:
+        raise InvalidConfigError(
+            f"Removed predict() option(s): {removed}. Use native=False|True and media.load() source options instead."
+        )
 
+    validators.validate_type(native, bool, "native")
+    validators.validate_type(packed, bool, "packed")
+    validators.validate_count(batch, "batch", minimum=1)
+    validators.validate_count(workers, "workers", minimum=0)
+    validators.validate_count(prefetch, "prefetch", minimum=0)
 
-def is_prebatched_source(source) -> bool:
-    """Return True when ``source`` is a valid 2-level ``list[list]`` pre-batched input."""
-    if not isinstance(source, (tuple, list)) or not source:
-        return False
-    if not any(isinstance(item, (tuple, list)) for item in source):
-        return False
-    if not all(isinstance(item, (tuple, list)) and len(item) > 0 for item in source):
-        raise InvalidConfigError("Pre-batched source must be a non-empty sequence of non-empty batches")
-    for batch in source:
-        if any(isinstance(item, (tuple, list)) for item in batch):
-            raise InvalidConfigError("Nested batches deeper than list[list] are not supported")
-    return True
+    is_media_frames = isinstance(source, media.MediaFrames)
+    if is_media_frames:
+        explicit_source = [key for key in SOURCE_OPTIONS if source_supplied[key] is not unset]
+        if explicit_source:
+            raise InvalidConfigError(
+                f"Source option(s) {explicit_source} cannot be passed with an existing MediaFrames; "
+                "configure them in media.load() instead."
+            )
+        effective_stream = bool(source.is_stream)
+        if packed and (native or effective_stream):
+            raise UnsupportedInference(
+                "packed=True requires materialized managed results (native=False, stream=False)"
+            )
+        return {
+            "native": native,
+            "packed": packed,
+            "batch": batch,
+            "workers": workers,
+            "prefetch": prefetch,
+            "stream": effective_stream,
+            "source_kwargs": {},
+        }
 
-
-def backend_source_supported(source, *, paths, _depth: int = 0):
-    if type(source) is int and source >= 0:
-        return paths
-    if isinstance(source, (str, PathLike)):
-        return paths
-    if type(source).__name__ in ("LazyImage", "MediaFrames"):
-        return False
-    if isinstance(source, Image.Image) or getattr(source, "ndim", None) in (2, 3, 4):
-        return True
-    if isinstance(source, (tuple, list)):
-        if not source or _depth >= 2:
-            return False
-        has_nested = any(isinstance(item, (tuple, list)) for item in source)
-        if has_nested:
-            if _depth != 0 or not all(isinstance(item, (tuple, list)) and len(item) > 0 for item in source):
-                return False
-        return all(backend_source_supported(item, paths=paths, _depth=_depth + 1) for item in source)
-    return False
+    defaults: dict[str, Any] = {
+        "stream": False,
+        "indexed": False,
+        "recursive": False,
+        "start": 0,
+        "stop": None,
+        "sample_rate": 1,
+        "max_frames": None,
+        "buffer_size": 0,
+        "overflow": "block",
+        "timeout": None,
+    }
+    resolved_source = {
+        key: defaults[key] if source_supplied[key] is unset else source_supplied[key]
+        for key in SOURCE_OPTIONS
+    }
+    effective_stream = bool(resolved_source["stream"])
+    if packed and (native or effective_stream):
+        raise UnsupportedInference(
+            "packed=True requires materialized managed results (native=False, stream=False)"
+        )
+    return {
+        "native": native,
+        "packed": packed,
+        "batch": batch,
+        "workers": workers,
+        "prefetch": prefetch,
+        "stream": effective_stream,
+        "source_kwargs": resolved_source,
+    }

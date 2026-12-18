@@ -55,10 +55,9 @@ class TestMedia(unittest.TestCase):
         assert all(isinstance(frame, media.LazyImage) for frame in frames)
         assert all(not frame.is_loaded for frame in frames)
 
-        with self.assertRaisesRegex(ValueError, "require stream=True"):
-            media.load(video_path, sample_rate=2)
-        with self.assertRaisesRegex(ValueError, "require stream=True"):
-            media.load(video_path, max_frames=2)
+        sampled_eager = media.load(video_path, sample_rate=2, max_frames=2)
+        assert [frame.frame_index for frame in sampled_eager] == [0, 2]
+        sampled_eager.close()
 
     def test_mediaframes_collection_api_is_lazy_and_keeps_metadata(self):
         image_dir = self.tmp_path / "collection"

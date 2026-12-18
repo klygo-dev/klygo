@@ -88,6 +88,48 @@ class BaseOutputHook:
         """Return ``(height, width)`` target sizes for Hugging Face postprocessors."""
         return [source_size(image)[::-1] for image in _normalize_output_images(images)]
 
+    _KNOWN_BATCH_KEYS = frozenset({
+        "boxes", "scores", "labels", "classes", "class_ids", "confidence",
+        "num_detections", "logits", "pred_boxes", "last_hidden_state",
+        "detection_boxes", "detection_scores", "detection_classes",
+        "raw_detection_boxes", "raw_detection_scores",
+        "box_predictions", "class_predictions", "bboxes",
+        "output_boxes", "output_scores", "masks", "pred_masks",
+    })
+
+    def split_native(self, predictions: Any, expected_count: int) -> list[Any]:
+        """Split a batch native payload into exactly ``expected_count`` per-image items."""
+        from ._inference import UnsupportedInference
+
+        if expected_count <= 0:
+            return []
+        if isinstance(predictions, (list, tuple)):
+            if len(predictions) == expected_count:
+                return list(predictions)
+            raise UnsupportedInference(
+                f"Native batch list length {len(predictions)} does not match image count {expected_count}"
+            )
+        if isinstance(predictions, Mapping):
+            batch_keys = []
+            for key, value in predictions.items():
+                if key in self._KNOWN_BATCH_KEYS and hasattr(value, "shape") and len(value.shape) >= 1 and int(value.shape[0]) == expected_count:
+                    batch_keys.append(key)
+                elif key in self._KNOWN_BATCH_KEYS and isinstance(value, (list, tuple)) and len(value) == expected_count:
+                    batch_keys.append(key)
+            if batch_keys:
+                items = []
+                for idx in range(expected_count):
+                    entry = {}
+                    for key, value in predictions.items():
+                        entry[key] = value[idx] if key in batch_keys else value
+                    items.append(entry)
+                return items
+        if expected_count == 1 and not isinstance(predictions, Mapping):
+            return [predictions]
+        raise UnsupportedInference(
+            f"{type(self).__name__} cannot safely split native payload of type {type(predictions).__name__} for batch size {expected_count}"
+        )
+
     def format(self, predictions: Any, **kwargs: Any) -> list[dict[str, Any]]:
         raise NotImplementedError
 
@@ -98,6 +140,11 @@ class DenseDetectionOutput(BaseOutputHook):
     Native models own their detection heads and return this layout directly.
     Use normalized=False only for already decoded pixel-coordinate predictions.
     """
+
+    def split_native(self, predictions: Any, expected_count: int) -> list[Any]:
+        if hasattr(predictions, "shape") and len(predictions.shape) >= 2 and int(predictions.shape[0]) == expected_count:
+            return [predictions[i] for i in range(expected_count)]
+        return super().split_native(predictions, expected_count)
 
     def __init__(self, *, normalized: bool = True):
         self.normalized = normalized
@@ -197,6 +244,13 @@ class DetectionOutput(BaseOutputHook):
 
 class SuperGradientsDetectionOutput(BaseOutputHook):
     """Convert native SuperGradients image predictions without additional filtering."""
+
+    def split_native(self, predictions: Any, expected_count: int) -> list[Any]:
+        if hasattr(predictions, "__iter__") and not isinstance(predictions, (dict, str, bytes)):
+            items = list(predictions)
+            if len(items) == expected_count:
+                return items
+        return super().split_native(predictions, expected_count)
 
     def format(self, predictions: Any, *, names=None, **kwargs) -> list[dict[str, Any]]:
         if predictions is None:
@@ -863,6 +917,44 @@ class MMDetectionOutput(BaseOutputHook):
 
 class ConcatenatedDetectionOutput(BaseOutputHook):
     """Format PaddleDetection concatenated ``(bbox[N, 6], bbox_num[B])`` outputs."""
+
+    def split_native(self, predictions: Any, expected_count: int) -> list[Any]:
+        from ._inference import UnsupportedInference
+
+        if isinstance(predictions, Mapping):
+            bkey = "bbox" if "bbox" in predictions else "boxes" if "boxes" in predictions else None
+            nkey = "bbox_num" if "bbox_num" in predictions else "boxes_num" if "boxes_num" in predictions else None
+            if bkey is not None and nkey is not None:
+                bbox_raw = predictions[bkey]
+                counts = to_numpy(predictions[nkey], dtype=np.int64).tolist()
+                if len(counts) != expected_count:
+                    raise UnsupportedInference(
+                        f"Concatenated native bbox_num length {len(counts)} != {expected_count}"
+                    )
+                out = []
+                offset = 0
+                for count in counts:
+                    count = int(count)
+                    end = offset + count
+                    item = dict(predictions)
+                    item[bkey] = bbox_raw[offset:end]
+                    item[nkey] = np.asarray([count], dtype=np.int64)
+                    out.append(item)
+                    offset = end
+                return out
+        elif isinstance(predictions, Sequence) and len(predictions) == 2:
+            bbox_raw, num_raw = predictions
+            counts = to_numpy(num_raw, dtype=np.int64).tolist()
+            if len(counts) == expected_count:
+                out = []
+                offset = 0
+                for count in counts:
+                    count = int(count)
+                    end = offset + count
+                    out.append((bbox_raw[offset:end], np.asarray([count], dtype=np.int64)))
+                    offset = end
+                return out
+        return super().split_native(predictions, expected_count)
 
     def __init__(self, *, layout: str = "cls_score_xyxy") -> None:
         if layout not in ("cls_score_xyxy", "xyxy_score_cls"):

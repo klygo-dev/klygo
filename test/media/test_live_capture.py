@@ -88,29 +88,30 @@ class TestLiveCapture(unittest.TestCase):
         detector = CaptureDetector()
         capture = self.capture()
         with patch("cv2.VideoCapture", return_value=capture):
-            source = media.load(0, stream=True).transform(preprocessing.resize((4, 3)))
-            stream = detector.predict(source, max_frames=4, workers=0, verbose=False)
-            iterator = iter(stream)
-            first = next(iterator)
-            second = next(iterator)
-            self.assertEqual(first.frame_index, 0)
-            self.assertEqual(first.image.size, (8, 6))
-            self.assertEqual(first.source_id, second.source_id)
-            stream.close()
+            with media.load(0, stream=True, max_frames=4) as source:
+                processed = source.transform(preprocessing.resize((4, 3)))
+                stream = detector.predict(processed, workers=0, prefetch=0, verbose=False)
+                iterator = iter(stream)
+                first = next(iterator)
+                second = next(iterator)
+                self.assertEqual(first.frame_index, 0)
+                self.assertEqual(first.image.size, (4, 3))
+                first.restore()
+                self.assertEqual(first.image.size, (8, 6))
+                self.assertEqual(first.source_id, second.source_id)
+                stream.close()
         capture.release.assert_called_once()
 
         capture = self.capture()
         uri = "rtsp://camera/live"
         with patch("cv2.VideoCapture", return_value=capture):
-            stream = detector.predict(uri, mode="native", stream=True, workers=0, verbose=False)
-            self.assertEqual(next(stream)[0].size, (8, 6))
+            stream = detector.predict(uri, native=True, stream=True, workers=0, prefetch=0, verbose=False)
+            self.assertEqual(next(stream).shape, (6, 8, 3))
             stream.close()
         capture.release.assert_called_once()
         with patch("cv2.VideoCapture") as open_capture:
-            with self.assertRaisesRegex(NotImplementedError, "cannot use this source"):
+            with self.assertRaisesRegex(ValueError, "Removed predict"):
                 detector.predict(uri, mode="raw", verbose=False)
             with self.assertRaisesRegex(ValueError, "stream=True"):
                 detector.predict(uri, verbose=False)
-            with self.assertRaisesRegex(NotImplementedError, "backend streaming"):
-                detector.predict(uri, mode="raw", stream=True, verbose=False)
         open_capture.assert_not_called()

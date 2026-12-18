@@ -95,7 +95,8 @@ class YOLOWorldDetect(Detector):
         if list(self.model.names.values()) != classes:
             self.model.set_classes(classes)
 
-        predictions = self.model.predict(source=images, **options)
+        source = list(images) if isinstance(images, tuple) else images
+        predictions = self.model.predict(source=source, **options)
 
         return self.output_hook(
             images,

@@ -40,9 +40,13 @@ def _torch_model_device_dtype(model: Any) -> tuple[Any, Any]:
     return torch.device(dev), dtype
 
 
-def _images(images):
-    """Validate image-only native inputs without invoking Media or preprocessing."""
+def _images(images, *, target_color: str = "RGB"):
+    """Validate materialized native inputs and convert to ``target_color`` ('RGB' or 'BGR')."""
     from PIL import Image
+
+    target = target_color.upper()
+    if target not in ("RGB", "BGR"):
+        raise ValueError("target_color must be 'RGB' or 'BGR'")
 
     if isinstance(images, np.ndarray) and images.ndim == 4:
         images = list(images)
@@ -58,23 +62,38 @@ def _images(images):
             raise TypeError("Input hooks accept materialized PIL images or NumPy arrays only")
 
         if isinstance(image, Image.Image):
-            image = image if image.mode == "RGB" else image.convert("RGB")
+            rgb = image if image.mode == "RGB" else image.convert("RGB")
+            if target == "BGR":
+                image = np.ascontiguousarray(np.asarray(rgb)[..., ::-1])
+            else:
+                image = rgb
         else:
             if image.dtype not in (np.uint8, np.float32):
                 raise TypeError("Image input arrays must be uint8 or float32")
+            if image.ndim == 2 or (image.ndim == 3 and image.shape[-1] == 1):
+                gray = image if image.ndim == 2 else image[..., 0]
+                image = np.repeat(gray[..., None], 3, axis=-1)
+                result.append(np.ascontiguousarray(image))
+                continue
             if image.ndim != 3 or image.shape[-1] not in (3, 4) or min(image.shape) <= 0:
-                raise ValueError("Image inputs must be nonempty RGB/RGBA HWC arrays")
+                raise ValueError("Image inputs must be nonempty HWC arrays with 1, 3, or 4 channels")
 
             source_color = getattr(image, "_color_space", None) or (
-                "RGBA" if image.shape[-1] == 4 else "RGB"
+                "BGRA" if image.shape[-1] == 4 else "BGR"
             )
             if source_color in ("BGR", "BGRA"):
-                image = np.ascontiguousarray(image[..., [2, 1, 0]])
+                if target == "RGB":
+                    image = np.ascontiguousarray(image[..., [2, 1, 0]])
+                else:
+                    image = np.ascontiguousarray(image[..., :3])
             elif source_color in ("RGB", "RGBA"):
-                image = image[..., :3]
+                if target == "BGR":
+                    image = np.ascontiguousarray(image[..., [2, 1, 0]])
+                else:
+                    image = image[..., :3]
             else:
                 raise ValueError(
-                    "Native image inputs must use RGB/RGBA or explicitly tagged BGR/BGRA"
+                    "Native image inputs must use BGR/BGRA, RGB/RGBA, or GRAY"
                 )
 
         result.append(image)
@@ -240,12 +259,9 @@ class Detectron2Input:
 
         device, dtype = _torch_model_device_dtype(model)
         records = []
-        for image in _images(images):
-            pixels = np.asarray(image)
+        for image in _images(images, target_color=self.input_format):
+            pixels = np.array(np.asarray(image), copy=True, order="C")
             height, width = pixels.shape[:2]
-            if self.input_format == "BGR":
-                pixels = pixels[..., ::-1]
-            pixels = np.array(pixels, copy=True, order="C")
             if hasattr(self.processor, "get_transform"):
                 pixels = self.processor.get_transform(pixels).apply_image(pixels)
             else:
@@ -292,8 +308,8 @@ class MMDetectionInput:
 
     def __call__(self, images, *, text=None, custom_entities=False):
         records = []
-        for index, image in enumerate(_images(images)):
-            data = {"img": np.ascontiguousarray(np.asarray(image)[..., ::-1]), "img_id": index}
+        for index, image in enumerate(_images(images, target_color="BGR")):
+            data = {"img": np.ascontiguousarray(np.asarray(image)), "img_id": index}
             if text is not None:
                 data.update(text=text, custom_entities=custom_entities)
             record = self.processor(data)

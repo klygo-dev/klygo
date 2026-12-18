@@ -237,8 +237,10 @@ class TestNativeImageInputs(unittest.TestCase):
         record = hook([original], model=torch.nn.Linear(1, 1).double())[0]
         self.assertEqual(tuple(record["image"].shape), (3, 2, 3))
         self.assertEqual((record["height"], record["width"]), (4, 6))
-        self.assertEqual(record["image"][:, 1, 1].tolist(), [3, 2, 1])
+        self.assertEqual(record["image"][:, 1, 1].tolist(), [1, 2, 3])
         np.testing.assert_array_equal(original[0, 0], [1, 2, 3])
+        pil_record = hook([Image.new("RGB", (6, 4), (1, 2, 3))], model=torch.nn.Linear(1, 1).double())[0]
+        self.assertEqual(pil_record["image"][:, 1, 1].tolist(), [3, 2, 1])
         with self.assertRaises(TypeError):
             Detectron2Input(processor=None)
 
@@ -473,7 +475,7 @@ class TestNativeFailFast(unittest.TestCase):
         with self.assertRaisesRegex(
             NotImplementedError, "packed=True requires materialized"
         ):
-            det.predict("nonexistent_video.mp4", mode="native", packed=True)
+            det.predict("nonexistent_video.mp4", native=True, packed=True)
         self.assertFalse(det.called)
 
 
