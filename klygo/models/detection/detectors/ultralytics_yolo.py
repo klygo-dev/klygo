@@ -5,6 +5,7 @@ from typing import Any, Dict
 try:
     import torch
     from ultralytics import YOLO
+    from ultralytics.cfg import DEFAULT_CFG_DICT as _ULTRALYTICS_CFG
 
     try:
         from ultralytics import RTDETR
@@ -15,6 +16,8 @@ except ImportError as exc:
         "YOLO requires the Ultralytics model extra. "
         "Install it using 'pip install \"klygo[ultralytics]\"'."
     ) from exc
+
+_ULTRALYTICS_USES_QUANTIZE = "quantize" in _ULTRALYTICS_CFG
 
 from klygo import utils
 from klygo.models.detection.base import Detector
@@ -72,11 +75,11 @@ class YOLODetect(Detector):
             self.predict_options["device"] = device
 
         dtype_opt = str(dtype or "").lower().replace("torch.", "")
-        if "half" not in self.predict_options:
-            if dtype_opt == "float16":
+        if dtype_opt == "float16" and "half" not in self.predict_options and "quantize" not in self.predict_options:
+            if _ULTRALYTICS_USES_QUANTIZE:
+                self.predict_options["quantize"] = 16
+            else:
                 self.predict_options["half"] = True
-            elif dtype_opt == "float32":
-                self.predict_options["half"] = False
 
         # 4. Initialize hooks once.
         self.prompt_hook = ClassPrompt()

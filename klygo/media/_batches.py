@@ -110,21 +110,12 @@ def _prepare_one(
     frame_index = getattr(source, "frame_index", None) if isinstance(source, LazyImage) else None
     try:
         if isinstance(source, LazyImage):
-            orig_size = source._preprocessing_original_size
-            if orig_size is None:
-                if predecoded is not None:
-                    orig_size = (int(predecoded.shape[1]), int(predecoded.shape[0]))
-                elif not source._preprocessing_ops and not source._instructions:
-                    s = source.size
-                    orig_size = s if s != (0, 0) else None
-                else:
-                    s = source.original().size
-                    orig_size = s if s != (0, 0) else None
-
             if not source._instructions and not source._preprocessing_ops:
                 arr = predecoded if predecoded is not None else source._load_array(cache=False)
-                if orig_size is None:
-                    orig_size = (int(arr.shape[1]), int(arr.shape[0]))
+                size = (int(arr.shape[1]), int(arr.shape[0]))
+                if source._cached_size is None:
+                    source._cached_size = size
+                orig_size = source._preprocessing_original_size or size
                 if format == "pil":
                     out = _pil(arr, color)
                 else:
@@ -133,11 +124,19 @@ def _prepare_one(
                     position=position,
                     frame_index=frame_index,
                     original_size=orig_size,
-                    processed_size=(int(arr.shape[1]), int(arr.shape[0])),
+                    processed_size=size,
                     trace=(),
                     processed_pixels=None,
                 )
                 return out, rec
+
+            orig_size = source._preprocessing_original_size
+            if orig_size is None:
+                if predecoded is not None:
+                    orig_size = (int(predecoded.shape[1]), int(predecoded.shape[0]))
+                else:
+                    s = source.original().size
+                    orig_size = s if s != (0, 0) else None
 
             # Execute on an isolated clone so duplicate proxies with random ops
             # never overwrite each other's trace or cached dimensions.
@@ -195,6 +194,28 @@ def _prepare_one(
         if hasattr(exc, "add_note"):
             exc.add_note(f"klygo.media.batches failed at position={position}, frame_index={frame_index}")
         raise
+
+
+def _prepare_chunk(
+    sources: Sequence[Any],
+    positions: Sequence[int],
+    predecoded: Sequence[Optional[np.ndarray]],
+    *,
+    format: str,
+    color: Optional[str],
+    contiguous: bool,
+) -> List[Tuple[Any, _BatchRecord]]:
+    return [
+        _prepare_one(
+            src,
+            pos,
+            format=format,
+            color=color,
+            contiguous=contiguous,
+            predecoded=dec,
+        )
+        for src, pos, dec in zip(sources, positions, predecoded)
+    ]
 
 
 def _stack_items(items: List[np.ndarray]) -> np.ndarray:
@@ -431,35 +452,48 @@ class MediaBatches:
                 records.append(rec)
         return self._build_batch(sources, items, records)
 
-    def _produce_one_batch(self) -> Optional[Tuple[List[Any], List[Any]]]:
+    def _submit_part_chunks(
+        self,
+        sources: List[Any],
+        positions: List[int],
+        predecoded: List[Optional[np.ndarray]],
+    ) -> Optional[List[Future[List[Tuple[Any, _BatchRecord]]]]]:
+        n = len(sources)
+        if self._worker_pool is None or n <= 1 or self.workers <= 1:
+            return None
+        if all(self._can_direct_bgr(s, d) for s, d in zip(sources, predecoded)):
+            return None
+        num_chunks = min(self.workers, n)
+        chunk_size = (n + num_chunks - 1) // num_chunks
+        futures: List[Future[List[Tuple[Any, _BatchRecord]]]] = []
+        for start in range(0, n, chunk_size):
+            if self._stopped.is_set():
+                return None
+            end = min(start + chunk_size, n)
+            futures.append(
+                self._worker_pool.submit(
+                    _prepare_chunk,
+                    sources[start:end],
+                    positions[start:end],
+                    predecoded[start:end],
+                    format=self.format,
+                    color=self.color,
+                    contiguous=self.contiguous,
+                )
+            )
+        return futures
+
+    def _produce_one_batch(self) -> Optional[Tuple[List[Any], Any, bool]]:
         pulled = self._pull_source_part()
         if pulled is None:
             return None
         sources, positions, predecoded = pulled
-        if self._worker_pool is None:
-            return sources, [self._prepare_part_sync(sources, positions, predecoded)]
-        futures: List[Future[Tuple[Any, _BatchRecord]]] = []
-        for src, pos, dec in zip(sources, positions, predecoded):
+        chunk_futures = self._submit_part_chunks(sources, positions, predecoded)
+        if chunk_futures is None:
             if self._stopped.is_set():
                 return None
-            if self._can_direct_bgr(src, dec):
-                ready: Future[Tuple[Any, _BatchRecord]] = Future()
-                size = (int(dec.shape[1]), int(dec.shape[0]))
-                ready.set_result((dec, _BatchRecord(pos, src.frame_index, size, size, (), None)))
-                futures.append(ready)
-            else:
-                futures.append(
-                    self._worker_pool.submit(
-                        _prepare_one,
-                        src,
-                        pos,
-                        format=self.format,
-                        color=self.color,
-                        contiguous=self.contiguous,
-                        predecoded=dec,
-                    )
-                )
-        return sources, futures
+            return sources, self._prepare_part_sync(sources, positions, predecoded), True
+        return sources, chunk_futures, False
 
     def __next__(self) -> MediaBatch:
         if self._closed or self._exhausted:
@@ -475,30 +509,15 @@ class MediaBatches:
                     self.close()
                     raise StopIteration
                 sources, positions, predecoded = pulled
-                if self._worker_pool is None:
+                chunk_futures = self._submit_part_chunks(sources, positions, predecoded)
+                if chunk_futures is None:
                     return self._prepare_part_sync(sources, positions, predecoded)
-                futures: List[Future[Tuple[Any, _BatchRecord]]] = []
-                for src, pos, dec in zip(sources, positions, predecoded):
-                    if self._can_direct_bgr(src, dec):
-                        ready: Future[Tuple[Any, _BatchRecord]] = Future()
-                        size = (int(dec.shape[1]), int(dec.shape[0]))
-                        ready.set_result((dec, _BatchRecord(pos, src.frame_index, size, size, (), None)))
-                        futures.append(ready)
-                    else:
-                        futures.append(
-                            self._worker_pool.submit(
-                                _prepare_one,
-                                src,
-                                pos,
-                                format=self.format,
-                                color=self.color,
-                                contiguous=self.contiguous,
-                                predecoded=dec,
-                            )
-                        )
-                results = [f.result() for f in futures]
-                items = [r[0] for r in results]
-                records = [r[1] for r in results]
+                items: List[Any] = []
+                records: List[_BatchRecord] = []
+                for future in chunk_futures:
+                    for item, rec in future.result():
+                        items.append(item)
+                        records.append(rec)
                 return self._build_batch(sources, items, records)
 
             if not self._pending:
@@ -516,13 +535,16 @@ class MediaBatches:
                 self.close()
                 raise StopIteration
 
-            sources, payload = submitted
-            if self._worker_pool is None:
-                batch_obj = payload[0]
+            sources, payload, is_ready = submitted
+            if is_ready:
+                batch_obj = payload
             else:
-                results = [f.result() for f in payload]
-                items = [r[0] for r in results]
-                records = [r[1] for r in results]
+                items = []
+                records = []
+                for future in payload:
+                    for item, rec in future.result():
+                        items.append(item)
+                        records.append(rec)
                 batch_obj = self._build_batch(sources, items, records)
 
             return batch_obj
