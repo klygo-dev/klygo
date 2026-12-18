@@ -54,3 +54,21 @@ Commit `27f9c3f` includes:
 | `1920×1080 [batch=32]` Klygo Managed | `3.104s` (329.9 FPS) | `2.980s` (343.6 FPS) | **`2.887s` (354.7 FPS)** |
 | `3840×2160 [batch=32]` Klygo Managed-Packed | `1.516s` (168.9 FPS) | `1.504s` (170.2 FPS) | **`1.512s` (169.3 FPS)** |
 | Ultralytics `'half'` deprecation warnings | 3,593 | **0** | **0** |
+
+---
+
+## Multi-Backend Comparison on NVIDIA L4 (`27f9c3f` / `9e4ec22`, `workers=8, prefetch=4`)
+
+| Model | Resolution (`N`, `B`) | Raw Upstream | Klygo Native (`w=8, p=4`) | Klygo Managed (`w=8, p=4`) | Parity |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`ultralytics/yolov8n`** (FP16) | `640×480` (1024, B=32) | `1.524s` (671.7 FPS) | `1.676s` (611.0 FPS, **91.0%**) | `1.787s` (573.0 FPS, **85.3%**) | 4688 vs 4704 *(FP16)* |
+| **`ultralytics/yolov8n`** (FP16) | `1920×1080` (1024, B=32) | `2.738s` (374.1 FPS) | `3.043s` *(breakdown: **2.587s = 100.0%**)* | **`2.887s`** (354.7 FPS, **94.8%**) | 3944 vs 3936 *(FP16)* |
+| **`ultralytics/yolov8n`** (FP16) | `3840×2160` (256, B=32) | `1.779s` (143.9 FPS) | **`1.568s`** (163.2 FPS, **113.4%**) | **`1.528s`** (167.5 FPS, **116.4%**) | 994 vs 992 *(FP16)* |
+| **`ultralytics/yolo11n`** (FP16) | `640×480` (1024, B=32) | `1.634s` (626.7 FPS) | `1.744s` (587.1 FPS, **93.7%**) | `1.859s` (550.9 FPS, **87.9%**) | 5000 vs 5024 *(FP16)* |
+| **`ultralytics/yolo11n`** (FP16) | `1920×1080` (1024, B=32) | `2.882s` (355.4 FPS) | `3.146s` (325.5 FPS, **91.6%**) | **`2.798s`** (366.0 FPS, **103.0%**) | 4208 vs 4192 *(FP16)* |
+| **`ultralytics/yolov8s-worldv2`** (FP16) | `640×480` (1024, B=32) | `2.590s` (395.3 FPS) | `2.749s` (372.5 FPS, **94.2%**) | `2.851s` (359.2 FPS, **90.9%**) | **PASS (1992)** |
+| **`ultralytics/yolov8s-worldv2`** (FP16) | `1920×1080` (1024, B=32) | `3.377s` (303.3 FPS) | `3.885s` (263.6 FPS, **86.9%**) | `3.563s` (287.4 FPS, **94.8%**) | **PASS (1784)** |
+| **`torchvision/faster-rcnn-mobilenet-v3`** (FP32) | `640×480` (256, B=16) | `5.101s` (50.2 FPS) | **`4.508s`** (56.8 FPS, **113.1%**) | **`4.598s`** (55.7 FPS, **110.9%**) | **PASS Native (1408)** |
+| **`torchvision/faster-rcnn-mobilenet-v3`** (FP32) | `1920×1080` (256, B=16) | `9.896s` (25.9 FPS) | **`6.485s`** (39.5 FPS, **152.6%**) | **`6.521s`** (39.3 FPS, **151.8%**) | **PASS Native (1398)** |
+| **`huggingface/detr-resnet-50`** (FP16) | `640×480` (256, B=16) | `23.800s` (10.8 FPS) | **`23.124s`** (11.1 FPS, **102.9%**) | **`22.974s`** (11.1 FPS, **103.6%**) | **PASS (3006)** |
+| **`huggingface/detr-resnet-50`** (FP16) | `1920×1080` (256, B=16) | `33.517s` (7.6 FPS) | **`30.646s`** (8.4 FPS, **109.4%**) | **`30.897s`** (8.3 FPS, **108.5%**) | **PASS (2850)** |

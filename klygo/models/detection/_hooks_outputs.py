@@ -104,7 +104,8 @@ class BaseOutputHook:
         "encoder_last_hidden_state_vision", "encoder_last_hidden_state_text",
         "enc_outputs_class", "enc_outputs_coord_logits", "enc_outputs_coord",
         "enc_topk_bboxes", "enc_topk_logits", "pred_corners", "ref_points",
-        "pre_bboxes", "pre_logits",
+        "initial_reference_points", "pre_bboxes", "pre_logits",
+        "input_ids", "attention_mask", "token_type_ids",
         "encoder_logits", "encoder_pred_boxes", "detection_multiclass_scores",
         "detection_anchor_indices",
     })
