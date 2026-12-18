@@ -69,3 +69,18 @@ Commits included in this optimization pass:
 | `1920×1080 [batch=32]` Klygo Managed | `3.104s` (329.9 FPS) | `2.980s` (343.6 FPS) | **`2.887s` (354.7 FPS)** |
 | `3840×2160 [batch=32]` Klygo Managed-Packed | `1.516s` (168.9 FPS) | `1.504s` (170.2 FPS) | **`1.512s` (169.3 FPS)** |
 | Ultralytics `'half'` deprecation warnings | 3,593 | **0** | **0** |
+
+---
+
+## 4. Video Streaming Benchmark (`stream=True`, 300-Frame MP4, NVIDIA L4, FP16)
+
+| Model | Resolution (`B`) | Raw Ultralytics (`stream=True`) | Klygo Native (`stream=True, w=4, p=2`) | Klygo Managed (`stream=True, w=4, p=2`) | TTFF (Raw / Native / Managed) | P95 Latency (Raw / Native / Managed) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`ultralytics/yolov8n`** | `640×480` (B=1) | `4.057s` (73.9 FPS) | **`2.736s`** (109.7 FPS, **148.3%**) | **`2.970s`** (101.0 FPS, **136.6%**) | `16.2 / 22.7 / 19.7 ms` | `9.54 / 9.51 / 10.34 ms` |
+| **`ultralytics/yolov8n`** | `640×480` (B=16) | `0.599s` (500.5 FPS) | **`0.601s`** (499.4 FPS, **99.8%**) | **`0.621s`** (483.0 FPS, **96.5%**) | `49.6 / 52.3 / 52.2 ms` | `29.78 / 29.56 / 31.51 ms` |
+| **`ultralytics/yolov8n`** | `1920×1080` (B=1) | `3.112s` (96.4 FPS) | `3.220s` (93.2 FPS, **96.6%**) | `3.584s` (83.7 FPS, **86.8%**) | `31.0 / 35.8 / 35.0 ms` | `10.82 / 13.48 / 14.92 ms` |
+| **`ultralytics/yolov8n`** | `1920×1080` (B=16) | `0.955s` (314.1 FPS) | **`0.971s`** (309.0 FPS, **98.4%**) | **`0.968s`** (309.8 FPS, **98.6%**) | `136.5 / 131.0 / 141.2 ms` | `41.48 / 42.30 / 42.34 ms` |
+| **`ultralytics/yolov8s-worldv2`** | `640×480` (B=1) | `3.584s` (83.7 FPS) | **`3.677s`** (81.6 FPS, **97.5%**) | **`3.749s`** (80.0 FPS, **95.6%**) | `20.7 / 23.0 / 24.1 ms` | `12.84 / 12.92 / 13.14 ms` |
+| **`ultralytics/yolov8s-worldv2`** | `640×480` (B=16) | `0.706s` (425.2 FPS) | **`0.716s`** (419.0 FPS, **98.5%**) | **`0.749s`** (400.6 FPS, **94.2%**) | `53.5 / 60.1 / 61.7 ms` | `35.61 / 36.18 / 38.23 ms` |
+| **`ultralytics/yolov8s-worldv2`** | `1920×1080` (B=1) | `3.988s` (75.2 FPS) | **`4.033s`** (74.4 FPS, **98.9%**) | **`4.278s`** (70.1 FPS, **93.2%**) | `36.7 / 39.4 / 39.4 ms` | `14.29 / 13.96 / 17.03 ms` |
+| **`ultralytics/yolov8s-worldv2`** | `1920×1080` (B=16) | `1.081s` (277.6 FPS) | **`1.047s`** (286.7 FPS, **103.3%**) | **`1.118s`** (268.2 FPS, **96.6%**) | `134.6 / 139.3 / 147.6 ms` | `48.18 / 47.77 / 49.82 ms` |
