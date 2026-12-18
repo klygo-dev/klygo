@@ -258,6 +258,167 @@ class TestMediaInferenceRefactor(unittest.TestCase):
                 self.assertEqual(len(after), 1)
             cap.release.assert_called()
 
+    def test_close_before_first_next(self):
+        det = _StubDetector()
+        img = np.zeros((12, 16, 3), dtype=np.uint8)
+        for native_flag in (False, True):
+            with self.subTest(native=native_flag):
+                stream = det.predict(img, stream=True, native=native_flag, verbose=False)
+                stream.close()
+                stream.close()  # idempotent
+                after = det.predict(img, verbose=False)
+                self.assertEqual(len(after), 1)
+
+    def test_split_mismatched_logits_and_field_tuple(self):
+        from klygo.models.detection._hooks_outputs import BaseOutputHook
+
+        hook = BaseOutputHook()
+        mismatched = {
+            "pred_boxes": np.zeros((2, 3, 4), dtype=np.float32),
+            "logits": np.zeros((1, 3, 6), dtype=np.float32),
+        }
+        with self.assertRaisesRegex(UnsupportedInference, "logits"):
+            hook.split_native(mismatched, 2)
+
+        field_tuple = (
+            np.zeros((2, 3, 4), dtype=np.float32),
+            np.zeros((2, 3), dtype=np.float32),
+        )
+        with self.assertRaisesRegex(UnsupportedInference, "ambiguous field tuple"):
+            hook.split_native(field_tuple, 2)
+
+    def test_sampled_indices_in_memory(self):
+        images = [np.full((8, 8, 3), i, np.uint8) for i in range(7)]
+        for stream in (False, True):
+            with self.subTest(stream=stream):
+                det = _StubDetector()
+                out = det.predict(
+                    images,
+                    start=1,
+                    stop=6,
+                    sample_rate=2,
+                    max_frames=2,
+                    stream=stream,
+                    batch=2,
+                    verbose=False,
+                )
+                items = list(out)
+                self.assertEqual([r.frame_index for r in items], [1, 3])
+                self.assertEqual([int(arr[0, 0, 0]) for arr in det.seen_arrays], [1, 3])
+
+    def test_borrowed_frames_locked_options(self):
+        det = _StubDetector()
+        imgs = [np.zeros((8, 8, 3), dtype=np.uint8) for _ in range(3)]
+        locked = {
+            "stream": False,
+            "indexed": False,
+            "recursive": False,
+            "start": 0,
+            "stop": None,
+            "sample_rate": 1,
+            "max_frames": None,
+            "buffer_size": 0,
+            "overflow": "block",
+            "timeout": None,
+        }
+        with media.load(imgs) as frames:
+            for key, val in locked.items():
+                with self.subTest(option=key):
+                    with self.assertRaises(InvalidConfigError):
+                        det.predict(frames, verbose=False, **{key: val})
+
+    def test_prompt_snapshot_and_reset(self):
+        det = _StubDetector()
+        img = np.zeros((12, 16, 3), dtype=np.uint8)
+        r1 = det.predict(img, prompt=["obj"], verbose=False)
+        self.assertEqual(r1[0].metadata["prompt"], ["obj"])
+        r2 = det.predict(img, verbose=False)  # omitted prompt reuses saved prompt
+        self.assertEqual(r2[0].metadata["prompt"], ["obj"])
+        r3 = det.predict(img, prompt=None, verbose=False)  # explicit None resets
+        self.assertIsNone(r3[0].metadata["prompt"])
+        # predict_native compatibility alias delegates to native=True
+        nat = det.predict_native(img, verbose=False)
+        self.assertIsInstance(nat, list)
+        self.assertEqual(len(nat), 1)
+
+    def test_input_contract_after_init(self):
+        from klygo.models.detection._hooks_inputs import ImageBatchInput
+
+        class _LateHookDetector(_StubDetector):
+            def __init__(self):
+                super().__init__(input_cfg={"color": "rgb"})
+                self.input_hook = ImageBatchInput()
+
+        det = _LateHookDetector()
+        with self.assertRaisesRegex(InvalidConfigError, "_LateHookDetector"):
+            det.predict(np.zeros((8, 8, 3), dtype=np.uint8), verbose=False)
+
+    def test_restore_duplicate_source(self):
+        src = media.LazyImage(np.arange(16 * 16 * 3, dtype=np.uint8).reshape(16, 16, 3))
+        cropped = p.random_crop((8, 8))(src)
+        det = _StubDetector()
+        packed = det.predict([cropped, cropped], packed=True, batch=2, workers=0, prefetch=0, verbose=False)
+        self.assertEqual(len(packed), 2)
+        packed.restore(index=0)
+        self.assertTrue(packed[0].is_restored)
+        self.assertFalse(packed[1].is_restored)
+        self.assertEqual(packed[0].image_size, (16, 16))
+        self.assertEqual(packed[1].image_size, (8, 8))
+
+    def test_blocked_capture_shutdown(self):
+        import threading
+
+        release_evt = threading.Event()
+
+        def blocking_read():
+            release_evt.wait(timeout=0.5)
+            return False, None
+
+        cap = MagicMock()
+        cap.isOpened.return_value = True
+        cap.get.side_effect = lambda prop: 30.0 if prop == cv.CAP_PROP_FPS else 0.0
+        cap.read.side_effect = blocking_read
+        cap.release.side_effect = lambda: release_evt.set()
+
+        with patch("cv2.VideoCapture", return_value=cap):
+            with media.load(0, stream=True, buffer_size=2, timeout=0.05) as frames:
+                with self.assertRaises(TimeoutError):
+                    next(iter(frames))
+        cap.release.assert_called()
+
+    def test_benchmark_public_predict_kwargs(self):
+        from klygo.models._benchmark import _cases
+
+        det = _StubDetector()
+        called_kwargs = []
+        orig_predict = det.predict
+
+        def spy_predict(source, **kwargs):
+            called_kwargs.append(dict(kwargs))
+            return orig_predict(source, **kwargs)
+
+        det.predict = spy_predict
+        imgs = [Image.new("RGB", (16, 16), (20, 40, 200)) for _ in range(3)]
+        vid = self._make_video(frames_count=6, size=(32, 24))
+        for name, action, expected, skip in _cases(
+            det,
+            imgs,
+            vid,
+            self.root,
+            {},
+            input_root=self.root,
+            video_count=6,
+            stream=True,
+            packed=False,
+            mode=("managed", "native"),
+        ):
+            if name in ("modes/managed/s0p0", "modes/native/s0p0", "sampling/stride_2", "cleanup/early_stream_close"):
+                action()
+        self.assertTrue(len(called_kwargs) >= 4)
+        for kw in called_kwargs:
+            self.assertNotIn("mode", kw)
+            self.assertNotIn("vid_stride", kw)
+
 
 if __name__ == "__main__":
     unittest.main()

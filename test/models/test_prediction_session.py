@@ -70,8 +70,10 @@ class TestPredictionSession(unittest.TestCase):
         self.assertEqual(detector.names, {0: "person", 2: "car"})
         detector.predict(self.images, prompt=None, verbose=False)
         self.assertEqual(detector.names, {0: "person", 2: "car"})
-        raw = detector.predict(self.images, prompt=2, mode="native", batch=3, verbose=False)
-        self.assertIs(raw, detector.last_output)
+        raw = detector.predict(self.images, prompt=2, native=True, batch=3, verbose=False)
+        self.assertEqual(raw, detector.last_output)
+        for item, expected in zip(raw, detector.last_output):
+            self.assertIs(item, expected)
         self.assertEqual(detector.names, {0: "person", 2: "car"})
         with self.assertRaises(ValueError):
             detector.predict(self.images, prompt="unknown", verbose=False)
@@ -94,7 +96,7 @@ class TestPredictionSession(unittest.TestCase):
 
     def test_in_memory_native_prediction_uses_and_closes_session(self):
         detector = SessionDetector()
-        result = detector.predict(self.images, mode="native", batch=3, verbose=False)
+        result = detector.predict(self.images, native=True, batch=3, verbose=False)
         self.assertEqual(len(result), 3)
         self.assertIsInstance(result, list)
         self.assertEqual(result, [{"boxes": []}, {"boxes": []}, {"boxes": []}])

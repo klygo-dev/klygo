@@ -332,7 +332,8 @@ class TestBenchmarkMedia(unittest.TestCase):
             cases = {c["id"]: c for c in report["cases"]}
             self.assertNotIn("modes/native_stream", cases)
             self.assertEqual(cases["modes/native/s1p0"]["status"], "PASS")
-            self.assertEqual(cases["modes/raw/s0p0"]["status"], "PASS")
+            self.assertEqual(cases["modes/managed/s0p0"]["status"], "PASS")
+            self.assertEqual(cases["modes/native/s0p0"]["status"], "PASS")
             self.assertEqual(cases["modes/native/s1p1"]["status"], "UNSUPPORTED")
 
     def test_compatibility_uses_default_inputs_when_source_and_video_omitted(self):

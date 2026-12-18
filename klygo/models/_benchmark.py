@@ -615,7 +615,7 @@ def _consume(
     result = None
     try:
         result = model.predict(source, verbose=False, **options)
-        if options.get("mode") in BACKEND_OUTPUT:
+        if options.get("native", False):
             from ._benchmark_adapters import complete_native
 
             if isinstance(result, Iterator):
@@ -623,16 +623,18 @@ def _consume(
                 for payload in result:
                     complete_native(payload)
                     consumed += 1
-                if (expected_count is not None and
-                        (options["mode"] == "native" or model.native_source)):
-                    batch = options.get("batch", 1) if options["mode"] == "native" else 1
-                    expected = (expected_count + batch - 1) // batch
-                    if consumed != expected:
-                        raise AssertionError(f"Expected {expected} native stream items, received {consumed}")
+                if expected_count is not None and consumed != expected_count:
+                    raise AssertionError(
+                        f"Expected {expected_count} flat native stream items, received {consumed}"
+                    )
                 return {
                     "native_type": f"{type(result).__module__}.{type(result).__name__}",
-                    "batches": consumed,
+                    "items": consumed,
                 }
+            if expected_count is not None and isinstance(result, list) and len(result) != expected_count:
+                raise AssertionError(
+                    f"Expected {expected_count} flat native items, received {len(result)}"
+                )
             complete_native(result)
             return {"native_type": f"{type(result).__module__}.{type(result).__name__}"}
         if not isinstance(result, Detections):
@@ -740,25 +742,14 @@ def _cases(
     stream_states = (False, True) if stream else (False,)
     packed_states = (False, True) if packed else (False,)
     for selected_mode, streaming, packing in itertools.product(mode, stream_states, packed_states):
-        controls = dict(mode=selected_mode, stream=streaming, packed=packing)
-        sample, count = (video, video_count) if streaming and (
-            selected_mode in {"managed", "native"} or model.native_source
-        ) else (images[:1], 1)
+        controls = dict(native=(selected_mode == "native"), stream=streaming, packed=packing)
+        sample, count = (video, video_count) if streaming else (images[:1], 1)
         yield (
             f"modes/{selected_mode}/s{int(streaming)}p{int(packing)}",
             lambda sample=sample, count=count, controls=controls: predict(sample, count, **controls),
             None,
             None,
         )
-
-    for invalid_mode in ("raw", "hybrid"):
-        if invalid_mode in mode:
-            yield (
-                f"state/{invalid_mode}_reader_options",
-                lambda invalid_mode=invalid_mode: predict(images[:1], mode=invalid_mode, workers=1),
-                (ValueError, f"unavailable in {invalid_mode} mode"),
-                None,
-            )
 
     image_count = len(images)
 
@@ -810,7 +801,7 @@ def _cases(
             folder = files.path(input_root) / "images"
             files.mkdir(folder)
             for index, image in enumerate(images):
-                image.save(folder / f"{index:04}.png")
+                media.save(folder / f"{index:04}.png", image)
             first = folder / "0000.png"
     if modules is None or "sources" in modules:
         yield "sources/pil", lambda: predict(images[0], 1), None, None
@@ -851,7 +842,7 @@ def _cases(
         images[:2], 2, prefetch=2
     ), None, None
     yield "sampling/stride_2", lambda: predict(
-        video, (video_count + 1) // 2, stream=stream, vid_stride=2
+        video, (video_count + 1) // 2, stream=stream, sample_rate=2
     ), None, None
     yield "sampling/max_frames_5", lambda: predict(
         video, min(5, video_count), stream=stream, max_frames=5
@@ -1002,8 +993,15 @@ def _cases(
         try:
             if sink is not None:
                 sink("preprocessing/resize_trace: running traced predict")
-            result = predict(source, 1)
-            if result["payload"][0]["image_size"] != list(images[0].size):
+            detections = model.predict(source, verbose=False, **options)
+            detections.restore()
+            frame0 = detections[0]
+            restored = {
+                "boxes": np.asarray(frame0.boxes, dtype=float).reshape(-1, 4).tolist(),
+                "labels": list(frame0.labels),
+                "image_size": list(frame0.image_size),
+            }
+            if restored["image_size"] != list(images[0].size):
                 raise AssertionError(
                     "Traced output did not restore the original image size"
                 )
@@ -1013,7 +1011,6 @@ def _cases(
             if sink is not None:
                 sink("preprocessing/resize_trace: running reference predict")
             reference = predict(resized, 1)["payload"][0]
-            restored = result["payload"][0]
             if reference["labels"] != restored["labels"]:
                 raise AssertionError("Trace restoration changed result labels")
             scale = np.array([images[0].width / 64, images[0].height / 64] * 2)
@@ -1026,7 +1023,7 @@ def _cases(
                 atol=0.01,
                 rtol=0,
             )
-            return result
+            return {"frames": len(detections), "restored": bool(frame0.is_restored)}
         finally:
             source.close()
 
@@ -1068,7 +1065,7 @@ def _cases(
             result.close()
         if "native" in mode:
             nat_stream = model.predict(
-                images[:2], mode="native", stream=True, verbose=False, **options
+                images[:2], native=True, stream=True, verbose=False, **options
             )
             try:
                 next(iter(nat_stream))

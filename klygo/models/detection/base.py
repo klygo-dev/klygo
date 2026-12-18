@@ -15,7 +15,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing, contextmanager, nullcontext
 from copy import copy
 from threading import Event
-from typing import Any, Dict, List, Optional, Sequence, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
 import PIL.Image
 
@@ -38,6 +38,71 @@ __all__ = ["Detector"]
 
 _UNSET = object()
 _CACHED_MODULES: Optional[tuple[Any, Any, Any, Any]] = None
+
+
+class _PredictionStream:
+    """Session-owning stream iterator that releases locks even if closed before first next()."""
+
+    def __init__(
+        self,
+        detector: Any,
+        token: object,
+        images: Any,
+        owned_source: bool,
+        generator_factory: Callable[[], Any],
+    ) -> None:
+        self._detector = detector
+        self._token = token
+        self._images = images
+        self._owned_source = owned_source
+        self._factory = generator_factory
+        self._gen: Any = None
+        self._closed = False
+
+    def __iter__(self) -> "_PredictionStream":
+        return self
+
+    def __enter__(self) -> "_PredictionStream":
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        self.close()
+
+    def __next__(self) -> Any:
+        if self._closed:
+            raise StopIteration
+        if self._gen is None:
+            self._gen = self._factory()
+        try:
+            return next(self._gen)
+        except StopIteration:
+            self.close()
+            raise
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self) -> None:
+        """Idempotently stop streaming, release the detector lock, and close owned sources."""
+        if self._closed:
+            return
+        self._closed = True
+        gen, self._gen = self._gen, None
+        try:
+            if gen is not None:
+                try:
+                    gen.close()
+                except Exception:
+                    pass
+        finally:
+            try:
+                if self._owned_source:
+                    close_fn = getattr(self._images, "close", None)
+                    if callable(close_fn):
+                        close_fn()
+            finally:
+                if self._detector._active_stream is self._token:
+                    self._detector._active_stream = None
 
 
 def _runtime_modules():
@@ -337,6 +402,14 @@ class Detector(BaseModel):
         self._input_config = validate_input_metadata(self.metadata)
         self._active_stream: Any = None
 
+    def _validate_input_contract(self, input_cfg: Dict[str, Any]) -> None:
+        """Ensure wrappers with an input_hook receive BGR at the Detector-to-hook boundary."""
+        if getattr(self, "input_hook", None) is not None and input_cfg.get("color", "bgr") != "bgr":
+            raise InvalidConfigError(
+                f"{type(self).__name__} defines an input_hook and requires 'bgr' at the Detector-to-hook boundary "
+                f"(got details.input.color={input_cfg.get('color')!r})"
+            )
+
     def _split_native_batch(self, payload: Any, expected_count: int) -> List[Any]:
         """Split one batch native payload into ``expected_count`` per-image items."""
         hook = getattr(self, "output_hook", None)
@@ -410,6 +483,7 @@ class Detector(BaseModel):
         effective_stream = execution["stream"]
         metadata, prompts = self._resolve_prediction(prompt, kwargs)
         input_cfg = validate_input_metadata(metadata)
+        self._validate_input_contract(input_cfg)
 
         from klygo import media
 
@@ -550,11 +624,14 @@ class Detector(BaseModel):
                     if callable(close_fn):
                         close_fn()
 
+        stream_obj = _PredictionStream(
+            self, token, images, owned_source, generate
+        )
         if native:
-            return generate()
+            return stream_obj
 
         result_stream = Detections(
-            generate(),
+            stream_obj,
             metadata={
                 "source_type": source_type,
                 "fps": getattr(images, "fps", 30.0),
@@ -568,15 +645,15 @@ class Detector(BaseModel):
     def predict_native(
         self,
         source: Any,
-        prompt: Any = None,
+        prompt: Any = _UNSET,
         *,
         metadata: Optional[Dict[str, Any]] = None,
         verbose: bool = True,
         **kwargs,
     ) -> Any:
-        """Compatibility alias for predict(source, mode="raw")."""
+        """Compatibility alias for ``predict(source, native=True, ...)``."""
         del metadata
-        return self.predict(source, prompt=prompt, mode="raw", verbose=verbose, **kwargs)
+        return self.predict(source, prompt=prompt, native=True, verbose=verbose, **kwargs)
 
     def _validate_backend_source(self, source, mode):
         if not backend_source_supported(source, paths=self.native_source):

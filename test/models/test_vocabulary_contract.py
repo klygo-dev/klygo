@@ -61,7 +61,12 @@ class VocabularyDetector(models.Detector):
             names = {}
         records = []
         for image in images:
-            found = labels if names else self.records[image.getpixel((0, 0))[0]]
+            pixel_id = (
+                image.getpixel((0, 0))[0]
+                if hasattr(image, "getpixel")
+                else int(image[0, 0, 2])
+            )
+            found = labels if names else self.records[pixel_id]
             records.append(
                 {
                     "boxes": [[1, 1, 5, 5]] * len(found),

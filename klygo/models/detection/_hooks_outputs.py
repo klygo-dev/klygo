@@ -103,18 +103,47 @@ class BaseOutputHook:
 
         if expected_count <= 0:
             return []
+        if isinstance(predictions, tuple):
+            # Guard against treating a field-tuple like (boxes[N,...], scores[N,...])
+            # as N per-image entries when len(tuple) happens to equal expected_count.
+            if (
+                expected_count > 1
+                and len(predictions) == expected_count
+                and all(
+                    hasattr(el, "shape") and len(el.shape) >= 2 and int(el.shape[0]) == expected_count
+                    for el in predictions
+                )
+            ):
+                raise UnsupportedInference(
+                    f"{type(self).__name__}: ambiguous field tuple of length {len(predictions)} "
+                    f"with batch-shaped tensors for expected_count={expected_count}; "
+                    "declare explicit split_native() semantics on the output hook"
+                )
         if isinstance(predictions, (list, tuple)):
             if len(predictions) == expected_count:
                 return list(predictions)
             raise UnsupportedInference(
-                f"Native batch list length {len(predictions)} does not match image count {expected_count}"
+                f"{type(self).__name__}: native batch sequence length {len(predictions)} "
+                f"does not match expected image count {expected_count}"
             )
         if isinstance(predictions, Mapping):
             batch_keys = []
             for key, value in predictions.items():
-                if key in self._KNOWN_BATCH_KEYS and hasattr(value, "shape") and len(value.shape) >= 1 and int(value.shape[0]) == expected_count:
+                if key not in self._KNOWN_BATCH_KEYS or value is None:
+                    continue
+                if hasattr(value, "shape") and len(value.shape) >= 1:
+                    if int(value.shape[0]) != expected_count:
+                        raise UnsupportedInference(
+                            f"{type(self).__name__}: field {key!r} has shape {tuple(value.shape)}, "
+                            f"expected batch dimension {expected_count}"
+                        )
                     batch_keys.append(key)
-                elif key in self._KNOWN_BATCH_KEYS and isinstance(value, (list, tuple)) and len(value) == expected_count:
+                elif isinstance(value, (list, tuple)):
+                    if len(value) != expected_count:
+                        raise UnsupportedInference(
+                            f"{type(self).__name__}: field {key!r} has length {len(value)}, "
+                            f"expected batch size {expected_count}"
+                        )
                     batch_keys.append(key)
             if batch_keys:
                 items = []
@@ -127,7 +156,8 @@ class BaseOutputHook:
         if expected_count == 1 and not isinstance(predictions, Mapping):
             return [predictions]
         raise UnsupportedInference(
-            f"{type(self).__name__} cannot safely split native payload of type {type(predictions).__name__} for batch size {expected_count}"
+            f"{type(self).__name__} cannot safely split native payload of type {type(predictions).__name__} "
+            f"for batch size {expected_count}"
         )
 
     def format(self, predictions: Any, **kwargs: Any) -> list[dict[str, Any]]:

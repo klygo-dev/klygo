@@ -884,10 +884,21 @@ class MediaFrames:
                 try:
                     while self.max_frames is None or emitted < self.max_frames:
                         with cond:
-                            if not queue and not done["flag"]:
-                                waited = cond.wait(timeout=read_timeout)
-                                if not queue and not done["flag"] and read_timeout is not None and not waited:
-                                    raise TimeoutError(f"Timed out waiting for live capture frame after {read_timeout}s")
+                            deadline = (
+                                time.monotonic() + read_timeout
+                                if read_timeout is not None
+                                else None
+                            )
+                            while not queue and not done["flag"]:
+                                if deadline is not None:
+                                    remaining = deadline - time.monotonic()
+                                    if remaining <= 0:
+                                        raise TimeoutError(
+                                            f"Timed out waiting for live capture frame after {read_timeout}s"
+                                        )
+                                    cond.wait(timeout=remaining)
+                                else:
+                                    cond.wait()
                             if not queue:
                                 if done["error"] is not None:
                                     raise done["error"]
@@ -1199,11 +1210,18 @@ def _validate_source_controls(
         raise ValueError(f"overflow must be one of {sorted(_OVERFLOW_POLICIES)}")
     if overflow in ("drop_oldest", "drop_newest") and (not live or buffer_size <= 0):
         raise ValueError("drop_oldest and drop_newest overflow policies require a live capture source with buffer_size > 0")
-    if buffer_size > 0 and not stream:
-        raise ValueError("buffer_size > 0 requires stream=True")
+    if buffer_size > 0 and (not stream or not live):
+        raise ValueError("buffer_size > 0 requires a live capture source with stream=True")
     if timeout is not None:
-        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
-            raise ValueError("timeout must be None or a positive number of seconds")
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout <= 0
+        ):
+            raise ValueError("timeout must be None or a finite positive number of seconds")
+        if not live:
+            raise ValueError("timeout is only supported for live capture sources")
 
 
 def _select_indices(
@@ -1362,10 +1380,16 @@ def load(
         else:
             items = list(source) if isinstance(source, (list, tuple)) else [source]
         frames = []
-        for item in items:
+        for idx, item in enumerate(items):
             if not isinstance(item, (LazyImage, Image.Image, np.ndarray)):
                 raise TypeError("In-memory media must contain PIL images, NumPy arrays, or LazyImage frames")
-            frames.append(item if isinstance(item, LazyImage) else LazyImage(item))
+            if isinstance(item, LazyImage):
+                if item.frame_index is not None:
+                    frames.append(item)
+                else:
+                    frames.append(LazyImage(item, frame_index=idx))
+            else:
+                frames.append(LazyImage(item, frame_index=idx))
         if not stream:
             indices = _select_indices(len(frames), start=start, stop=stop, sample_rate=sample_rate, max_frames=max_frames)
             frames = [frames[i] for i in indices]
