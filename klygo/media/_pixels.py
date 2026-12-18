@@ -31,7 +31,7 @@ def _tag(array, color, trace=None):
 def _color(array):
     return getattr(array, "_color_space", None) or (
         "GRAY" if array.ndim == 2 or array.shape[-1] == 1
-        else "RGBA" if array.shape[-1] == 4 else "RGB"
+        else "BGRA" if array.shape[-1] == 4 else "BGR"
     )
 
 

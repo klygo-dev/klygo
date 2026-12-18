@@ -47,7 +47,7 @@ class TestCrossModules(unittest.TestCase):
         img_file = img_dir / "sample.png"
         Image.new("RGB", (30, 20), "green").save(img_file)
 
-        media_imgs = media.load(img_file, backend="pil")
+        media_imgs = media.load(img_file)
         assert len(media_imgs) == 1
         media_info = media.info(img_file)
         assert media_info["width"] == 30

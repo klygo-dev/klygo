@@ -36,19 +36,20 @@ class TestRefactorMedia(unittest.TestCase):
             media.load(images, stream=True, indexed=True)
 
     def test_opencv_rgb_roundtrip_and_save_preserve_alpha(self):
-        pixels = np.full((6, 9, 4), [240, 20, 5, 91], dtype=np.uint8)
+        pixels_bgra = np.full((6, 9, 4), [5, 20, 240, 91], dtype=np.uint8)
+        pixels_rgba = np.full((6, 9, 4), [240, 20, 5, 91], dtype=np.uint8)
         with tempfile.TemporaryDirectory() as temporary:
             path = files.path(temporary) / "rgba.png"
-            media.save(path, pixels)
-            np.testing.assert_array_equal(np.asarray(Image.open(path)), pixels)
-            lazy = media.load(path, backend="opencv")[0]
-            np.testing.assert_array_equal(lazy.to_array()[0, 0], pixels[0, 0, :3])
+            media.save(path, pixels_bgra)
+            np.testing.assert_array_equal(np.asarray(Image.open(path)), pixels_rgba)
+            lazy = media.load(path)[0]
+            np.testing.assert_array_equal(lazy.to_array()[0, 0], pixels_bgra[0, 0, :3])
             rgba = media.load(path)[0].to_array(color="rgba")
-            np.testing.assert_array_equal(rgba, pixels)
-        frame = media.load(pixels)[0]
+            np.testing.assert_array_equal(rgba, pixels_rgba)
+        frame = media.load(pixels_bgra)[0]
         bgra = frame.to_array(color="bgra")
         np.testing.assert_array_equal(bgra[0, 0], [5, 20, 240, 91])
-        np.testing.assert_array_equal(media.to_array(bgra, color="rgba"), pixels)
+        np.testing.assert_array_equal(media.to_array(bgra, color="rgba"), pixels_rgba)
 
     def test_float_pixels_are_not_quantized(self):
         pixels = np.full((3, 4, 3), 450.5, dtype=np.float32)
@@ -69,16 +70,17 @@ class TestRefactorMedia(unittest.TestCase):
             self.assertEqual(frame.to_array(color="bgr").shape, (3, 4, 3))
 
     def test_plot_formats_and_save_do_not_change_source(self):
-        pixels = np.full((20, 30, 3), [240, 20, 5], np.uint8)
-        frame = Detection([], source=pixels, image_size=(30, 20))
+        pixels_bgr = np.full((20, 30, 3), [5, 20, 240], np.uint8)
+        pixels_rgb = np.full((20, 30, 3), [240, 20, 5], np.uint8)
+        frame = Detection([], source=pixels_bgr, image_size=(30, 20))
         self.assertEqual(frame.plot().mode, "RGB")
-        np.testing.assert_array_equal(frame.plot(format="rgb"), pixels)
+        np.testing.assert_array_equal(frame.plot(format="rgb"), pixels_rgb)
         np.testing.assert_array_equal(frame.plot(format="bgr")[0, 0], [5, 20, 240])
         with tempfile.TemporaryDirectory() as temporary:
             path = files.path(temporary) / "plot.png"
             frame.save(path)
-            np.testing.assert_array_equal(np.asarray(Image.open(path)), pixels)
-        np.testing.assert_array_equal(pixels[0, 0], [240, 20, 5])
+            np.testing.assert_array_equal(np.asarray(Image.open(path)), pixels_rgb)
+        np.testing.assert_array_equal(pixels_bgr[0, 0], [5, 20, 240])
 
     def test_bgr_graphics_matches_rgb_render(self):
         rgb = np.full((80, 120, 3), [240, 20, 5], np.uint8)

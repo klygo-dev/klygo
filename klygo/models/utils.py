@@ -453,7 +453,6 @@ def resolve_images(
     step: int = 1,
     max_frames: Optional[int] = None,
     stream: bool = False,
-    pixel_backend: str = "pil",
     copy_pil: bool = True,
     indexed: Optional[bool] = None,
 ) -> Tuple[Union[List[PIL.Image.Image], Any], bool]:
@@ -472,7 +471,7 @@ def resolve_images(
         if not stream:
             raise ValueError("Video capture sources require stream=True")
         return media.load(
-            source, stream=True, backend=pixel_backend, sample_rate=step,
+            source, stream=True, sample_rate=step,
             max_frames=max_frames,
         ), False
     if isinstance(source, media.MediaFrames) and getattr(source, "_capture_source", None) is not None:
@@ -506,7 +505,7 @@ def resolve_images(
         source = list(source)
     if isinstance(source, (str, Path)):
         frames = media.load(
-            source, stream=stream, backend=pixel_backend,
+            source, stream=stream,
             indexed=(True if indexed is None else indexed) if not stream else False,
             sample_rate=step if stream else 1, max_frames=max_frames if stream else None,
         )

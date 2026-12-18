@@ -14,7 +14,6 @@ from klygo.models.detection import base
 
 class VideoSource:
     source_type = "video"
-    backend = "opencv"
 
     def __init__(self, frames):
         self.frames = frames
@@ -26,11 +25,10 @@ class VideoSource:
 class TestManagedPipeline(unittest.TestCase):
     def test_pil_video_keeps_source_and_conversion_workers(self):
         source = VideoSource(range(12))
-        source.backend = "pil"
         with patch.object(base, "_materialize_model_image", side_effect=lambda image, **kwargs: image), patch.object(
             base, "ThreadPoolExecutor", wraps=base.ThreadPoolExecutor
         ) as pool:
-            batches = list(base._prepared_batches(source, 4, 1, 1, input_format="bgr"))
+            batches = list(base._prepared_batches(source, 4, 1, 1, input_format="pil"))
         self.assertEqual([image for part, _ in batches for image in part], list(range(12)))
         self.assertEqual(pool.call_count, 2)
 
@@ -104,7 +102,7 @@ class TestManagedPipeline(unittest.TestCase):
         def source():
             try:
                 for index in range(100):
-                    yield media.LazyImage("unused.mp4", backend="opencv", frame_index=index, reader=reader)
+                    yield media.LazyImage("unused.mp4", frame_index=index, reader=reader)
             finally:
                 closed.set()
 
@@ -150,7 +148,7 @@ class TestManagedPipeline(unittest.TestCase):
 
         reader = Reader()
         images = [preprocessing.resize((10, 6))(
-            media.LazyImage("unused.mp4", backend="opencv", frame_index=i, reader=reader)
+            media.LazyImage("unused.mp4", frame_index=i, reader=reader)
         ) for i in range(8)]
         batches = list(base._prepared_batches(VideoSource(images), 4, 1, 1, input_format="bgr"))
         pixels = [image for _, part in batches for image in part]
@@ -167,9 +165,10 @@ class TestManagedPipeline(unittest.TestCase):
                 image.path = "input.png"
                 resolved, _ = utils.resolve_images([image], stream=stream)
                 result = list(resolved)[0]
-                self.assertEqual(base._materialize_model_image(result).mode, "RGB")
+                materialized = base._materialize_model_image(result)
+                self.assertEqual(materialized.mode, "RGB")
                 self.assertEqual(str(result.path), "input.png")
-                self.assertEqual(result.getpixel((0, 0)), (42, 42, 42))
+                self.assertEqual(materialized.getpixel((0, 0)), (42, 42, 42))
 
     def test_default_prefetch_prepares_next_batch_during_inference(self):
         second_started = Event()
@@ -300,7 +299,7 @@ class TestManagedPipeline(unittest.TestCase):
                     return np.full((12, 20, 3), index * 10, dtype=np.uint8)
 
             reader = Reader()
-            originals = [media.LazyImage(path, backend="opencv", frame_index=i, reader=reader) for i in range(8)]
+            originals = [media.LazyImage(path, frame_index=i, reader=reader) for i in range(8)]
             images = [preprocessing.resize((10, 6))(image) for image in originals]
             batches = list(base._prepared_batches(images, 3, 4, 2, input_format="bgr"))
             self.assertEqual([index for index, _ in reads], list(range(8)))
@@ -312,7 +311,7 @@ class TestManagedPipeline(unittest.TestCase):
             self.assertTrue(all(not image.is_loaded for image in images))
 
     def test_video_preparation_keeps_existing_pixel_cache(self):
-        image = media.LazyImage("unused.mp4", backend="opencv", frame_index=0)
+        image = media.LazyImage("unused.mp4", frame_index=0)
         pixels = np.zeros((12, 20, 3), dtype=np.uint8)
         image._image = pixels
         batches = list(base._prepared_batches([image], 1, 2, 1, input_format="bgr"))
@@ -441,8 +440,8 @@ class TestManagedPipeline(unittest.TestCase):
         with patch.object(base, "ThreadPoolExecutor", side_effect=AssertionError("pool spawned")):
             batches = list(base._prepared_batches(resolved, 2, 1, 1, input_format="bgr"))
         self.assertEqual(len(batches), 1)
-        self.assertIs(batches[0][0][0]._source_pixels, images[0])
-        self.assertIs(batches[0][0][1]._source_pixels, images[2])
+        np.testing.assert_array_equal(batches[0][0][0].to_array(color="rgb"), np.asarray(images[0]))
+        np.testing.assert_array_equal(batches[0][0][1].to_array(color="rgb"), np.asarray(images[2]))
 
     def test_native_stream_returns_raw_model_stream(self):
         from types import SimpleNamespace

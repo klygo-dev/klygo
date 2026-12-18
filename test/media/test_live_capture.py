@@ -53,7 +53,7 @@ class TestLiveCapture(unittest.TestCase):
                 capture = self.capture(count=1)
                 with patch("cv2.VideoCapture", return_value=capture) as open_capture:
                     frames = media.iter_frames(source)
-                    self.assertEqual(next(frames).size, (8, 6))
+                    self.assertEqual(next(frames).shape, (6, 8, 3))
                     frames.close()
                 args = (source, cv2.CAP_GSTREAMER) if source.endswith("appsink") else (source,)
                 open_capture.assert_called_once_with(*args)

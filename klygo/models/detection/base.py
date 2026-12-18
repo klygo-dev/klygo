@@ -91,7 +91,7 @@ def _materialize_model_image(image: Any, input_format: str = "pil") -> Any:
         import numpy as np
         pixels = media.to_array(image, color=input_format)
         return np.ascontiguousarray(pixels) if input_format == "bgr" else pixels
-    return media.to_pil(image)
+    return media.to_pil(image, color="rgb")
 
 
 def _materialize_model_images(
@@ -186,7 +186,6 @@ def _prepared_batches(
         workers == 1
         and input_format == "bgr"
         and getattr(images, "source_type", None) == "video"
-        and getattr(images, "backend", None) == "opencv"
         and not source_prepares_pixels
     )
     executor = (
@@ -229,14 +228,13 @@ def _prepared_batches(
             if isinstance(image, media.LazyImage) and image.frame_index is not None:
                 # Only this producer touches video readers. Worker scheduling
                 # cannot reorder reads or cause backward seeks on shared readers.
-                decoded = image.load(cache=False)
+                decoded = image._load_array(cache=False)
                 if (
                     input_format == "bgr"
-                    and image.backend == "opencv"
                     and not image._instructions
                     and not image._preprocessing_ops
                 ):
-                    # Already in the backend's format: avoid another task,
+                    # Already in OpenCV BGR format: avoid another task,
                     # source proxy, and thread hand-off for this common case.
                     ready = Future()
                     ready.set_result(decoded)
@@ -397,13 +395,11 @@ class Detector(BaseModel):
         native = mode == "native"
         batch, workers, prefetch = (execution[key] for key in ("batch", "workers", "prefetch"))
         vid_stride, max_frames = execution["sample_rate"], execution["max_frames"]
-        pixel_backend = "opencv" if self.input_format == "bgr" else "pil"
         images, is_single = utils.resolve_images(
             source,
             step=vid_stride,
             max_frames=max_frames,
             stream=stream,
-            pixel_backend=pixel_backend,
             copy_pil=(self.input_format == "pil"),
             indexed=execution["indexed"],
         )
@@ -1038,8 +1034,7 @@ class Detector(BaseModel):
             )
 
         metadata, prompts = self._resolve_prediction(prompt, kwargs)
-        pixel_backend = "opencv" if self.input_format == "bgr" else "pil"
-        images, _ = utils.resolve_images(img, stream=False, pixel_backend=pixel_backend)
+        images, _ = utils.resolve_images(img, stream=False)
         if not images:
             raise ValueError("benchmark source must contain at least one image")
         runtime_backend, synchronize = utils._benchmark_runtime(self.model)
@@ -1231,7 +1226,7 @@ class Detector(BaseModel):
         original_size = getattr(image, "_preprocessing_original_size", None)
         if trace and is_lazy and image._capture_pixels is not None:
             final_image = media.LazyImage._from_capture(
-                image.url, image._capture_pixels, actual_idx, image.backend, image._capture_id
+                image.url, image._capture_pixels, actual_idx, image._capture_id
             )
         elif (
             trace

@@ -279,18 +279,17 @@ class LazyImage(Image.Image):
     def __init__(
         self,
         path: Union[str, Path, "LazyImage", None],
-        backend: str = "pil",
         crop_box: Optional[Tuple[int, int, int, int]] = None,
         frame_index: Optional[int] = None,
         reader: Optional[VideoReader] = None,
     ) -> None:
         self._im = None
-        self._image: Optional[Union[Image.Image, np.ndarray]] = None
+        self._image: Optional[np.ndarray] = None
         self._capture_pixels: Optional[np.ndarray] = None
         self._capture_id: Optional[str] = None
         self._memory_id = f"memory:{uuid.uuid4().hex}"
         self._source_pixels = None
-        self._source_color = "BGR" if backend == "opencv" else "RGB"
+        self._source_color = "BGR"
         self._processed_cache: Optional[Any] = None
         self._cached_size: Optional[Tuple[int, int]] = None
         self._cached_mode: str = "RGB"
@@ -302,7 +301,6 @@ class LazyImage(Image.Image):
         if isinstance(path, LazyImage):
             self._path = path.path
             self._url = path.url
-            self.backend = path.backend
             self.frame_index = path.frame_index if frame_index is None else frame_index
             self.reader = path.reader if reader is None else reader
             self._capture_pixels = path._capture_pixels
@@ -337,24 +335,22 @@ class LazyImage(Image.Image):
                 self._cached_size = (normalized.shape[1], normalized.shape[0])
             self._path = files.path(origin) if isinstance(origin, (str, os.PathLike)) else None
             self._url = str(self._path) if self._path is not None else ""
-            self.backend = backend.lower()
             self.frame_index = frame_index
             self.reader = reader
             self._crop_box = crop_box
-            self._cached_mode = "L" if self._source_color == "GRAY" else self._source_color
+            self._cached_mode = "L" if self._source_color == "GRAY" else ("RGBA" if self._source_color in ("RGBA", "BGRA") else "RGB")
         else:
             if path is not None and not isinstance(path, (str, os.PathLike)):
                 raise TypeError("Image source must be a path, PIL image, NumPy array, or LazyImage")
             self._path = files.resolve(path) if path is not None else None
             self._url = str(self._path) if self._path is not None else ""
-            self.backend = backend.lower()
             self.frame_index = frame_index
             self.reader = reader
             self._crop_box = tuple(int(x) for x in crop_box) if crop_box is not None else None
 
     @classmethod
-    def _from_capture(cls, source, frame, frame_index, backend, capture_id):
-        image = cls(None, backend=backend, frame_index=frame_index)
+    def _from_capture(cls, source, frame, frame_index, capture_id):
+        image = cls(None, frame_index=frame_index)
         image._url = str(source)
         image._capture_pixels = frame
         image._capture_id = capture_id
@@ -455,12 +451,9 @@ class LazyImage(Image.Image):
                 self._cached_mode = "L" if src_color == "GRAY" else ("RGBA" if src_color in ("RGBA", "BGRA") else "RGB")
         return result
 
-    def load(self, cache: bool = True) -> Union[Image.Image, np.ndarray]:
-        """Materialize image or video frame pixels into RAM (NumPy core with PIL compatibility bridge)."""
-        arr = self._load_array(cache=cache)
-        if self.backend == "opencv" or arr.dtype != np.uint8:
-            return arr
-        return _pil(arr)
+    def load(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed compatibility method; call to_array() or to_pil() instead."""
+        raise AttributeError("LazyImage.load() was removed; use to_array() or to_pil() instead")
 
     def unload(self) -> None:
         """Release pixel memory and revert proxy to unloaded state."""
@@ -473,9 +466,9 @@ class LazyImage(Image.Image):
         return self._image is not None
 
     @property
-    def image(self) -> Union[Image.Image, np.ndarray]:
-        """Access or assign underlying pixel image data."""
-        return self.load()
+    def image(self) -> np.ndarray:
+        """Access or assign underlying NumPy pixel image data."""
+        return self._load_array(cache=True)
 
     @image.setter
     def image(self, value: Union[Image.Image, np.ndarray, "LazyImage"]) -> None:
@@ -483,7 +476,7 @@ class LazyImage(Image.Image):
         if isinstance(value, LazyImage):
             cloned = LazyImage(value)
             self.__dict__.update(cloned.__dict__)
-            self._image = value.load(cache=False)
+            self._image = value._load_array(cache=False)
         elif isinstance(value, Image.Image):
             normalized = _from_pil(value)
             self._source_pixels = normalized
@@ -606,8 +599,8 @@ class LazyImage(Image.Image):
             return value if cache and value.mode == target else value.convert(target)
         return _pil(value, color)
 
-    def to_array(self, cache: bool = False, *, color: str = "rgb") -> np.ndarray:
-        """Materialize the requested RGB/BGR/RGBA/BGRA/GRAY channel order without mutating cache."""
+    def to_array(self, cache: bool = False, *, color: str = "bgr") -> np.ndarray:
+        """Materialize the requested BGR/RGB/BGRA/RGBA/GRAY channel order without mutating cache."""
         value = self._execute_preprocessing(cache=cache)
         if isinstance(value, Image.Image):
             value = _from_pil(value)
@@ -628,7 +621,7 @@ class LazyImage(Image.Image):
             from klygo.preprocessing.core import execute_pipeline
 
             trace: List[Dict[str, Any]] = []
-            compat_pil = self.backend == "pil" and self._source_pixels is None
+            compat_pil = self._source_pixels is None
             result, trace = execute_pipeline(
                 result,
                 self._preprocessing_ops,
@@ -676,7 +669,6 @@ class LazyImage(Image.Image):
             return crop(box)(self)
         return LazyImage(
             self,
-            backend=self.backend,
             crop_box=box,
             frame_index=self.frame_index,
             reader=self.reader,
@@ -725,11 +717,39 @@ class LazyImage(Image.Image):
         raise AttributeError("__array_interface__")
 
     def __getattr__(self, name: str) -> Any:
-        """Forward attribute and method lookups to the materialized image."""
+        """Forward PIL attribute and method lookups to the materialized PIL image."""
         if name in {"__array_interface__", "__array_struct__"}:
             raise AttributeError(name)
-        loaded = self.load()
+        loaded = self.to_pil()
         return getattr(loaded, name)
+
+    def tobytes(self, *args: Any, **kwargs: Any) -> bytes:
+        """Return raw pixel bytes without going through PIL.Image.load()."""
+        if args or kwargs:
+            return self.to_pil().tobytes(*args, **kwargs)
+        return self.to_array().tobytes()
+
+    def __eq__(self, other: object) -> bool:
+        if self is other:
+            return True
+        if isinstance(other, LazyImage):
+            if (
+                self.path is not None
+                and self.path == other.path
+                and self.frame_index == other.frame_index
+                and self.crop_box == other.crop_box
+                and not self._instructions
+                and not other._instructions
+                and not self._preprocessing_ops
+                and not other._preprocessing_ops
+                and self._source_pixels is None
+                and other._source_pixels is None
+            ):
+                return True
+            return np.array_equal(self.to_array(), other.to_array())
+        if isinstance(other, Image.Image):
+            return self.to_pil() == other
+        return False
 
     def __fspath__(self) -> str:
         if self.path is None:

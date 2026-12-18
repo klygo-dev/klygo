@@ -115,14 +115,27 @@ def run_suite(label: str, data_root: Path, repeats: int = 3):
                 n += 1
             return n
 
+    def workload_d():
+        from klygo.models.detection.base import _prepared_batches
+
+        with media.load(video_path, stream=True) as frames:
+            n = 0
+            for _part, prepared in _prepared_batches(frames, batch=8, workers=2, prefetch=2, input_format="bgr"):
+                for arr in prepared:
+                    assert arr.shape == (720, 1280, 3)
+                    n += 1
+            return n
+
     pil_a = _count_pil_calls(workload_a)
     pil_c = _count_pil_calls(workload_c)
+    pil_d = _count_pil_calls(workload_d)
 
     results = {
         "label": label,
         "workload_a_images_720p": {**_bench(workload_a, warmup=1, repeats=repeats), "pil_calls": pil_a},
         "workload_b_cached_multiview": _bench(workload_b, warmup=1, repeats=repeats),
         "workload_c_video_stream_720p": {**_bench(workload_c, warmup=1, repeats=repeats), "pil_calls": pil_c},
+        "workload_d_prepared_batches_video_bgr": {**_bench(workload_d, warmup=1, repeats=repeats), "pil_calls": pil_d},
     }
     return results
 

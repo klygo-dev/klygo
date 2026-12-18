@@ -14,7 +14,7 @@ class TestSaveSize(unittest.TestCase):
             root = files.path(directory)
             first = Image.new("RGB", (80, 40), "red")
             second = np.zeros((80, 40, 3), dtype=np.uint8)
-            second[:, :, 2] = 255
+            second[:, :, 0] = 255
             original = first.tobytes(), second.copy()
             self.assertIsNone(media.save_images(root, iter([first, second]), extension="png", size=(64, 64)))
             for index in (1, 2):
@@ -44,7 +44,7 @@ class TestSaveSize(unittest.TestCase):
             info = media.info(output)
             self.assertEqual((info["size"], info["frame_count"]), ((64, 64), 2))
             with media.load(output, stream=True) as decoded:
-                arrays = [media.to_array(image) for image in decoded]
+                arrays = [media.to_array(image, color="rgb") for image in decoded]
             for array in arrays:
                 np.testing.assert_allclose(array[0, 0], (114, 114, 114), atol=5)
             self.assertGreater(int(arrays[0][32, 32, 0]), int(arrays[0][32, 32, 2]) + 100)
@@ -104,7 +104,7 @@ class TestSaveSize(unittest.TestCase):
                 destination = root / f"annotated-{packed}"
                 self.assertIsNone(results.save_images(destination, extension="png", size=(80, 80)))
                 with media.load(destination / "frame_000001.png") as decoded:
-                    actual = media.to_array(decoded[0])
+                    actual = media.to_array(decoded[0], color="rgb")
                 expected = preprocessing.letterbox((80, 80))(graphics.draw(results[0].image, results[0]))
                 np.testing.assert_array_equal(actual, np.asarray(expected))
                 self.assertIsNone(results.save_video(root / f"annotated-{packed}.avi", size=(80, 80), fourcc="MJPG"))

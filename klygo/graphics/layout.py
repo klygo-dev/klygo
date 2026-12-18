@@ -95,6 +95,8 @@ def cell(
 
 def _to_pil(source: Any) -> Image.Image:
     """Convert any supported image/detection/figure source into an RGB PIL Image."""
+    if hasattr(source, "to_pil"):
+        return source.to_pil(cache=False, color="rgb")
     if isinstance(source, Image.Image):
         return source.convert("RGB")
     if isinstance(source, np.ndarray):

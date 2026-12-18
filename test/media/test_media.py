@@ -85,7 +85,7 @@ class TestMedia(unittest.TestCase):
         assert isinstance(copied, media.MediaFrames)
         assert copied.source_path == frames.source_path
 
-        frames[0].load()
+        frames[0].to_array(cache=True)
         assert frames.loaded_count == 1
         frames.unload()
         assert frames.loaded_count == 0

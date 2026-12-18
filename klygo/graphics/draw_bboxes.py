@@ -523,7 +523,10 @@ def draw(
     canvas_rgb, is_np, alpha_channel, _ = _normalize_image(image)
     if not norm_boxes:
         result = _restore_output(canvas_rgb, is_np, alpha_channel)
-        return _convert(result, source_color) if is_np else result
+        if not is_np:
+            return result
+        rendered_color = "RGBA" if result.ndim == 3 and result.shape[-1] == 4 else "RGB"
+        return _convert(result, source_color, rendered_color)
 
     h_img, w_img = canvas_rgb.shape[:2]
     actual_lw = int(line_width or thickness or kwargs.get("width") or max(round(min(w_img, h_img) * 0.0035), 2))
@@ -569,4 +572,7 @@ def draw(
         )
 
     result = _restore_output(rendered_rgb, is_np, alpha_channel)
-    return _convert(result, source_color) if is_np else result
+    if not is_np:
+        return result
+    rendered_color = "RGBA" if result.ndim == 3 and result.shape[-1] == 4 else "RGB"
+    return _convert(result, source_color, rendered_color)

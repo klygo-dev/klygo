@@ -246,6 +246,23 @@ class TestWave1NumPyPixelFoundation(unittest.TestCase):
         self.assertTrue(all(issubclass(t, Image.Image) for t in pil_det.seen_types))
         self.assertTrue(all(issubclass(t, np.ndarray) for t in np_det.seen_types))
 
+    def test_no_backend_no_frame_load_and_bgr_default(self):
+        path = self.root / "bgr_default.png"
+        Image.new("RGB", (16, 12), (240, 20, 5)).save(path)
+
+        with self.assertRaises(TypeError):
+            media.load(path, backend="pil")
+        with self.assertRaises(TypeError):
+            media.LazyImage(path, backend="opencv")
+
+        frame = media.load(path)[0]
+        with self.assertRaisesRegex(AttributeError, "removed"):
+            frame.load()
+
+        default_arr = frame.to_array()
+        np.testing.assert_array_equal(default_arr[0, 0], [5, 20, 240])
+        np.testing.assert_array_equal(frame.to_array(color="rgb")[0, 0], [240, 20, 5])
+
 
 if __name__ == "__main__":
     unittest.main()

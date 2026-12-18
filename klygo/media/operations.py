@@ -55,8 +55,6 @@ class MediaFrames:
         Maximum frames to yield.
     recursive : bool, default=False
         Traverse subdirectories for images.
-    backend : str, default='pil'
-        Pixel backend, either 'pil' or 'opencv'.
     verbose : bool, default=False
         Show progress output.
     stream : bool, default=True
@@ -72,7 +70,7 @@ class MediaFrames:
     FileNotFoundError
         The source does not exist.
     ValueError
-        Invalid backend or source format.
+        Invalid source format.
     """
 
     is_stream: bool = True
@@ -89,7 +87,6 @@ class MediaFrames:
         sample_rate: int = 1,
         max_frames: Optional[int] = None,
         recursive: bool = False,
-        backend: str = "pil",
         verbose: bool = False,
         stream: bool = False,
         indexed: bool = False,
@@ -104,7 +101,6 @@ class MediaFrames:
             validate_type(source, (str, os.PathLike), "source")
         validate_count(sample_rate, "sample_rate")
         validate_type(recursive, bool, "recursive")
-        validate_type(backend, str, "backend")
         validate_type(verbose, bool, "verbose")
         validate_type(stream, bool, "stream")
         validate_type(indexed, bool, "indexed")
@@ -112,10 +108,6 @@ class MediaFrames:
             raise ValueError("stream and indexed modes are mutually exclusive")
         if max_frames is not None:
             validate_count(max_frames, "max_frames")
-
-        backend = backend.lower()
-        if backend not in ("pil", "opencv"):
-            raise ValueError("backend must be 'pil' or 'opencv'")
 
         path = None if live else files.path(source)
         if not live and not files.exists(path):
@@ -128,7 +120,6 @@ class MediaFrames:
         self.sample_rate = sample_rate
         self.max_frames = max_frames
         self.recursive = recursive
-        self.backend = backend
         self.verbose = verbose
         self.is_stream = True
         self.is_indexed = False
@@ -241,7 +232,6 @@ class MediaFrames:
         width: Optional[int] = None,
         height: Optional[int] = None,
         source_type: str = "folder",
-        backend: str = "pil",
         reader: Optional[VideoReader] = None,
     ) -> "MediaFrames":
         """Build path-backed indexed storage without creating frame proxies."""
@@ -254,7 +244,6 @@ class MediaFrames:
         instance.width = width
         instance.height = height
         instance.source_type = source_type
-        instance.backend = backend
         instance.reader = reader
         instance.is_stream = False
         instance.is_indexed = True
@@ -291,12 +280,11 @@ class MediaFrames:
         elif self.source_type == "video":
             proxy = LazyImage(
                 self.path,
-                backend=self.backend,
                 frame_index=int(entry),
                 reader=self.reader,
             )
         else:
-            proxy = LazyImage(entry, backend=self.backend)
+            proxy = LazyImage(entry)
         for operation in self._preprocessing_ops:
             proxy = operation(proxy)
         self._indexed_cache[key] = proxy
@@ -402,7 +390,6 @@ class MediaFrames:
                     width=self.width,
                     height=self.height,
                     source_type=self.source_type,
-                    backend=self.backend,
                     reader=self.reader,
                 )
                 result._preprocessing_ops = list(self._preprocessing_ops)
@@ -829,7 +816,7 @@ class MediaFrames:
                         break
                     self.width = self.width or reader.width
                     self.height = self.height or reader.height
-                    prepared = prepare(LazyImage._from_capture(capture, frame, frame_index, self.backend, capture_id))
+                    prepared = prepare(LazyImage._from_capture(capture, frame, frame_index, capture_id))
                     if prepared is not None:
                         emitted += 1
                         yield prepared
@@ -852,7 +839,6 @@ class MediaFrames:
 
                     lazy_image = LazyImage(
                         self.path,
-                        backend=self.backend,
                         frame_index=frame_index,
                         reader=reader,
                     )
@@ -895,7 +881,7 @@ class MediaFrames:
                 continue
             if self.max_frames is not None and emitted >= self.max_frames:
                 break
-            prepared = prepare(LazyImage(path, backend=self.backend))
+            prepared = prepare(LazyImage(path))
             if prepared is not None:
                 yield prepared
                 emitted += 1
@@ -1062,7 +1048,6 @@ where = compose.where
 
 def _read_video_frames(
     path: Path,
-    backend: str = "pil",
     verbose: bool = False,
 ) -> MediaFrames:
     reader = VideoReader(path)
@@ -1074,7 +1059,6 @@ def _read_video_frames(
     lazy_frames = [
         LazyImage(
             path,
-            backend=backend,
             frame_index=i,
             reader=reader,
         )
@@ -1119,7 +1103,6 @@ def _find_image_paths(root: Path, *, recursive: bool = False) -> List[Path]:
 def load(
     source: Union[int, str, os.PathLike[str]],
     recursive: bool = False,
-    backend: str = "pil",
     verbose: bool = False,
     *,
     stream: bool = False,
@@ -1140,8 +1123,6 @@ def load(
         backends. Their frame count is unknown.
     recursive : bool, default=False
         Search subdirectories when ``source`` is a directory.
-    backend : str, default='pil'
-        Pixel backend, either ``'pil'`` or ``'opencv'``.
     verbose : bool, default=False
         Enable progress output where supported.
     stream : bool, default=False
@@ -1168,7 +1149,7 @@ def load(
     FileNotFoundError
         If ``source`` does not exist.
     ValueError
-        If the source or backend is unsupported, or streaming options are
+        If the source is unsupported, or streaming options are
         invalid or supplied without ``stream=True``.
 
     Examples
@@ -1185,9 +1166,6 @@ def load(
     if isinstance(source, (MediaFrames, LazyImage, Image.Image, np.ndarray, list, tuple)):
         validate_type(stream, bool, "stream")
         validate_type(indexed, bool, "indexed")
-        validate_type(backend, str, "backend")
-        if backend.lower() not in ("pil", "opencv"):
-            raise ValueError("backend must be 'pil' or 'opencv'")
         if stream and indexed:
             raise ValueError("stream and indexed modes are mutually exclusive")
         if not stream and (sample_rate != 1 or max_frames is not None):
@@ -1223,7 +1201,6 @@ def load(
     if not live:
         validate_type(source, (str, os.PathLike), "source")
     validate_type(recursive, bool, "recursive")
-    validate_type(backend, str, "backend")
     validate_type(verbose, bool, "verbose")
     validate_type(stream, bool, "stream")
     validate_type(indexed, bool, "indexed")
@@ -1240,15 +1217,10 @@ def load(
             sample_rate=sample_rate,
             max_frames=max_frames,
             recursive=recursive,
-            backend=backend,
             verbose=verbose,
         )
     if sample_rate != 1 or max_frames is not None:
         raise ValueError("sample_rate and max_frames require stream=True")
-
-    backend = backend.lower()
-    if backend not in ("pil", "opencv"):
-        raise ValueError("backend must be 'pil' or 'opencv'")
 
     p = files.path(source)
     if not files.exists(p):
@@ -1272,10 +1244,9 @@ def load(
                     width=reader.width,
                     height=reader.height,
                     source_type="video",
-                    backend=backend,
                     reader=reader,
                 )
-            return _read_video_frames(p, backend=backend, verbose=verbose)
+            return _read_video_frames(p, verbose=verbose)
         elif suf in IMAGE_SUFFIXES:
             image_paths = [p]
         elif suf == ".zip":
@@ -1299,7 +1270,6 @@ def load(
             image_paths,
             source_path=p,
             source_type=source_type,
-            backend=backend,
         )
         if temp_dir is not None:
             result._temp_dir = temp_dir
@@ -1307,7 +1277,7 @@ def load(
         return result
 
     # Lazy pixel loading: proxies are materialized while pixels remain deferred.
-    lazy_frames = [LazyImage(f, backend=backend) for f in image_paths]
+    lazy_frames = [LazyImage(f) for f in image_paths]
     if temp_dir is not None:
         for frame in lazy_frames:
             frame._temp_dir = temp_dir
@@ -1706,23 +1676,23 @@ def save_video(
         raise ValueError("frames iterable is empty")
 
     def _video_frame(value: Any, expected: Optional[Tuple[int, int]] = None) -> np.ndarray:
-        array = np.asarray(to_array(value))
+        array = np.asarray(to_array(value, color="bgr"))
         if array.ndim == 2:
-            array = cv.cvtColor(array, cv.COLOR_GRAY2RGB)
+            array = cv.cvtColor(array, cv.COLOR_GRAY2BGR)
         elif array.ndim == 3 and array.shape[2] == 1:
-            array = cv.cvtColor(array[..., 0], cv.COLOR_GRAY2RGB)
+            array = cv.cvtColor(array[..., 0], cv.COLOR_GRAY2BGR)
         elif array.ndim == 3 and array.shape[2] == 4:
-            array = cv.cvtColor(array, cv.COLOR_RGBA2RGB)
+            array = cv.cvtColor(array, cv.COLOR_BGRA2BGR)
         elif array.ndim != 3 or array.shape[2] != 3:
             raise ValueError("video frames must have one, three, or four channels")
         if array.dtype != np.uint8:
             raise TypeError("video frames must use uint8 pixels")
         if letterbox is not None:
-            array = np.asarray(letterbox(Image.fromarray(array)))
+            array = np.asarray(letterbox(_tag(array, "BGR")))
         current = int(array.shape[1]), int(array.shape[0])
         if expected is not None and current != expected:
             raise ValueError(f"all video frames must have size {expected}; received {current}")
-        return np.ascontiguousarray(cv.cvtColor(array, cv.COLOR_RGB2BGR))
+        return np.ascontiguousarray(array)
 
     first_bgr = _video_frame(first_frame)
     height, width = first_bgr.shape[:2]
@@ -1851,50 +1821,43 @@ def iter_frames(
     source: Union[int, str, Path],
     sample_rate: int = 1,
     recursive: bool = False,
-    backend: str = "pil",
     verbose: bool = False,
-) -> Generator[Union[Image.Image, np.ndarray], None, None]:
+) -> Generator[Union[np.ndarray, LazyImage], None, None]:
     """Yield sampled frames from a video or image directory.
 
     Parameters
     ----------
     source : int, str or pathlib.Path
         Local media, a camera index, a video stream URL, or a GStreamer pipeline.
-sample_rate : int
+    sample_rate : int
         Yield every nth frame.
-recursive : bool
+    recursive : bool
         Traverse image subdirectories.
-backend : str
-        PIL or OpenCV pixel backend.
-verbose : bool
+    verbose : bool
         Show progress when true.
 
     Returns
     -------
     generator
-        Frames decoded as they are requested.
+        Frames decoded as OpenCV BGR NumPy arrays (video/capture) or lazy frames (images).
 
     Raises
     ------
     ValueError
         Sampling rate is below one.
-FileNotFoundError
+    FileNotFoundError
         Source is missing."""
     validate_count(sample_rate, "sample_rate")
 
     if _is_capture_source(source):
-        with load(source, stream=True, sample_rate=sample_rate, backend=backend, verbose=verbose) as frames:
+        with load(source, stream=True, sample_rate=sample_rate, verbose=verbose) as frames:
             for frame in frames:
-                yield frame.load(cache=False)
+                yield frame.to_array(cache=False)
         return
 
     p = files.path(source)
     if not files.exists(p):
         raise FileNotFoundError(f"source does not exist: {p}")
-
-    backend = backend.lower()
-    if backend not in ("pil", "opencv"):
-        raise ValueError("backend must be 'pil' or 'opencv'")
 
     if files.is_file(p) and files.extension(p).lower() in VIDEO_SUFFIXES:
         cap = cv.VideoCapture(str(p))
@@ -1910,16 +1873,13 @@ FileNotFoundError
                     if not ret:
                         break
                     if frame_idx % sample_rate == 0:
-                        if backend == "pil":
-                            yield Image.fromarray(cv.cvtColor(frame, cv.COLOR_BGR2RGB))
-                        else:
-                            yield frame
+                        yield frame
                     frame_idx += 1
                     pbar.update(1)
         finally:
             cap.release()
     else:
-        imgs = load(source, recursive=recursive, backend=backend, verbose=verbose)
+        imgs = load(source, recursive=recursive, verbose=verbose)
         for idx, img in enumerate(imgs):
             if idx % sample_rate == 0:
                 yield img
@@ -2030,15 +1990,15 @@ def info(path: Union[int, str, Path]) -> Dict[str, Any]:
 # 2. Format Conversions (to_array, to_pil)
 # =========================================================================
 
-def to_array(image: Any, *, color: str = "rgb") -> np.ndarray:
+def to_array(image: Any, *, color: str = "bgr") -> np.ndarray:
     """Convert a PIL, NumPy or lazy image to the requested channel order.
 
     Parameters
     ----------
     image : PIL.Image.Image, numpy.ndarray or LazyImage
-        Source pixels. External arrays default to RGB/RGBA.
-    color : str, default="rgb"
-        Output RGB, BGR, RGBA or BGRA channel order.
+        Source pixels. External NumPy arrays default to OpenCV BGR/BGRA.
+    color : str, default="bgr"
+        Output BGR, RGB, BGRA, RGBA or GRAY channel order.
 
     Returns
     -------

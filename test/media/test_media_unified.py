@@ -63,7 +63,7 @@ class TestMediaUnified(unittest.TestCase):
         self.assertIs(first, indexed[0])
         self.assertIsInstance(first, media.LazyImage)
         self.assertFalse(first.is_loaded)
-        first.load()
+        first.to_array(cache=True)
         self.assertEqual(indexed.loaded_count, 1)
         indexed.unload()
         self.assertEqual(indexed.loaded_count, 0)
@@ -325,11 +325,11 @@ class TestMediaUnified(unittest.TestCase):
 
         with media.load(zip_path, stream=False) as eager_zip:
             self.assertEqual(len(eager_zip), 5)
-            self.assertEqual(eager_zip[0].load().size, (32, 24))
+            self.assertEqual(eager_zip[0].to_array().shape, (24, 32, 3))
 
         with media.load(zip_path, indexed=True) as indexed_zip:
             self.assertEqual(len(indexed_zip), 5)
-            self.assertEqual(indexed_zip[2].load().size, (32, 24))
+            self.assertEqual(indexed_zip[2].to_array().shape, (24, 32, 3))
 
         with media.load(zip_path, stream=True) as stream_zip:
             self.assertTrue(stream_zip.is_stream)

@@ -219,7 +219,7 @@ def load(
 
         def _load_one(index: int) -> list[tuple[str, Detection]]:
             image_path, _, relative_image, _ = reference_pairs[index]
-            image = media.LazyImage(image_path, backend="pil").to_pil()
+            image = media.LazyImage(image_path).to_pil()
             original_path = files.path(unquote(files.as_posix(relative_image)))
             split = original_path.parts[0] if len(original_path.parts) > 1 else "raw"
             rel_posix = files.as_posix(original_path)
