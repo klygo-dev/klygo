@@ -85,10 +85,10 @@ class Detectron2FasterRCNNDetect(Detector):
 
         self.prompt_hook = ClassPrompt()
         self.output_hook = Detectron2Output()
+        self._base_post = dict(self.metadata["post"])
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run one model call and return native output or managed detection frames."""
-
         kwargs.pop("verbose", None)
         self.prompt_hook(prompt, names=self.names)
         inputs = self.input_hook(images, model=self.model)
@@ -96,10 +96,11 @@ class Detectron2FasterRCNNDetect(Detector):
         with self.input_hook.inference_context():
             predictions = self.model(inputs, **kwargs)
 
+        post = self.metadata["post"]
         return self.output_hook(
             images,
             predictions,
             native=native,
             names=self.names,
-            metadata=self.metadata["post"],
+            metadata=self._base_post if post == self._base_post else post,
         )

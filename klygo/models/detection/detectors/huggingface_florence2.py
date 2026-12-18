@@ -43,6 +43,7 @@ class Florence2Detect(Detector):
         self.input_hook = HuggingFaceTensorInput()
         self.prompt_hook = TaskPrompt()
         self.output_hook = ScorelessDetectionOutput()
+        self._device, self._dtype = self.input_hook.model_device_dtype(self.model)
 
     def forward(self, images, prompt=None, native: bool = False, **kwargs):
         """Generate once; return native output or parse managed box detections."""
@@ -66,10 +67,10 @@ class Florence2Detect(Detector):
             return_tensors="pt",
         )
 
-        device, dtype = self.input_hook.model_device_dtype(self.model)
+        device, dtype = self._device, self._dtype
         inputs = self.input_hook(inputs, device=device, dtype=dtype)
 
-        generation = {**self.metadata["generation"], **kwargs}
+        generation = {**self.metadata["generation"], **kwargs} if kwargs else self.metadata["generation"]
 
         with self.input_hook.inference_context(device, dtype):
             predictions = self.model.generate(**inputs, **generation)

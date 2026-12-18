@@ -116,6 +116,8 @@ class LocateAnythingDetect(Detector):
         self.input_hook = HuggingFaceTensorInput()
         self.prompt_hook = LocateAnythingPrompt()
         self.output_hook = LocateAnythingDetectionOutput()
+        self._device, self._dtype = self.input_hook.model_device_dtype(self.model)
+        self._base_generation = dict(self.metadata.get("generation", {}))
 
     def forward(
         self,
@@ -134,7 +136,12 @@ class LocateAnythingDetect(Detector):
                 "Locate Anything does not expose confidence thresholds or processor overrides"
             )
 
-        generation = {**self.metadata.get("generation", {}), **kwargs}
+        current_generation = self.metadata.get("generation", {})
+        generation = (
+            self._base_generation
+            if current_generation == self._base_generation and not kwargs
+            else {**current_generation, **kwargs}
+        )
         unknown_options = set(generation) - {
             "generation_mode",
             "max_new_tokens",
@@ -165,7 +172,7 @@ class LocateAnythingDetect(Detector):
             ):
                 raise ValueError(f"Invalid generation option {key}")
 
-        dev, dtype = self.input_hook.model_device_dtype(self.model)
+        dev, dtype = self._device, self._dtype
 
         raw_answers = []
         for image in images:

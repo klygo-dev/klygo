@@ -19,47 +19,39 @@ from klygo.models.detection.hooks import TextPrompt, UltralyticsDetectionOutput
 class YOLOWorldDetect(Detector):
     """Run an Ultralytics YOLO-World model with prompt-defined classes."""
 
-
     def __init__(self, metadata: Dict[str, Any], **kwargs) -> None:
         super().__init__(metadata=metadata, **kwargs)
 
-        options = self.metadata["model"]
-        weights = options.get("weights")
-
-        self.model = YOLOWorld(weights or self.model_id)
-        if options["device"] is not None or options["dtype"] is not None:
-            self.model.to(
-                device=options["device"],
-                dtype=(
-                    getattr(torch, options["dtype"].removeprefix("torch."))
-                    if isinstance(options["dtype"], str)
-                    else options["dtype"]
-                ),
-            )
-
-        # Store the checkpoint's actual defaults, including custom vocabularies.
-        defaults = list(options.get("default_classes", self.model.names.values()))
-        self._metadata["model"]["default_classes"] = defaults
-        self._settings["model"]["default_classes"] = list(defaults)
-        self.prompt_hook = TextPrompt(allow_none=True)
-        self.output_hook = UltralyticsDetectionOutput()
-
-    def forward(self, images, prompt=None, native: bool = False, **kwargs):
-        """Run YOLO-World and delegate output formatting/native passthrough to ``output_hook``."""
         model_options = self.metadata["model"]
         post_config = dict(self.metadata.get("post", {}))
 
-        names, classes = self.prompt_hook.prepare(
-            prompt, names=dict(enumerate(model_options["default_classes"]))
-        )
+        # 1. Load model once.
+        weights = model_options.get("weights")
+        self.model = YOLOWorld(weights or self.model_id)
 
-        if not classes:
-            raise ValueError("YOLO-World checkpoint has no default vocabulary; provide a prompt")
+        # 2. Normalize device and dtype once.
+        device = model_options.get("device")
+        dtype = model_options.get("dtype")
+        if device is not None or dtype is not None:
+            self.model.to(
+                device=device,
+                dtype=(
+                    getattr(torch, dtype.removeprefix("torch."))
+                    if isinstance(dtype, str)
+                    else dtype
+                ),
+            )
 
-        threshold = float(post_config.get("threshold", 0.25))
-        iou = float(post_config.get("iou", 0.7))
+        # 3. Cache default vocabulary and fixed prediction options.
+        defaults = list(model_options.get("default_classes", self.model.names.values()))
+        self._metadata["model"]["default_classes"] = defaults
+        self._settings["model"]["default_classes"] = list(defaults)
+        self._default_names = dict(enumerate(defaults))
+        self.threshold = float(post_config.get("threshold", 0.25))
+        self.iou = float(post_config.get("iou", 0.7))
+        self._base_post = post_config
 
-        options = {
+        self.predict_options: Dict[str, Any] = {
             **utils.exclude_keys(
                 model_options,
                 [
@@ -72,20 +64,48 @@ class YOLOWorldDetect(Detector):
                 ],
             ),
             **utils.exclude_keys(post_config, ["threshold", "iou", "conf"]),
-            "conf": threshold,
-            "iou": iou,
+            "conf": self.threshold,
+            "iou": self.iou,
             "verbose": False,
-            **kwargs,
         }
+        if "device" not in self.predict_options and device is not None:
+            self.predict_options["device"] = device
 
-        dtype_opt = str(model_options.get("dtype") or "").lower().replace("torch.", "")
-        if "device" not in options and model_options.get("device") is not None:
-            options["device"] = model_options["device"]
-        if "half" not in options:
+        dtype_opt = str(dtype or "").lower().replace("torch.", "")
+        if "half" not in self.predict_options:
             if dtype_opt == "float16":
-                options["half"] = True
+                self.predict_options["half"] = True
             elif dtype_opt == "float32":
-                options["half"] = False
+                self.predict_options["half"] = False
+
+        # 4. Initialize hooks once.
+        self.prompt_hook = TextPrompt(allow_none=True)
+        self.output_hook = UltralyticsDetectionOutput()
+
+    def forward(self, images, prompt=None, native: bool = False, **kwargs):
+        """Run YOLO-World and delegate output formatting/native passthrough to ``output_hook``."""
+        names, classes = self.prompt_hook.prepare(prompt, names=self._default_names)
+        if not classes:
+            raise ValueError("YOLO-World checkpoint has no default vocabulary; provide a prompt")
+
+        post_config = self.metadata.get("post", {})
+        if post_config == self._base_post and not kwargs:
+            options = self.predict_options
+            threshold = self.threshold
+            iou = self.iou
+        else:
+            options = dict(self.predict_options)
+            if post_config != self._base_post:
+                threshold = float(post_config.get("threshold", self.threshold))
+                iou = float(post_config.get("iou", self.iou))
+                options.update(utils.exclude_keys(post_config, ["threshold", "iou", "conf"]))
+                options["conf"] = threshold
+                options["iou"] = iou
+            else:
+                threshold = self.threshold
+                iou = self.iou
+            if kwargs:
+                options.update(kwargs)
 
         if list(self.model.names.values()) != classes:
             self.model.set_classes(classes)

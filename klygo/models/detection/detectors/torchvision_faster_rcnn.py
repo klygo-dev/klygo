@@ -124,11 +124,12 @@ class FasterRCNNDetect(Detector):
 
         self.input_hook = TorchvisionInput(processor=processor)
         self.output_hook = DetectionOutput()
+        self._base_post = dict(self.metadata.get("post", {}))
 
     def forward(self, images, prompt=None, native: bool = False, **kwargs):
         """Run Faster R-CNN and delegate output formatting/native passthrough to ``output_hook``."""
         kwargs.pop("verbose", None)
-        post_config = dict(self.metadata.get("post", {}))
+        post_config = self.metadata.get("post", {})
         self.prompt_hook(prompt, names=self.names)
 
         tensors = self.input_hook(images, model=self.model)
@@ -136,10 +137,11 @@ class FasterRCNNDetect(Detector):
         with self.input_hook.inference_context():
             predictions = self.model(tensors, **kwargs)
 
+        post = self._base_post if post_config == self._base_post else dict(post_config)
         return self.output_hook(
             images,
             predictions,
             native=native,
             names=self.names,
-            metadata={"prompt": prompt, **post_config},
+            metadata={"prompt": prompt, **post},
         )

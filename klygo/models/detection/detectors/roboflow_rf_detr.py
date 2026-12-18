@@ -86,6 +86,7 @@ class RFDETRDetect(Detector):
         self.input_hook = ImageBatchInput()
         self.prompt_hook = ClassPrompt()
         self.output_hook = SupervisionDetectionOutput()
+        self._base_post = dict(self.metadata["post"])
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Call the original RF-DETR predictor, including its processor/postprocessor."""
@@ -93,7 +94,8 @@ class RFDETRDetect(Detector):
         images = self.input_hook(images)
         kwargs.pop("verbose", None)
         self.prompt_hook(prompt, names=self.names)
-        options = {**self.metadata["post"], **kwargs}
+        post = self.metadata["post"]
+        options = {**post, **kwargs} if kwargs else post
 
         predictions = self.model.predict(images, **options)
 
@@ -103,5 +105,5 @@ class RFDETRDetect(Detector):
             native=native,
             names=self.names,
             background_id=self._background_id,
-            metadata={"prompt": prompt, **self.metadata["post"]},
+            metadata={"prompt": prompt, **post},
         )

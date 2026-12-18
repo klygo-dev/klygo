@@ -125,18 +125,21 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
         self.input_hook = TFDetectionInput(spec=spec, input_name=name, processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = TFDetectionOutput(label_offset=options["label_offset"])
+        self._device = self.metadata["model"]["device"]
+        self._base_post = dict(self.metadata["post"])
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Call the exported signature without altering its native output dictionary."""
         kwargs.pop("verbose", None)
         self.prompt_hook(prompt, names=self.names)
-        with self.input_hook.inference_context(device=self.metadata["model"]["device"]):
+        with self.input_hook.inference_context(device=self._device):
             inputs = self.input_hook(images)
             predictions = self.signature(**inputs, **kwargs)
+        post = self.metadata["post"]
         return self.output_hook(
             images,
             predictions,
             native=native,
             names=self.names,
-            metadata=self.metadata["post"],
+            metadata=self._base_post if post == self._base_post else post,
         )

@@ -94,21 +94,23 @@ class PaddlePPYOLOEDetect(Detector):
         )
         self.prompt_hook = ClassPrompt()
         self.output_hook = ConcatenatedDetectionOutput()
+        self._dtype = self.metadata["model"].get("dtype")
+        self._base_post = dict(self.metadata["post"])
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Call the Paddle Layer and pass its original bbox dictionary to the hook."""
-
         kwargs.pop("verbose", None)
         self.prompt_hook(prompt, names=self.names)
         inputs = self.input_hook(images, model=self.model)
 
-        with self.input_hook.inference_context(dtype=self.metadata["model"].get("dtype")):
+        with self.input_hook.inference_context(dtype=self._dtype):
             predictions = self.model(inputs, **kwargs)
 
+        post = self.metadata["post"]
         return self.output_hook(
             images,
             predictions,
             native=native,
             names=self.names,
-            metadata=self.metadata["post"],
+            metadata=self._base_post if post == self._base_post else post,
         )

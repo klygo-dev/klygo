@@ -122,18 +122,35 @@ class SuperGradientsYOLONASDetect(Detector):
         self.prompt_hook = ClassPrompt()
         self.output_hook = SuperGradientsDetectionOutput()
 
+        post_config = dict(self.metadata["post"])
+        self._base_post = post_config
+        self.threshold = post_config.get("threshold", 0.25)
+        self.predict_options: dict[str, Any] = {
+            **{k: v for k, v in post_config.items() if k != "threshold"},
+            "conf": self.threshold,
+        }
+        dtype_opt = str(self.metadata["model"].get("dtype") or "").lower().replace("torch.", "")
+        if "fp16" not in self.predict_options and dtype_opt == "float16":
+            self.predict_options["fp16"] = True
+
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Return native ImagesDetectionPrediction or converted Detection frames."""
-
         images = self.input_hook(images)
         kwargs.pop("verbose", None)
         self.prompt_hook(prompt, names=self.names)
-        post = dict(self.metadata["post"])
-        threshold = post.pop("threshold", 0.25)
-        options = {**post, "conf": threshold, **kwargs}
-        dtype_opt = str(self.metadata["model"].get("dtype") or "").lower().replace("torch.", "")
-        if "fp16" not in options and dtype_opt == "float16":
-            options["fp16"] = True
+
+        post_config = self.metadata["post"]
+        if post_config == self._base_post and not kwargs:
+            options = self.predict_options
+        else:
+            options = dict(self.predict_options)
+            if post_config != self._base_post:
+                post = dict(post_config)
+                threshold = post.pop("threshold", self.threshold)
+                options.update(post)
+                options["conf"] = threshold
+            if kwargs:
+                options.update(kwargs)
 
         predictions = self.model.predict(images, **options)
         return self.output_hook(
@@ -141,5 +158,5 @@ class SuperGradientsYOLONASDetect(Detector):
             predictions,
             native=native,
             names=self.names,
-            metadata={"prompt": prompt, **self.metadata["post"]},
+            metadata={"prompt": prompt, **post_config},
         )

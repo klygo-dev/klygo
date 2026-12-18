@@ -57,17 +57,18 @@ class DETRDetect(Detector):
         self.prompt_hook = ClassPrompt()
         self.input_hook = HuggingFaceTensorInput()
         self.output_hook = DetectionOutput()
+        self._device, self._dtype = self.input_hook.model_device_dtype(self.model)
 
     def forward(self, images, prompt=None, native: bool = False, **kwargs):
         """Return upstream outputs or convert native postprocessed detections."""
         images = self.input_hook.prepare_images(images)
         kwargs.pop("verbose", None)
         self.prompt_hook(prompt, names=self.names)
-        post = {**self.metadata["post"], **kwargs}
+        post = {**self.metadata["post"], **kwargs} if kwargs else self.metadata["post"]
 
         inputs = self.processor(images=images, return_tensors="pt", **self.metadata["processor"])
 
-        device, dtype = self.input_hook.model_device_dtype(self.model)
+        device, dtype = self._device, self._dtype
         inputs = self.input_hook(inputs, device=device, dtype=dtype)
 
         with self.input_hook.inference_context(device, dtype):

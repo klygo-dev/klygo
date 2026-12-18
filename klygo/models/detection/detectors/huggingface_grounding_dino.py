@@ -70,6 +70,25 @@ class GroundingDinoDetect(Detector):
         self.input_hook = HuggingFaceTensorInput()
         self.output_hook = GroundedDetectionOutput()
 
+        self._device, self._dtype = self.input_hook.model_device_dtype(self.model)
+        self._model_options = utils.exclude_keys(
+            self.metadata["model"],
+            [
+                "device",
+                "device_map",
+                "torch_dtype",
+                "dtype",
+                "low_cpu_mem_usage",
+                "cache_dir",
+                "revision",
+                "local_files_only",
+                "trust_remote_code",
+                "token",
+                "use_auth_token",
+                "weights",
+            ],
+        )
+
     def forward(
         self,
         images: List[PIL.Image.Image],
@@ -82,8 +101,8 @@ class GroundingDinoDetect(Detector):
         names, text_str = self.prompt_hook.prepare(prompt)
         prompt_list = list(names.values())
 
-        proc_opts = {**self.metadata["processor"], **kwargs}
-        post_opts = {**self.metadata["post"], **kwargs}
+        proc_opts = {**self.metadata["processor"], **kwargs} if kwargs else self.metadata["processor"]
+        post_opts = {**self.metadata["post"], **kwargs} if kwargs else self.metadata["post"]
 
         inputs = self.processor(
             images=images,
@@ -91,26 +110,11 @@ class GroundingDinoDetect(Detector):
             return_tensors="pt",
             **utils.exclude_keys(proc_opts, ["threshold", "text_threshold"]),
         )
-        dev, dtype = self.input_hook.model_device_dtype(self.model)
+        dev, dtype = self._device, self._dtype
         inputs = self.input_hook(inputs, device=dev, dtype=dtype)
 
-        loading_keys = [
-            "device",
-            "device_map",
-            "torch_dtype",
-            "dtype",
-            "low_cpu_mem_usage",
-            "cache_dir",
-            "revision",
-            "local_files_only",
-            "trust_remote_code",
-            "token",
-            "use_auth_token",
-            "weights",
-        ]
-        model_options = utils.exclude_keys(self.metadata["model"], loading_keys)
         with self.input_hook.inference_context(dev, dtype):
-            raw = self.model(**inputs, **model_options)
+            raw = self.model(**inputs, **self._model_options)
         if native:
             return self.output_hook(images, raw, native=True)
 

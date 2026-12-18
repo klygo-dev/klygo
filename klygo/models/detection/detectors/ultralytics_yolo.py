@@ -24,67 +24,90 @@ from klygo.models.detection.hooks import ClassPrompt, UltralyticsDetectionOutput
 class YOLODetect(Detector):
     """Run a fixed-vocabulary Ultralytics YOLO detector."""
 
-
     def __init__(self, metadata: Dict[str, Any], **kwargs) -> None:
         super().__init__(metadata=metadata, **kwargs)
 
-        options = self.metadata["model"]
-        weights = options.get("weights")
+        model_options = self.metadata["model"]
+        post_config = dict(self.metadata.get("post", {}))
+
+        # 1. Load model once.
+        weights = model_options.get("weights")
         loader = (
             RTDETR
             if RTDETR is not None and str(self.model_id).lower().startswith("rtdetr")
             else YOLO
         )
         self.model = loader(weights or self.model_id)
-        if options["device"] is not None or options["dtype"] is not None:
+
+        # 2. Normalize device and dtype once.
+        device = model_options.get("device")
+        dtype = model_options.get("dtype")
+        if device is not None or dtype is not None:
             self.model.to(
-                device=options["device"],
+                device=device,
                 dtype=(
-                    getattr(torch, options["dtype"].removeprefix("torch."))
-                    if isinstance(options["dtype"], str)
-                    else options["dtype"]
+                    getattr(torch, dtype.removeprefix("torch."))
+                    if isinstance(dtype, str)
+                    else dtype
                 ),
             )
 
+        # 3. Cache fixed configuration and prediction options.
         self.names = dict(self.model.names)
+        self.configured_classes = model_options.get("classes")
+        self.threshold = float(post_config.get("threshold", 0.25))
+        self.iou = float(post_config.get("iou", 0.7))
+        self._base_post = post_config
+
+        self.predict_options: Dict[str, Any] = {
+            **utils.exclude_keys(
+                model_options, ["weights", "device", "dtype", "device_map", "classes"]
+            ),
+            **utils.exclude_keys(post_config, ["threshold", "iou", "conf"]),
+            "conf": self.threshold,
+            "iou": self.iou,
+            "verbose": False,
+        }
+        if "device" not in self.predict_options and device is not None:
+            self.predict_options["device"] = device
+
+        dtype_opt = str(dtype or "").lower().replace("torch.", "")
+        if "half" not in self.predict_options:
+            if dtype_opt == "float16":
+                self.predict_options["half"] = True
+            elif dtype_opt == "float32":
+                self.predict_options["half"] = False
+
+        # 4. Initialize hooks once.
         self.prompt_hook = ClassPrompt()
         self.output_hook = UltralyticsDetectionOutput()
 
     def forward(self, images, prompt=None, native: bool = False, **kwargs):
         """Run YOLO and delegate output formatting/native passthrough to ``output_hook``."""
-
-        model_options = self.metadata["model"]
-        post_config = dict(self.metadata.get("post", {}))
-
-        configured_classes = model_options.get("classes")
         classes = self.prompt_hook(prompt, names=self.names)
         if classes is None:
-            classes = configured_classes
+            classes = self.configured_classes
 
-        threshold = float(post_config.get("threshold", 0.25))
-        iou = float(post_config.get("iou", 0.7))
-
-        options = {
-            **utils.exclude_keys(
-                model_options, ["weights", "device", "dtype", "device_map", "classes"]
-            ),
-            **utils.exclude_keys(post_config, ["threshold", "iou", "conf"]),
-            "conf": threshold,
-            "iou": iou,
-            "verbose": False,
-            **kwargs,
-        }
-
-        dtype_opt = str(model_options.get("dtype") or "").lower().replace("torch.", "")
-        if "device" not in options and model_options.get("device") is not None:
-            options["device"] = model_options["device"]
-        if "half" not in options:
-            if dtype_opt == "float16":
-                options["half"] = True
-            elif dtype_opt == "float32":
-                options["half"] = False
-        if classes is not None:
-            options["classes"] = classes
+        post_config = self.metadata.get("post", {})
+        if post_config == self._base_post and not kwargs and classes is None:
+            options = self.predict_options
+            threshold = self.threshold
+            iou = self.iou
+        else:
+            options = dict(self.predict_options)
+            if post_config != self._base_post:
+                threshold = float(post_config.get("threshold", self.threshold))
+                iou = float(post_config.get("iou", self.iou))
+                options.update(utils.exclude_keys(post_config, ["threshold", "iou", "conf"]))
+                options["conf"] = threshold
+                options["iou"] = iou
+            else:
+                threshold = self.threshold
+                iou = self.iou
+            if kwargs:
+                options.update(kwargs)
+            if classes is not None:
+                options["classes"] = classes
 
         source = list(images) if isinstance(images, tuple) else images
         predictions = self.model.predict(source=source, **options)

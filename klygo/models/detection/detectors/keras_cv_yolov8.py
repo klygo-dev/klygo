@@ -87,6 +87,11 @@ class KerasCVYOLOV8Detect(Detector):
         self.image_size = options["image_size"]
         self.image_converter = keras.layers.Resizing(*self.image_size, data_format="channels_last")
         self.input_hook = KerasImageInput(processor=self.image_converter)
+        self._box_format = getattr(
+            self.model,
+            "bounding_box_format",
+            getattr(self.model.prediction_decoder, "bounding_box_format", "xyxy"),
+        )
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run one native batch and decode only for standardized output."""
@@ -111,18 +116,13 @@ class KerasCVYOLOV8Detect(Detector):
                     return self.output_hook(images, predictions, native=True)
 
                 decoded = self.model.decode_predictions(predictions, inputs)
-                converter = self.image_converter
                 return self.output_hook(
                     images,
                     decoded,
                     names=self.names,
                     metadata=self.metadata["post"],
-                    box_format=getattr(
-                        self.model,
-                        "bounding_box_format",
-                        getattr(decoder, "bounding_box_format", "xyxy"),
-                    ),
-                    image_converter=converter,
+                    box_format=self._box_format,
+                    image_converter=self.image_converter,
                 )
         finally:
             if decoder is not None:

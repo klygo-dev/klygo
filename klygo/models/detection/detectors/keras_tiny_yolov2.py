@@ -290,6 +290,7 @@ class KerasTinyYOLOV2Detect(Detector):
         self.input_hook = KerasImageInput(processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = DenseDetectionOutput()
+        self._base_post = dict(self.metadata["post"])
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run the raw keras.Model and convert its output without postprocessing."""
@@ -300,10 +301,11 @@ class KerasTinyYOLOV2Detect(Detector):
             inputs = self.input_hook(images)
             predictions = self.model(inputs, training=False, **kwargs)
 
+        post = self.metadata["post"]
         return self.output_hook(
             images,
             predictions,
             native=native,
             names=self.names,
-            metadata=self.metadata["post"],
+            metadata=self._base_post if post == self._base_post else post,
         )

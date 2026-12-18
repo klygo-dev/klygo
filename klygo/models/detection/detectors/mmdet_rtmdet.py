@@ -91,10 +91,11 @@ class MMDetRTMDetDetect(Detector):
         self.input_hook = MMDetectionInput(processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = MMDetectionOutput()
+        self._device = self.metadata["model"].get("device")
+        self._base_post = dict(self.metadata["post"])
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run test_step, including the model-owned data_preprocessor, once."""
-
         kwargs.pop("verbose", None)
         self.prompt_hook(prompt, names=self.names)
         inputs = self.input_hook(images)
@@ -102,14 +103,15 @@ class MMDetRTMDetDetect(Detector):
         with self.input_hook.inference_context(
             self.model,
             dtype=self._amp_dtype,
-            device=self.metadata["model"].get("device"),
+            device=self._device,
         ):
             predictions = self.model.test_step(inputs, **kwargs)
 
+        post = self.metadata["post"]
         return self.output_hook(
             images,
             predictions,
             native=native,
             names=self.names,
-            metadata=self.metadata["post"],
+            metadata=self._base_post if post == self._base_post else post,
         )

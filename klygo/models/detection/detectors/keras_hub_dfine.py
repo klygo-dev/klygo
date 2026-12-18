@@ -73,6 +73,12 @@ class DFineDetect(Detector):
         self.input_hook = KerasImageInput(processor=self.model.preprocess_samples, unpack=True)
         self.prompt_hook = ClassPrompt()
         self.output_hook = KerasDetectionOutput()
+        self._box_format = getattr(
+            self.model,
+            "bounding_box_format",
+            getattr(self.model.prediction_decoder, "bounding_box_format", "xyxy"),
+        )
+        self._image_converter = self.model.preprocessor.image_converter
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run one native batch and decode only for standardized output."""
@@ -97,18 +103,13 @@ class DFineDetect(Detector):
                     return self.output_hook(images, predictions, native=True)
 
                 decoded = self.model.decode_predictions(predictions, inputs)
-                converter = self.model.preprocessor.image_converter
                 return self.output_hook(
                     images,
                     decoded,
                     names=self.names,
                     metadata=self.metadata["post"],
-                    box_format=getattr(
-                        self.model,
-                        "bounding_box_format",
-                        getattr(decoder, "bounding_box_format", "xyxy"),
-                    ),
-                    image_converter=converter,
+                    box_format=self._box_format,
+                    image_converter=self._image_converter,
                 )
         finally:
             if decoder is not None:

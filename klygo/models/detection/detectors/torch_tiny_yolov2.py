@@ -177,6 +177,7 @@ class TorchTinyYOLOV2Detect(Detector):
         self.input_hook = TorchImageInput(processor=processor)
         self.prompt_hook = ClassPrompt()
         self.output_hook = DenseDetectionOutput()
+        self._base_post = dict(self.metadata["post"])
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run the raw nn.Module, then convert its output without postprocessing."""
@@ -188,10 +189,11 @@ class TorchTinyYOLOV2Detect(Detector):
         with self.input_hook.inference_context():
             predictions = self.model(inputs, **kwargs)
 
+        post = self.metadata["post"]
         return self.output_hook(
             images,
             predictions,
             native=native,
             names=self.names,
-            metadata=self.metadata["post"],
+            metadata=self._base_post if post == self._base_post else post,
         )
