@@ -88,7 +88,7 @@ def _prepare_data(root: Path, n_images: int = 64, n_video: int = 64) -> tuple[Pa
 
 
 def _bench_ultralytics(img_dir: Path, vid_path: Path, device: str, batch: int, repeats: int) -> dict[str, Any]:
-    det = models.load("ultralytics/yolov8n", device=device, verbose=False)
+    det = models.load("ultralytics/yolov8n", device=device)
     # Pre-decoded BGR images for pure inference comparison (Original SDK vs Klygo Native vs Managed)
     with media.load(img_dir) as frames:
         bgr_list = [f.to_array(color="bgr") for f in frames]
@@ -146,7 +146,7 @@ def _bench_ultralytics(img_dir: Path, vid_path: Path, device: str, batch: int, r
 
 
 def _bench_torchvision(img_dir: Path, device: str, batch: int, repeats: int) -> dict[str, Any]:
-    det = models.load("torchvision/faster-rcnn-mobilenet-v3-large-320-fpn", device=device, verbose=False)
+    det = models.load("torchvision/faster-rcnn-mobilenet-v3-large-320-fpn", device=device)
     with media.load(img_dir) as frames:
         bgr_list = [f.to_array(color="bgr") for f in frames]
         rgb_list = [f.to_array(color="rgb") for f in frames]
