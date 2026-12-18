@@ -19,7 +19,17 @@ from PIL import Image
 from klygo.utils.progress import ProgressBar
 from klygo.validators import validate_type, validate_count
 from klygo import archive, files
-from ._pixels import _tag, _color, _convert, _pil, _validate_array
+from ._pixels import (
+    _color,
+    _convert,
+    _decode_image_bytes,
+    _from_pil,
+    _pil,
+    _read_exif_orientation,
+    _read_image_size,
+    _tag,
+    _validate_array,
+)
 
 
 def _optional_torch(required: bool = False):
@@ -315,17 +325,23 @@ class LazyImage(Image.Image):
         elif isinstance(path, (Image.Image, np.ndarray)):
             if isinstance(path, np.ndarray):
                 _validate_array(path)
-            origin = getattr(path, "path", None) or getattr(path, "filename", None)
+                origin = getattr(path, "path", None) or getattr(path, "filename", None)
+                self._source_pixels = path
+                self._source_color = _color(path)
+                self._cached_size = (path.shape[1], path.shape[0])
+            else:
+                origin = getattr(path, "path", None) or getattr(path, "filename", None)
+                normalized = _from_pil(path)
+                self._source_pixels = normalized
+                self._source_color = _color(normalized)
+                self._cached_size = (normalized.shape[1], normalized.shape[0])
             self._path = files.path(origin) if isinstance(origin, (str, os.PathLike)) else None
             self._url = str(self._path) if self._path is not None else ""
             self.backend = backend.lower()
             self.frame_index = frame_index
             self.reader = reader
             self._crop_box = crop_box
-            self._source_pixels = path
-            self._source_color = _color(path) if isinstance(path, np.ndarray) else path.mode
-            self._cached_mode = self._source_color
-            self._cached_size = (path.shape[1], path.shape[0]) if isinstance(path, np.ndarray) else path.size
+            self._cached_mode = "L" if self._source_color == "GRAY" else self._source_color
         else:
             if path is not None and not isinstance(path, (str, os.PathLike)):
                 raise TypeError("Image source must be a path, PIL image, NumPy array, or LazyImage")
@@ -382,19 +398,28 @@ class LazyImage(Image.Image):
         self._processed_cache = None
         self._cached_size = None
 
-    def load(self, cache: bool = True) -> Union[Image.Image, np.ndarray]:
-        """Materialize image or video frame pixels from disk into RAM."""
+    def _load_array(self, cache: bool = True) -> np.ndarray:
+        """Materialize source pixels as a tagged NumPy array without intermediate PIL decoding."""
         if self._image is not None:
-            return _tag(self._image, self._source_color) if isinstance(self._image, np.ndarray) and getattr(self._image, "_color_space", None) is None else self._image
+            if isinstance(self._image, np.ndarray):
+                return (
+                    _tag(self._image, self._source_color)
+                    if getattr(self._image, "_color_space", None) is None
+                    else self._image
+                )
+            return _from_pil(self._image)
 
-        result = None
         if self._source_pixels is not None:
-            result = self._source_pixels
+            result = (
+                _from_pil(self._source_pixels)
+                if isinstance(self._source_pixels, Image.Image)
+                else _tag(self._source_pixels, self._source_color)
+            )
             if self.crop_box is not None:
-                from klygo import preprocessing as p
-                result = p.crop(self.crop_box)(result)
+                from klygo.preprocessing._builtin_exec import _crop
+
+                result = _tag(_crop(result, self.crop_box), _color(result))
         elif self._capture_pixels is not None or self.frame_index is not None:
-            # Video frame decoding via reader
             frame = self._capture_pixels
             if frame is None:
                 if self.reader is None:
@@ -402,42 +427,40 @@ class LazyImage(Image.Image):
                 frame = self.reader.read_frame(self.frame_index)
             if frame is None:
                 raise IndexError(f"Could not read frame {self.frame_index} from video {self.path}")
-
             if self.crop_box is not None:
                 x1, y1, x2, y2 = self.crop_box
                 h_max, w_max = frame.shape[:2]
                 frame = frame[max(0, y1):min(h_max, y2), max(0, x1):min(w_max, x2)]
-
-            if self.backend == "opencv":
-                result = frame
-            else:
-                result = Image.fromarray(cv.cvtColor(frame, cv.COLOR_BGR2RGB))
-        elif self.backend == "opencv":
-            arr = cv.imread(str(self.path), cv.IMREAD_UNCHANGED)
-            if arr is None:
+            color = "GRAY" if frame.ndim == 2 else "BGRA" if frame.shape[-1] == 4 else "BGR"
+            result = _tag(frame, color)
+        else:
+            if self.path is None or not files.exists(self.path):
                 raise FileNotFoundError(f"Could not read image file: {self.path}")
+            raw_bytes = files.path(self.path).read_bytes()
+            try:
+                result = _decode_image_bytes(raw_bytes)
+            except Exception as exc:
+                raise FileNotFoundError(f"Could not decode image file: {self.path}") from exc
             if self.crop_box is not None:
                 x1, y1, x2, y2 = self.crop_box
-                arr = arr[max(0, y1):min(arr.shape[0], y2), max(0, x1):min(arr.shape[1], x2)]
-            result = arr
-        else:
-            with Image.open(self.path) as source_image:
-                source_image = source_image.copy()
-                if self.crop_box is not None:
-                    source_image = source_image.crop(self.crop_box)
-                result = source_image
+                h_max, w_max = result.shape[:2]
+                result = _tag(result[max(0, y1):min(h_max, y2), max(0, x1):min(w_max, x2)], _color(result))
 
-        if isinstance(result, np.ndarray):
-            result = _tag(result, self._source_color if self._source_pixels is not None else ("GRAY" if result.ndim == 2 else "BGRA" if result.shape[-1] == 4 else "BGR"))
+        src_color = _color(result)
+        self._source_color = src_color
         if cache:
             self._image = result
             if not self._preprocessing_ops:
-                if isinstance(result, np.ndarray):
-                    self._cached_size = (result.shape[1], result.shape[0])
-                else:
-                    self._cached_size = result.size
-                    self._cached_mode = result.mode
+                self._cached_size = (int(result.shape[1]), int(result.shape[0]))
+                self._cached_mode = "L" if src_color == "GRAY" else ("RGBA" if src_color in ("RGBA", "BGRA") else "RGB")
         return result
+
+    def load(self, cache: bool = True) -> Union[Image.Image, np.ndarray]:
+        """Materialize image or video frame pixels into RAM (NumPy core with PIL compatibility bridge)."""
+        arr = self._load_array(cache=cache)
+        if self.backend == "opencv" or arr.dtype != np.uint8:
+            return arr
+        return _pil(arr)
 
     def unload(self) -> None:
         """Release pixel memory and revert proxy to unloaded state."""
@@ -462,10 +485,12 @@ class LazyImage(Image.Image):
             self.__dict__.update(cloned.__dict__)
             self._image = value.load(cache=False)
         elif isinstance(value, Image.Image):
-            self._source_pixels = value
-            self._source_color = value.mode
-            self._image = value
-            self._cached_size = value.size
+            normalized = _from_pil(value)
+            self._source_pixels = normalized
+            self._source_color = _color(normalized)
+            self._image = normalized
+            self._cached_size = (int(normalized.shape[1]), int(normalized.shape[0]))
+            self._cached_mode = "L" if self._source_color == "GRAY" else self._source_color
             self._crop_box = None
         elif isinstance(value, np.ndarray):
             _validate_array(value)
@@ -520,9 +545,18 @@ class LazyImage(Image.Image):
                 return self._cached_size
             except Exception:
                 return (0, 0)
+        if self.path is not None:
+            fast_size = _read_image_size(self.path)
+            if fast_size is not None:
+                self._cached_size = fast_size
+                return self._cached_size
         try:
             with Image.open(self.path) as im:
-                self._cached_size = im.size
+                w, h = im.size
+                exif = im.getexif()
+                if exif and exif.get(274) in (5, 6, 7, 8):
+                    w, h = h, w
+                self._cached_size = (w, h)
                 self._cached_mode = im.mode
                 return self._cached_size
         except Exception:
@@ -560,33 +594,30 @@ class LazyImage(Image.Image):
     def mode(self) -> str:
         return self._cached_mode
 
-    def to_pil(self, cache: bool = False, *, color: str = "rgb") -> Image.Image:
-        """Materialize RGB/RGBA PIL pixels without silently quantizing floats."""
+    def to_pil(self, cache: bool = False, *, color: Optional[str] = None) -> Image.Image:
+        """Materialize PIL pixels at the boundary without silently quantizing floats or 16-bit."""
         value = self._execute_preprocessing(cache=cache)
         if isinstance(value, Image.Image):
-            if color.lower() not in ("rgb", "rgba"):
-                raise ValueError("PIL output color must be 'rgb' or 'rgba'")
-            return value if cache and value.mode == color.upper() else value.convert(color.upper())
+            if color is None:
+                return value if cache else value.copy()
+            target = "L" if color.lower() in ("gray", "l") else color.upper()
+            if target not in ("RGB", "RGBA", "L"):
+                raise ValueError("PIL output color must be 'rgb', 'rgba', or 'gray'")
+            return value if cache and value.mode == target else value.convert(target)
         return _pil(value, color)
 
     def to_array(self, cache: bool = False, *, color: str = "rgb") -> np.ndarray:
-        """Materialize the requested RGB/BGR/RGBA/BGRA channel order."""
+        """Materialize the requested RGB/BGR/RGBA/BGRA/GRAY channel order without mutating cache."""
         value = self._execute_preprocessing(cache=cache)
         if isinstance(value, Image.Image):
-            if value.mode not in ("RGB", "RGBA", "L", "F", "I"):
-                value = value.convert("RGBA" if "transparency" in value.info else "RGB")
-            value = _tag(np.asarray(value), "GRAY" if value.mode in ("L", "F", "I") else value.mode)
+            value = _from_pil(value)
         return _convert(value, color)
 
     def _execute_preprocessing(self, cache: bool = False) -> Any:
-        """Decode and apply queued operations, reusing the result when cached."""
+        """Decode and apply queued operations on NumPy pixels, reusing the result when cached."""
         if cache and self._processed_cache is not None:
             return self._processed_cache
-        loaded = self.load(cache=cache)
-        if isinstance(loaded, Image.Image):
-            result: Any = loaded
-        else:
-            result = _convert(loaded, "RGB") if self._preprocessing_ops else loaded
+        result: Any = self._load_array(cache=cache)
 
         for op, args, kwargs in self._instructions:
             if not isinstance(result, Image.Image):
@@ -597,7 +628,13 @@ class LazyImage(Image.Image):
             from klygo.preprocessing.core import execute_pipeline
 
             trace: List[Dict[str, Any]] = []
-            result, trace = execute_pipeline(result, self._preprocessing_ops, trace)
+            compat_pil = self.backend == "pil" and self._source_pixels is None
+            result, trace = execute_pipeline(
+                result,
+                self._preprocessing_ops,
+                trace,
+                compat_pil_first_custom=compat_pil,
+            )
             self._preprocessing_trace = trace
             if isinstance(result, Image.Image):
                 self._cached_size = result.size
@@ -608,6 +645,8 @@ class LazyImage(Image.Image):
                     pass
             elif isinstance(result, np.ndarray) and result.ndim >= 2:
                 self._cached_size = (int(result.shape[1]), int(result.shape[0]))
+                res_color = _color(result)
+                self._cached_mode = "L" if res_color == "GRAY" else ("RGBA" if res_color in ("RGBA", "BGRA") else "RGB")
         else:
             self._preprocessing_trace = []
         if cache:

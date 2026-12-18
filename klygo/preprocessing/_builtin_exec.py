@@ -49,6 +49,18 @@ def _uint8(array, name):
     return array
 
 
+def _fill_for_color(fill, color):
+    """Align RGB/RGBA fill tuples with BGR/BGRA OpenCV arrays."""
+    if isinstance(fill, (tuple, list)):
+        if color == "BGR" and len(fill) == 3:
+            return (fill[2], fill[1], fill[0])
+        if color == "BGRA" and len(fill) == 4:
+            return (fill[2], fill[1], fill[0], fill[3])
+        if color == "BGRA" and len(fill) == 3:
+            return (fill[2], fill[1], fill[0], 255)
+    return fill
+
+
 def execute_builtin(value: Any, operation, trace, *, rng=None):
     """Execute one operation, recording actual geometry and explicit color."""
     from .core import _to_array
@@ -107,7 +119,7 @@ def execute_builtin(value: Any, operation, trace, *, rng=None):
             output = tuple(int(np.ceil(v/stride)*stride) for v in target) if stride else target
             left, top = (output[0]-size[0])//2, (output[1]-size[1])//2
             padding = (left, top, output[0]-size[0]-left, output[1]-size[1]-top)
-            result = geometry(cv.copyMakeBorder(resized, padding[1], padding[3], padding[0], padding[2], cv.BORDER_CONSTANT, value=p["color"]), scale=(sx, sy), padding=padding)
+            result = geometry(cv.copyMakeBorder(resized, padding[1], padding[3], padding[0], padding[2], cv.BORDER_CONSTANT, value=_fill_for_color(p["color"], color)), scale=(sx, sy), padding=padding)
         else:
             result = geometry(resized, scale=(sx, sy))
     elif name == "pad":
@@ -119,7 +131,7 @@ def execute_builtin(value: Any, operation, trace, *, rng=None):
         if min(padding) < 0:
             raise ValueError("Padding must be nonnegative")
         left, top, right, bottom = padding
-        result = geometry(cv.copyMakeBorder(np.asarray(array), top, bottom, left, right, cv.BORDER_CONSTANT, value=p["color"]), padding=padding)
+        result = geometry(cv.copyMakeBorder(np.asarray(array), top, bottom, left, right, cv.BORDER_CONSTANT, value=_fill_for_color(p["color"], color)), padding=padding)
     elif name in ("flip", "random_flip"):
         if name == "random_flip" and random.random() >= p["probability"]:
             result = array
@@ -136,7 +148,7 @@ def execute_builtin(value: Any, operation, trace, *, rng=None):
             target = (int(np.ceil(w*cos+h*sin)), int(np.ceil(h*cos+w*sin)))
             matrix[:, 2] += ((target[0]-w)/2, (target[1]-h)/2)
         inverse = cv.invertAffineTransform(matrix)
-        result = geometry(cv.warpAffine(np.asarray(array), matrix, target, flags=_interpolation(p.get("interpolation", "bilinear")), borderValue=p.get("fill", 0)), inverse_matrix=inverse.tolist(), angle=angle, expand=p["expand"])
+        result = geometry(cv.warpAffine(np.asarray(array), matrix, target, flags=_interpolation(p.get("interpolation", "bilinear")), borderValue=_fill_for_color(p.get("fill", 0), color)), inverse_matrix=inverse.tolist(), angle=angle, expand=p["expand"])
     elif name in ("affine", "perspective"):
         # Public coefficients map destination coordinates to source coordinates.
         matrix = np.asarray(p["matrix"], np.float64)
@@ -144,10 +156,11 @@ def execute_builtin(value: Any, operation, trace, *, rng=None):
         if matrix.size != expected or not np.isfinite(matrix).all():
             raise ValueError(f"{name} requires {expected} finite coefficients")
         target = p.get("size") or before
+        fill_val = _fill_for_color(p["fill"], color)
         if name == "affine":
-            result = cv.warpAffine(np.asarray(array), matrix.reshape(2, 3), target, flags=cv.INTER_LINEAR | cv.WARP_INVERSE_MAP, borderValue=p["fill"])
+            result = cv.warpAffine(np.asarray(array), matrix.reshape(2, 3), target, flags=cv.INTER_LINEAR | cv.WARP_INVERSE_MAP, borderValue=fill_val)
         else:
-            result = cv.warpPerspective(np.asarray(array), np.append(matrix, 1).reshape(3, 3), target, flags=cv.INTER_LINEAR | cv.WARP_INVERSE_MAP, borderValue=p["fill"])
+            result = cv.warpPerspective(np.asarray(array), np.append(matrix, 1).reshape(3, 3), target, flags=cv.INTER_LINEAR | cv.WARP_INVERSE_MAP, borderValue=fill_val)
         result = geometry(result, matrix=p["matrix"])
     elif name == "tile":
         tw, th = p["size"]
@@ -380,7 +393,7 @@ def execute_builtin(value: Any, operation, trace, *, rng=None):
             side = max(1, int((h*w*random.uniform(*p["scale"]))**0.5))
             eh, ew = min(h, side), min(w, side)
             top, left = int(random.integers(h-eh+1)), int(random.integers(w-ew+1))
-            result[top:top+eh, left:left+ew] = p["value"]
+            result[top:top+eh, left:left+ew] = _fill_for_color(p["value"], color)
     else:
         raise ValueError(f"Unknown preprocessing operation: {name}")
     return _tag(result, color)

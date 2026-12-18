@@ -27,7 +27,7 @@ __all__ = [
 ]
 
 
-from ._pixels import _convert, _pil, _tag
+from ._pixels import _convert, _pil, _read_image_size, _tag
 from ._lazy_media import (
     IMAGE_SUFFIXES,
     LazyImage,
@@ -159,11 +159,15 @@ class MediaFrames:
             elif suffix in IMAGE_SUFFIXES:
                 self.source_type = "image"
                 source_total = 1
-                try:
-                    with Image.open(path) as image:
-                        self.width, self.height = image.size
-                except Exception:
-                    pass
+                size = _read_image_size(path)
+                if size is not None:
+                    self.width, self.height = size
+                else:
+                    try:
+                        with Image.open(path) as image:
+                            self.width, self.height = image.size
+                    except Exception:
+                        pass
             elif suffix == ".zip":
                 temp_dir = _extract_zip_to_temp(path, verbose=verbose)
                 self._temp_dir = temp_dir
@@ -859,10 +863,9 @@ class MediaFrames:
                         frame = reader.read_frame(frame_index)
                         if frame is None:
                             break
-                        if self.backend == "opencv":
-                            lazy_image._image = frame
-                        else:
-                            lazy_image._image = Image.fromarray(cv.cvtColor(frame, cv.COLOR_BGR2RGB))
+                        frame_color = "GRAY" if frame.ndim == 2 else "BGRA" if frame.shape[-1] == 4 else "BGR"
+                        lazy_image._image = _tag(frame, frame_color)
+                        lazy_image._source_color = frame_color
                         lazy_image._cached_size = (frame.shape[1], frame.shape[0])
 
                     prepared = prepare(lazy_image)
@@ -2054,15 +2057,16 @@ def to_array(image: Any, *, color: str = "rgb") -> np.ndarray:
     raise TypeError("image must be a PIL image, NumPy array, or LazyImage")
 
 
-def to_pil(image: Any, *, color: str = "rgb") -> Image.Image:
-    """Convert a PIL, NumPy or lazy image to RGB/RGBA without float quantization.
+def to_pil(image: Any, *, color: Optional[str] = None) -> Image.Image:
+    """Convert a PIL, NumPy or lazy image to PIL without float or 16-bit quantization.
 
     Parameters
     ----------
     image : PIL.Image.Image, numpy.ndarray or LazyImage
         Source pixels. External arrays default to RGB/RGBA.
-    color : str, default="rgb"
-        PIL output mode: RGB or RGBA.
+    color : str or None, default=None
+        PIL output mode: ``'rgb'``, ``'rgba'``, ``'gray'``, or ``None`` to preserve
+        source channels without silently dropping alpha.
 
     Returns
     -------
@@ -2072,9 +2076,9 @@ def to_pil(image: Any, *, color: str = "rgb") -> Image.Image:
     Raises
     ------
     TypeError
-        Unsupported image representation or multichannel float pixels.
+        Unsupported image representation or non-uint8 pixels.
     ValueError
-        Requested PIL color is not RGB or RGBA.
+        Requested PIL color is not supported.
     """
     if isinstance(image, LazyImage):
         return image.to_pil(color=color)

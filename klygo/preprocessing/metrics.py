@@ -25,9 +25,9 @@ def _preview(image: Any, preview_size: Optional[Tuple[int, int]] = (160, 160), g
     if preview_size is not None:
         array = cv.resize(array, tuple(preview_size), interpolation=cv.INTER_AREA)
     if grayscale and array.ndim == 3:
-        if array.shape[-1] == 4:
-            array = array[..., :3]
-        array = cv.cvtColor(array, cv.COLOR_RGB2GRAY)
+        from klygo.media._pixels import _color, _convert
+        src_color = _color(value) if isinstance(value, np.ndarray) else "RGB"
+        array = np.asarray(_convert(array, "GRAY", source=src_color))
     return array
 
 

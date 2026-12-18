@@ -25,19 +25,16 @@ def _to_array(value: Any) -> np.ndarray:
     if isinstance(value, np.ndarray):
         return value
     if isinstance(value, Image.Image):
-        return np.asarray(value)
+        from klygo.media._pixels import _from_pil
+        return _from_pil(value)
     raise TypeError("Preprocessing accepts PIL images and NumPy arrays; tensors belong to native input hooks")
-
 
 
 def _to_pil(value: Any) -> Image.Image:
     if isinstance(value, Image.Image):
         return value
     from klygo.media._pixels import _pil
-    array = _to_array(value)
-    if array.ndim == 2:
-        return Image.fromarray(np.asarray(array))
-    return _pil(array, "rgba" if array.shape[-1] == 4 else "rgb")
+    return _pil(_to_array(value))
 
 
 @dataclass(frozen=True)
@@ -446,7 +443,12 @@ def execute_operation(
         return getattr(_to_pil(value), operation.params["method"])(*operation.params["args"], **operation.params["kwargs"])
     if "function" in operation.params:
         before = _image_size(value) if operation.changes_geometry else None
-        result = operation.params["function"](value, **operation.params.get("kwargs", {}))
+        arg = value
+        if operation.backend == "pil":
+            arg = _to_pil(value)
+        elif operation.backend in ("numpy", "opencv", "array"):
+            arg = _to_array(value)
+        result = operation.params["function"](arg, **operation.params.get("kwargs", {}))
         if operation.changes_geometry:
             trace.append({
                 "name": operation.name,
@@ -469,6 +471,7 @@ def execute_pipeline(
     trace: Optional[List[Dict[str, Any]]] = None,
     *,
     rng: Optional[np.random.Generator] = None,
+    compat_pil_first_custom: bool = False,
 ) -> Tuple[Any, List[Dict[str, Any]]]:
     """Create or execute execute pipeline for an image preprocessing pipeline.
 
@@ -491,10 +494,19 @@ def execute_pipeline(
     active_trace = trace if trace is not None else []
     active_rng = rng if rng is not None else np.random.default_rng()
     result = value
-    for operation in operations:
+    for index, operation in enumerate(operations):
         if operation.name == "seed":
             active_rng = np.random.default_rng(int(operation.params["value"]))
             continue
+        if (
+            compat_pil_first_custom
+            and index == 0
+            and "function" in operation.params
+            and operation.backend == "auto"
+            and isinstance(result, np.ndarray)
+            and result.dtype == np.uint8
+        ):
+            result = _to_pil(result)
         result = execute_operation(result, operation, active_trace, rng=active_rng)
     if isinstance(result, np.ndarray):
         from klygo.media._pixels import _tag, _color
