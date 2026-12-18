@@ -1,106 +1,36 @@
-# `media.load`
+# Load media
 
 ```python
-media.load(source, recursive=False, backend='pil', verbose=False, *, stream=False, indexed=False, sample_rate=1, max_frames=None)
+media.load(source, stream=False, indexed=False, recursive=False, start=0, stop=None, sample_rate=1, max_frames=None, buffer_size=0, overflow="block", timeout=None, verbose=False)
 ```
 
-Load image/video paths, directories, ZIPs, capture sources or in-memory PIL/NumPy/LazyImage/MediaFrames inputs. Return MediaFrames containing LazyImage references.
+Use a path to an image, folder, ZIP or video, a live source, or in-memory NumPy arrays, Pillow images and LazyImage objects. A sequence of in-memory images also works. OpenCV decodes ordinary color images into BGR NumPy arrays. Use [batches](batches.md) for output conversion.
 
-## Contract
+## Select frames
 
-Path sources are resolved via `klygo.files.path()`. In-memory images are wrapped by reference without unconditional pixel copies. When `stream=False` (the default), inspects the source without decoding full pixel buffers into RAM and returns a [`MediaFrames`](MediaFrames.md) list-like container of [`LazyImage`](LazyImage.md) proxies:
-- For a single supported image (`.bmp`, `.jpeg`, `.jpg`, `.png`, `.tif`, `.tiff`, `.webp`), returns a 1-element `MediaFrames` with `source_type="image"`.
-- For a directory, discovers matching image files in case-insensitive sorted path order (recursively when `recursive=True`) and returns a `MediaFrames` with `source_type="folder"`.
-- For a supported video (`.avi`, `.m4v`, `.mkv`, `.mov`, `.mp4`, `.webm`), probes header metadata once via [`VideoReader`](VideoReader.md) and populates `LazyImage` proxies indexed from `0` to `total_frames - 1` sharing that reader with `source_type="video"`.
-
-With `indexed=True`, Klygo stores only sorted paths (or integer video frame numbers) and creates `LazyImage` proxies when an index is accessed. Repeated access returns the same live proxy while avoiding one proxy allocation per untouched frame. Slicing stays indexed. Structural list operations invalidate positional proxy caches without decoding pixels.
-
-When `stream=True`, the same [`MediaFrames`](MediaFrames.md) API yields frames sequentially with bounded memory according to `sample_rate` and `max_frames`. `stream=True` and `indexed=True` are mutually exclusive. Passing `sample_rate != 1` or `max_frames is not None` while `stream=False` is rejected.
-
-Video capture sources require `stream=True`. Pass a nonnegative integer for
-a camera, a direct RTSP, RTMP, HTTP(S), HLS, UDP or TCP video source, or a
-GStreamer pipeline ending in `appsink`. Availability depends on the OpenCV
-build, capture backend, system and codecs. The stream opens on first iteration
-and has `total_frames=None`. Use the context manager or call `.close()` when
-stopping early.
+The default collection stores lazy proxies. For large local collections, indexed=True creates proxies on access. For sequential iteration, stream=True yields frames once. Choose one of these two options.
 
 ```python
 from klygo import media
 
-with media.load(0, stream=True, sample_rate=2, max_frames=30) as frames:
+with media.load("video.mp4", start=3, stop=14, sample_rate=4, max_frames=2) as frames:
     for frame in frames:
-        print(frame.frame_index, frame.size)
+        print(frame.frame_index, frame.to_array().shape)
 ```
 
-## Parameters
+A video with at least 14 frames yields indices 3 and 7. The upper bound is exclusive and max_frames caps the sampled items. Directory indices refer to the sorted image paths. Set recursive=True to include subdirectories.
 
-- `source`: `int | str | os.PathLike[str]` — local media or a supported video capture source.
-- `recursive`: `bool`, default `False` — traverse subdirectories when `source` is a directory.
-- `backend`: `str`, default `'pil'` — decoded pixel representation (`'pil'` for RGB `PIL.Image.Image`, `'opencv'` for BGR `numpy.ndarray`).
-- `verbose`: `bool`, default `False` — enable progress reporting where supported.
-- `stream`: `bool`, default `False` — keyword-only; select sequential mode instead of indexed mode.
-- `indexed`: `bool`, default `False` — keyword-only; keep a compact path/frame-number index and create frame proxies on demand.
-- `sample_rate`: `int`, default `1` — keyword-only; emit every `sample_rate`-th frame when `stream=True`.
-- `max_frames`: `int | None`, default `None` — keyword-only; cap the maximum number of yielded frames when `stream=True`.
-
-## Returns
-
-`MediaFrames` — materialized proxy collection by default, path-backed indexed collection with `indexed=True`, or bounded-memory iterable with `stream=True`.
-
-## Errors and edge cases
-
-Raises `TypeError` if any parameter has an invalid type. Raises `FileNotFoundError` when `source` does not exist or a video cannot be opened. Raises `ValueError` if `backend` is not `'pil'` or `'opencv'`, if `source` has an unsupported file extension or is an empty image directory, or if `sample_rate != 1` or `max_frames` is provided without `stream=True`.
-
-Capture streams raise `OSError` if they fail to open or end before the
-first decoded frame. Later failed reads end the stream.
-
-## Example
-
-See [`load.py`](../../../examples/media/load.py) for a standalone runnable script.
-
-## Complete executable example
+## Live capture
 
 ```python
-"""Load images and directories in indexed or streaming MediaFrames mode."""
-
-import tempfile
-from PIL import Image
-from klygo import files, media
-
-with tempfile.TemporaryDirectory() as temporary:
-    root = files.path(temporary)
-    first = media.save(root / "a.png", Image.new("RGB", (32, 24), "red"))
-    second = media.save(root / "b.png", Image.new("RGB", (32, 24), "blue"))
-
-    # Indexed lazy collection (Zero-RAM until pixel access)
-    frames = media.load(root)
-    assert isinstance(frames, media.MediaFrames)
-    assert len(frames) == 2 and frames.loaded_count == 0
-    assert frames[0].size == (32, 24)
-
-    indexed = media.load(root, indexed=True)
-    assert indexed.is_indexed and len(indexed) == 2
-    assert indexed[0] is indexed[0]
-
-    # Sequential bounded-memory stream with frame sampling
-    with media.load(root, stream=True, sample_rate=1, max_frames=1) as stream:
-        assert isinstance(stream, media.MediaFrames)
-        sampled = list(stream)
-        assert len(sampled) == 1 and sampled[0].size == (32, 24)
-    print(len(frames), frames[0].size, type(stream).__name__)
+with media.load(0, stream=True, buffer_size=2, overflow="drop_oldest", timeout=5) as camera:
+    for frame in camera:
+        print(frame.frame_index)
+        break
 ```
 
+Camera indices, network video URLs and GStreamer pipelines require streaming. A zero buffer reads on demand. A positive buffer can block the producer, discard the oldest queued frame (drop_oldest), or discard the incoming frame (drop_newest). Choose block to preserve order without dropping frames in Klygo.
 
-## Refactored image contract
+The timeout bounds the wait for opening and each frame in seconds. Network URLs also pass supported timeout options to OpenCV. A driver that blocks indefinitely can keep the capture worker alive until the call returns. The worker releases the handle on its own thread.
 
-media.load also accepts PIL images, NumPy HW/HWC uint8/float32 pixels, LazyImage,
-MediaFrames and image lists. Existing lazy frames are reused; pixel references
-are retained without unconditional copies. Tensor input is rejected. Streaming
-and indexed remain mutually exclusive. Configure an existing streaming source
-at its original reader rather than rebuilding it implicitly.
-
-Use frame.to_array(color="rgb"), color="bgr", color="rgba" or color="bgra".
-PIL conversion accepts color="rgb" or color="rgba". External NumPy defaults to
-RGB/RGBA; internal OpenCV sources carry explicit BGR metadata. Multichannel
-float pixels require an explicit cast/rescale before PIL output. Channel
-conversion and image/video saving preserve source pixels and correct colors.
+The context manager closes resources on early exit. With manual iteration call frames.close() in a finally block. Pass the collection directly to [predict](../../models/inference-modes.md) to reuse these settings.

@@ -88,19 +88,20 @@ class TestGroundingDino(unittest.TestCase):
         self.assertEqual(self.processor.post_kwargs["input_ids"].dtype, torch.int64)
         self.assertNotIn("torch_dtype", self.native.last_inputs)
         stream = self.model([self.image] * 2, stream=True, verbose=False)
-        self.model(self.image, prompt="bird", threshold=.7, verbose=False)
+        with self.assertRaisesRegex(RuntimeError, "already active"):
+            self.model(self.image, prompt="bird", threshold=.7, verbose=False)
         self.assertEqual([item.labels for item in stream], [["dog"], ["dog"]])
         self.assertEqual(self.model.names, {})
         self.assertEqual(first[0].metadata["prompt"], ["dog", "cat"])
         self.assertEqual(first[0].metadata["threshold"], .5)
-        native_res = self.model([self.image], prompt="dog", mode="native", verbose=False)
-        self.assertIs(native_res, self.native.last_output)
+        native_res = self.model([self.image], prompt="dog", native=True, verbose=False)
+        self.assertIs(native_res[0], self.native.last_output)
         source = [self.image]
         with patch.object(self.model, "forward", wraps=self.model.forward) as forward:
-            raw = self.model(source, prompt="dog", mode="raw", verbose=False)
-        self.assertIs(forward.call_args.kwargs["images"], source)
+            raw = self.model(source, prompt="dog", native=True, verbose=False)
+        self.assertEqual(forward.call_args.kwargs["images"][0].shape, (self.image.height, self.image.width, 3))
         self.assertTrue(forward.call_args.kwargs["native"])
-        self.assertIs(raw, self.native.last_output)
+        self.assertIs(raw[0], self.native.last_output)
         dot_res = self.model([self.image], prompt="dog. cat.", verbose=False)
         self.assertEqual(self.model.predict_config["prompt"], ["dog", "cat"])
         self.assertEqual(self.model.names, {})
@@ -248,12 +249,12 @@ class TestLocateAnything(unittest.TestCase):
         response = (self.native.response, object())
         self.native.response = response
 
-        native = model(image, prompt="person", mode="native", verbose=False)
+        native = model(image, prompt="person", native=True, verbose=False)
         self.assertIs(native[0][0], response)
         source = [image]
         with patch.object(model, "forward", wraps=model.forward) as forward:
-            raw = model(source, prompt="person", mode="raw", verbose=False)
-        self.assertIs(forward.call_args.kwargs["images"], source)
+            raw = model(source, prompt="person", native=True, verbose=False)
+        self.assertEqual(forward.call_args.kwargs["images"][0].shape, (image.height, image.width, 3))
         self.assertTrue(forward.call_args.kwargs["native"])
         self.assertIs(raw[0][0], response)
 

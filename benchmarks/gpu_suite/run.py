@@ -33,8 +33,6 @@ from klygo import files, media, models
 from klygo.models.detection import results as outputs
 
 MODES = (
-    "raw-non-stream",
-    "raw-stream",
     "native-non-stream",
     "native-stream",
     "managed-non-stream",
@@ -104,7 +102,7 @@ def build(key, args):
             device=args.device,
             threshold=0.25,
         )
-        # Keep the declared resize policy equal in raw/native/managed execution.
+        # Keep the declared resize policy equal in native/managed execution.
         detector.model.transform.min_size = (args.imgsz,)
         detector.model.transform.max_size = args.imgsz * 2
         if req_dtype is not None:
@@ -295,16 +293,14 @@ class Telemetry:
 
 
 def execute(detector, key, prompt, mode, images, args, video=None):
-    if mode.startswith("raw"):
-        return detector.predict(
-            video or images, prompt=prompt, mode="raw", stream=mode == "raw-stream", verbose=False,
-        )
+    if mode not in MODES:
+        raise ValueError(f"Unknown benchmark mode: {mode}")
     if mode.startswith("native"):
         streaming = mode == "native-stream"
         return detector.predict(
             video or images,
             prompt=prompt,
-            mode="native",
+            native=True,
             batch=args.batch,
             workers=getattr(args, "workers", 1),
             prefetch=getattr(args, "prefetch", 1),
@@ -334,7 +330,7 @@ def measure(detector, key, prompt, mode, packs, args, video=None, ready_latency=
         torch.cuda.reset_peak_memory_stats(args.device)
     delivered, retained, pack_latencies = [], [], []
     native = not mode.startswith("managed")
-    calls, completed = [], {}
+    calls = []
     original = detector.forward
 
     def capture(images, prompt=None, native=False, **kwargs):
@@ -349,30 +345,16 @@ def measure(detector, key, prompt, mode, packs, args, video=None, ready_latency=
             started = time.perf_counter()
             for pack in packs:
                 pack_started = time.perf_counter()
-                call_start = len(calls)
                 result = execute(detector, key, prompt, mode, pack, args, video)
                 try:
-                    if native:
-                        if mode == "native-stream":
-                            for payload in result:
-                                completed[id(payload)] = complete_native(payload)
-                                if ready_latency:
-                                    sync(args.device)
-                                delivered.append((time.perf_counter() - started) * 1000)
-                        else:
-                            for _, payload in calls[call_start:]:
-                                completed[id(payload)] = complete_native(payload)
-                                if ready_latency:
-                                    sync(args.device)
-                                delivered.append((time.perf_counter() - started) * 1000)
-                    else:
-                        for item in result:
-                            if ready_latency:
-                                sync(args.device)
-                            delivered.append((time.perf_counter() - started) * 1000)
+                    for item in result:
+                        if ready_latency:
+                            sync(args.device)
+                        delivered.append((time.perf_counter() - started) * 1000)
+                        if not native:
                             retained.append(item)
                 finally:
-                    if mode.endswith("-stream") and mode != "raw-non-stream":
+                    if mode in ("native-stream", "managed-stream"):
                         close = getattr(result, "close", None)
                         if callable(close):
                             close()
@@ -389,12 +371,13 @@ def measure(detector, key, prompt, mode, packs, args, video=None, ready_latency=
         adapter = NativeAdapter(detector)
         trace = StageTiming(detector, enabled=False)
         for images, payload in calls:
-            value = completed[id(payload)]
-            if isinstance(images, str):
-                # Video Raw is supported only for the upstream YOLO source decoder.
-                images = [Image.fromarray(item.orig_img[:, :, ::-1]) for item in value]
             context = adapter.prepare(images, prompt, trace)
-            retained.extend(context.convert(value))
+            frames = list(context.convert(complete_native(payload)))
+            if len(frames) != len(images):
+                raise ValueError("SDK conversion must produce one result per input image")
+            retained.extend(frames)
+        if len(delivered) != len(retained):
+            raise ValueError("Public native delivery count differs from SDK conversion")
     captured = [canonical(item) for item in retained]
     intervals = np.diff([0.0] + delivered).tolist()
     result = {
@@ -403,7 +386,7 @@ def measure(detector, key, prompt, mode, packs, args, video=None, ready_latency=
         "frames": len(captured),
         "boxes": sum(len(item["boxes"]) for item in captured),
         "first_output_host_ms": delivered[0] if delivered else None,
-        "delivery_unit": "forward_payload_batch" if native else "detection_frame",
+        "delivery_unit": "native_frame" if native else "detection_frame",
         "delivery_intervals_ms": intervals,
         "pack_latencies_ms": pack_latencies,
         "confidence_policy": "equal_score_1.0_evaluation_copy_for_scoreless",
@@ -505,7 +488,7 @@ def run_model(args):
     torch.backends.cudnn.benchmark = True
     files.mkdir(args.output)
     report = {
-        "inference_contract": "raw-forward-native-media-v1",
+        "inference_contract": "flat-native-managed-v2",
         "model": args.model,
         "environment": environment(),
         "settings": vars(args),
@@ -535,31 +518,13 @@ def run_model(args):
         report["input_scope"] = (
             "predecoded 640x480 PIL packs; same effective inference batch in all supported modes"
         )
-        # Framework internals without an upstream stream are explicitly N/A.
-        upstream_stream = args.model in ("yolo", "yolo11", "yolo26", "yolo-world")
-        active = [mode for mode in MODES if upstream_stream or mode != "raw-stream"]
-        if args.profile == "video" and args.batch != 1:
-            active = [mode for mode in active if not mode.startswith("raw")]
-        for mode in MODES:
-            if mode not in active:
-                reason = (
-                    "Raw upstream video decode batch differs from the requested base batch"
-                    if mode.startswith("raw") and args.profile == "video"
-                    else "No upstream source-stream engine"
-                )
-                report["cases"].append(
-                    {"mode": mode, "status": "N/A", "reason": reason}
-                )
+        active = MODES
         if args.model == "locate-anything" and args.batch != 1:
             raise ValueError(
                 "LocateAnything is measured only with batch=1; generation is sequential"
             )
         video = None
         if args.profile == "video":
-            if not upstream_stream:
-                raise ValueError(
-                    "The video profile requires an upstream video decoder for fair raw/native comparison"
-                )
             temporary = files.join(args.output, "bus_motion_mpeg4.mp4")
             external_video = getattr(args, "source_video", None)
             video = (
@@ -658,7 +623,7 @@ def run_model(args):
                 sample["repeat"] = repeat
                 cases[mode]["runs"].append(sample)
                 captures[mode] = captured
-            reference = captures.get("raw-non-stream", captures["native-non-stream"])
+            reference = captures["native-non-stream"]
             for mode in active:
                 cases[mode]["parity"].append(parity(reference, captures[mode]))
             if repeat == 0:

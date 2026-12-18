@@ -280,7 +280,8 @@ class Detector(BaseModel):
         )
         effective_stream = execution["stream"]
         metadata, prompts = self._resolve_prediction(prompt, kwargs)
-        input_cfg = validate_input_metadata(metadata)
+        # Input settings are load-time metadata. Runtime options cannot override them.
+        input_cfg = self._input_config
         self._validate_input_contract(input_cfg)
 
         from klygo import media
@@ -443,7 +444,10 @@ class Detector(BaseModel):
         **kwargs,
     ) -> Any:
         """Compatibility alias for ``predict(source, native=True, ...)``."""
-        del metadata
+        if metadata is not None:
+            raise InvalidConfigError(
+                "predict_native() does not accept metadata overrides. Configure the model at load time."
+            )
         return self.predict(source, prompt=prompt, native=True, verbose=verbose, **kwargs)
 
     def __call__(self, source: Any, *args, **kwargs) -> Union[Detections, Any]:

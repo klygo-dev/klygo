@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from os import PathLike
 from typing import Any, Optional
 
@@ -88,13 +88,22 @@ class BaseOutputHook:
         """Return ``(height, width)`` target sizes for Hugging Face postprocessors."""
         return [source_size(image)[::-1] for image in _normalize_output_images(images)]
 
-    _KNOWN_BATCH_KEYS = frozenset({
+    # Subclasses may extend these declarations for their SDK's payload.
+    native_shared_keys = frozenset()
+    native_batch_keys = frozenset({
         "boxes", "scores", "labels", "classes", "class_ids", "confidence",
         "num_detections", "logits", "pred_boxes", "last_hidden_state",
         "detection_boxes", "detection_scores", "detection_classes",
         "raw_detection_boxes", "raw_detection_scores",
         "box_predictions", "class_predictions", "bboxes",
         "output_boxes", "output_scores", "masks", "pred_masks",
+        "embeddings", "sequences", "sequences_scores", "beam_indices",
+        "encoder_last_hidden_state", "intermediate_hidden_states",
+        "intermediate_reference_points", "init_reference_points",
+        "encoder_last_hidden_state_vision", "encoder_last_hidden_state_text",
+        "enc_outputs_class", "enc_outputs_coord_logits", "enc_outputs_coord",
+        "encoder_logits", "encoder_pred_boxes", "detection_multiclass_scores",
+        "detection_anchor_indices",
     })
 
     def split_native(self, predictions: Any, expected_count: int) -> list[Any]:
@@ -118,7 +127,14 @@ class BaseOutputHook:
         if isinstance(predictions, Mapping):
             batch_keys = []
             for key, value in predictions.items():
-                if key not in self._KNOWN_BATCH_KEYS or value is None:
+                if value is None or key in self.native_shared_keys:
+                    continue
+                if key not in self.native_batch_keys:
+                    if hasattr(value, "shape") or isinstance(value, (list, tuple, Mapping)):
+                        raise UnsupportedInference(
+                            f"{type(self).__name__}: declare {key!r} in native_batch_keys "
+                            "or native_shared_keys, or implement split_native()"
+                        )
                     continue
                 if hasattr(value, "shape") and len(value.shape) >= 1:
                     if int(value.shape[0]) != expected_count:
@@ -134,6 +150,10 @@ class BaseOutputHook:
                             f"expected batch size {expected_count}"
                         )
                     batch_keys.append(key)
+                else:
+                    raise UnsupportedInference(
+                        f"{type(self).__name__}: field {key!r} has no batch dimension"
+                    )
             if batch_keys:
                 items = []
                 for idx in range(expected_count):
@@ -142,6 +162,12 @@ class BaseOutputHook:
                         entry[key] = value[idx] if key in batch_keys else value
                     items.append(entry)
                 return items
+        if hasattr(predictions, "shape") and len(predictions.shape) >= 1:
+            if int(predictions.shape[0]) != expected_count:
+                raise UnsupportedInference(
+                    f"{type(self).__name__}: expected {expected_count} rows, got {predictions.shape}"
+                )
+            return [predictions[i] for i in range(expected_count)]
         if expected_count == 1 and not isinstance(predictions, Mapping):
             return [predictions]
         raise UnsupportedInference(
@@ -159,11 +185,6 @@ class DenseDetectionOutput(BaseOutputHook):
     Native models own their detection heads and return this layout directly.
     Use normalized=False only for already decoded pixel-coordinate predictions.
     """
-
-    def split_native(self, predictions: Any, expected_count: int) -> list[Any]:
-        if hasattr(predictions, "shape") and len(predictions.shape) >= 2 and int(predictions.shape[0]) == expected_count:
-            return [predictions[i] for i in range(expected_count)]
-        return super().split_native(predictions, expected_count)
 
     def __init__(self, *, normalized: bool = True):
         self.normalized = normalized
@@ -399,6 +420,11 @@ class GroundedDetectionOutput(BaseOutputHook):
 class ScorelessDetectionOutput(BaseOutputHook):
     """Format VLM dict outputs that carry boxes and labels without confidence scores."""
 
+    def split_native(self, predictions, expected_count):
+        if hasattr(predictions, "sequences") and not isinstance(predictions, Mapping):
+            predictions = vars(predictions)
+        return super().split_native(predictions, expected_count)
+
     def format(
         self,
         predictions: Any,
@@ -505,6 +531,16 @@ class UltralyticsDetectionOutput(BaseOutputHook):
     """Format Ultralytics ``Results`` objects using a single host transfer per frame."""
 
     _backend_owned_output = True
+
+    def split_native(self, predictions, expected_count):
+        if isinstance(predictions, Iterator):
+            try:
+                return super().split_native(list(predictions), expected_count)
+            finally:
+                close = getattr(predictions, "close", None)
+                if close is not None:
+                    close()
+        return super().split_native(predictions, expected_count)
 
     def __call__(
         self,
@@ -784,6 +820,8 @@ class TFDetectionOutput(BaseOutputHook):
     def __init__(self, *, label_offset: int = -1, normalized: bool = True) -> None:
         self.label_offset = label_offset
         self.normalized = normalized
+
+    native_shared_keys = frozenset({"input_shape"})
 
     def __call__(
         self,

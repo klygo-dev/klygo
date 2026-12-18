@@ -66,14 +66,17 @@ class TestAdditionalBackends(unittest.TestCase):
         self.assertEqual([frame.labels for frame in managed], [[label], [label]])
         self.assertEqual(managed[0].image_size, (20, 10))
         self.assertIn(label, detector.names.values())
-        hybrid = detector.predict(self.images, mode="hybrid", prompt=label, verbose=False)
-        self.assertIsInstance(hybrid, Detections)
-        self.assertEqual([frame.labels for frame in hybrid], [[label], [label]])
+        streamed = list(detector.predict(self.images, stream=True, prompt=label, verbose=False))
+        self.assertEqual([frame.labels for frame in streamed], [[label], [label]])
         original = dict(detector.names)
-        native = detector.predict(self.images, mode="native", batch=len(self.images), verbose=False)
-        self.assertIs(native, backend.last_output)
-        raw = detector.predict(self.images, mode="raw", verbose=False)
-        self.assertIs(raw, backend.last_output)
+        native = detector.predict(self.images, native=True, batch=len(self.images), verbose=False)
+        self.assertEqual(len(native), 2)
+        if isinstance(backend.last_output, list):
+            for actual, expected in zip(native, backend.last_output, strict=True):
+                self.assertIs(actual, expected)
+        else:
+            np.testing.assert_array_equal(np.concatenate([item["bbox"] for item in native]),
+                                          backend.last_output["bbox"])
         other_id = next(cid for cid, name in original.items() if name != label)
         other = detector.predict(self.images, prompt=other_id, batch=2, verbose=False)
         self.assertEqual(detector.names, original)
@@ -339,9 +342,10 @@ class TestAdditionalBackends(unittest.TestCase):
             signature = detector.signature
             original = signature(**detector.input_hook(self.images))
             with patch.object(detector, "signature", return_value=original) as call:
-                self.assertIs(
-                    detector.predict(self.images, mode="native", batch=len(self.images), verbose=False), original
-                )
+                rows = detector.predict(self.images, native=True, batch=len(self.images), verbose=False)
+                self.assertEqual(len(rows), len(self.images))
+                np.testing.assert_array_equal(np.stack([r["detection_boxes"] for r in rows]),
+                                              original["detection_boxes"])
                 call.assert_called_once()
             self.assertEqual(
                 detector.predict(
@@ -350,9 +354,9 @@ class TestAdditionalBackends(unittest.TestCase):
                 2,
             )
             native_array = detector.predict(
-                np.zeros((10, 20, 3), dtype=np.uint8), mode="native", verbose=False
+                np.zeros((10, 20, 3), dtype=np.uint8), native=True, verbose=False
             )
-            self.assertEqual(native_array["detection_boxes"].shape, (1, 1, 4))
+            self.assertEqual(native_array[0]["detection_boxes"].shape, (1, 4))
 
         with tempfile.TemporaryDirectory() as cache:
             with (
@@ -391,14 +395,16 @@ class TestAdditionalBackends(unittest.TestCase):
             )
             self.assertIsInstance(detector.input_hook.processor, tf.keras.Sequential)
             images = [Image.new("RGB", (5, 9), "white"), Image.new("L", (17, 7), 255)]
-            raw = detector.predict(images, mode="native", batch=len(images), verbose=False)
-            np.testing.assert_array_equal(raw["input_shape"].numpy(), [2, 8, 12, 3])
-            np.testing.assert_allclose(raw["detection_scores"].numpy(), 1)
+            raw = detector.predict(images, native=True, batch=len(images), verbose=False)
+            np.testing.assert_array_equal(raw[0]["input_shape"].numpy(), [2, 8, 12, 3])
+            np.testing.assert_allclose(np.stack([r["detection_scores"] for r in raw]), 1)
             result = detector.predict(images, batch=2, verbose=False)
             np.testing.assert_allclose(result[0].boxes, [[0, 0, 5, 9]])
             np.testing.assert_allclose(result[1].boxes, [[0, 0, 17, 7]])
-            with patch.object(detector, "signature", return_value=raw) as signature:
-                self.assertIs(detector.predict(images, mode="native", batch=len(images), verbose=False), raw)
+            with patch.object(detector, "signature", wraps=detector.signature) as signature:
+                repeated = detector.predict(images, native=True, batch=len(images), verbose=False)
+                for before, after in zip(raw, repeated, strict=True):
+                    np.testing.assert_array_equal(before["detection_boxes"], after["detection_boxes"])
                 signature.assert_called_once()
 
     def test_keras_presets_build_concrete_classes_and_preserve_raw_outputs(self):
@@ -465,8 +471,9 @@ class TestAdditionalBackends(unittest.TestCase):
                         "decode_predictions",
                         side_effect=AssertionError("decoded native"),
                     ):
-                        raw = detector.predict(self.images, mode="native", batch=len(self.images), verbose=False)
-                    self.assertIs(raw, backend.last_output)
+                        raw = detector.predict(self.images, native=True, batch=len(self.images), verbose=False)
+                    self.assertEqual(len(raw), len(self.images))
+                    np.testing.assert_array_equal(np.stack(raw), backend.last_output)
                 self.assertEqual(loader.call_args.args[0], detector.model_id)
                 self.assertTrue(loader.call_args.kwargs["load_weights"])
 

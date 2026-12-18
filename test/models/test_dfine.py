@@ -63,7 +63,7 @@ class TestDFine(unittest.TestCase):
         native = NativeDFine()
         self.detector(native)
         loader = Mock(return_value=native)
-        backend = SimpleNamespace(backend=SimpleNamespace(backend=lambda: "jax"))
+        backend = SimpleNamespace(backend=SimpleNamespace(backend=lambda: "unsupported"))
         hub = SimpleNamespace(models=SimpleNamespace(
             DFineObjectDetector=SimpleNamespace(from_preset=loader),
         ))
@@ -95,23 +95,23 @@ class TestDFine(unittest.TestCase):
         detector, native = self.detector()
         image = Image.new("RGB", (64, 64))
         with patch.object(native, "decode_predictions", side_effect=AssertionError("decoder called")):
-            result = detector.predict(image, mode="native", verbose=False)
+            result = detector.predict(image, native=True, verbose=False)
 
-        self.assertIs(result, native.last_output)
+        np.testing.assert_array_equal(result[0], native.last_output[0])
 
     def test_native_does_not_require_or_touch_prediction_decoder(self):
         detector, native = self.detector()
         del native.prediction_decoder
         with patch.object(native, "decode_predictions", side_effect=AssertionError("decoder called")):
-            raw = detector.predict(Image.new("RGB", (64, 64)), mode="native", verbose=False)
-        self.assertIs(raw, native.last_output)
+            raw = detector.predict(Image.new("RGB", (64, 64)), native=True, verbose=False)
+        np.testing.assert_array_equal(raw[0], native.last_output[0])
         self.assertEqual(native.stages, ["preprocess", "forward"])
 
-    def test_raw_mixed_sizes_use_one_native_inference(self):
+    def test_native_mixed_sizes_use_one_native_inference(self):
         detector, native = self.detector()
         images = [np.zeros((32, 40, 3), np.float32), np.zeros((40, 32, 3), np.float32)]
 
-        result = detector.predict(images, mode="raw", verbose=False)
+        result = detector.predict(images, native=True, batch=2, verbose=False)
 
         self.assertEqual(len(result), 2)
         self.assertEqual(native.stages, ["preprocess"] * 2 + ["forward"])

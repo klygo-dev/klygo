@@ -80,7 +80,6 @@ class TestGpuBenchmarkModes(unittest.TestCase):
         images = [Image.new("RGB", (20, 10)) for _ in range(3)]
         reference = None
         for mode in (
-            "raw-non-stream",
             "native-non-stream",
             "native-stream",
             "managed-non-stream",
@@ -97,11 +96,11 @@ class TestGpuBenchmarkModes(unittest.TestCase):
     def test_frozen_model_group_does_not_remember_native_stream_override(self):
         detector = Harness()
         list(detector.predict(
-            [Image.new("RGB", (8, 8))], mode="raw", stream=True, verbose=False
+            [Image.new("RGB", (8, 8))], native=True, stream=True, verbose=False
         ))
         detector.predict(Image.new("RGB", (8, 8)), verbose=False)
-        self.assertEqual(detector.model.calls, [True, False])
-        with self.assertRaisesRegex(ValueError, "Use mode and stream"):
+        self.assertEqual(detector.model.calls, [False, False])
+        with self.assertRaisesRegex(ValueError, "Removed predict"):
             detector.predict(
                 Image.new("RGB", (8, 8)), model_stream=False, verbose=False
             )

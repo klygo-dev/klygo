@@ -242,9 +242,9 @@ class TestPredictionBackends(unittest.TestCase):
         self.assertEqual(detector.names, {0: "cat", 1: "dog"})
         self.assertEqual(result[0].labels, ["cat", "dog"])
         self.assertEqual(native.options, {"conf": 0.95, "iou": 0.2, "fp16": True})
-        raw = detector.predict(self.image, mode="raw", verbose=False)
-        self.assertIs(raw, native.last)
-        self.assertIs(native.source, self.image)
+        raw = detector.predict(self.image, native=True, verbose=False)
+        self.assertIs(raw[0], list(native.last)[0])
+        self.assertEqual(len(native.source), 1)
         with self.assertRaises(ValueError):
             detector.predict(self.image, prompt="unknown", verbose=False)
 
@@ -259,13 +259,13 @@ class TestPredictionBackends(unittest.TestCase):
             detector = models.load('rfdetr/nano', weights="custom.pth")
         loader.assert_called_once_with(pretrain_weights="custom.pth")
         raw = detector.predict(
-            self.image, prompt="DOG", mode="raw", threshold=0.8, verbose=False
+            self.image, prompt="DOG", native=True, threshold=0.8, verbose=False
         )
-        self.assertIs(raw, native_result)
+        self.assertIs(raw[0], native_result)
         self.assertEqual(detector.names, dict(COCO_CATEGORY_NAMES))
-        self.assertIs(native.predict.call_args.args[0], self.image)
+        self.assertEqual(len(native.predict.call_args.args[0]), 1)
         self.assertEqual(native.predict.call_args.kwargs, {"threshold": 0.8})
-        native.predict.return_value = raw
+        native.predict.return_value = raw[0]
         native.predict.side_effect = None
         managed = detector.predict(self.image, post_antialias=True, verbose=False)
         self.assertEqual(managed[0].names, {18: "dog", 90: "toothbrush"})
@@ -283,7 +283,7 @@ class TestPredictionBackends(unittest.TestCase):
         with patch.object(module,"RFDETRNano",return_value=native):
             detector=models.load("rfdetr/nano",dtype="float16")
         self.assertIs(detector.model,facade)
-        self.assertIs(detector.predict(self.image,mode="raw",verbose=False),prediction)
+        self.assertIs(detector.predict(self.image,native=True,verbose=False)[0],prediction)
         self.assertEqual(detector.predict(self.image,verbose=False)[0].class_ids,[0])
 
     def test_rf_nested_device_dtype_and_sequential_stream(self):
@@ -300,9 +300,9 @@ class TestPredictionBackends(unittest.TestCase):
         self.assertEqual([frame.metadata["prompt"] for frame in stream], [[1], [1]])
         detector.predict(self.image, prompt=0, verbose=False)
         self.assertEqual(detector.names, {0: "cat", 1: "dog"})
-        raw = detector.predict(self.image, mode="raw", verbose=False)
-        self.assertIs(raw, detector.model.last)
-        self.assertFalse(isinstance(raw, list))
+        raw = detector.predict(self.image, native=True, verbose=False)
+        self.assertIs(raw[0], detector.model.last[0])
+        self.assertIsInstance(raw, list)
         detector.model.model.model.to(device="meta")
         self.assertIsNone(detector.metadata.get("model", {}).get("device"))
         detector.model.model = detector.model
@@ -325,13 +325,13 @@ class TestPredictionBackends(unittest.TestCase):
                 model_num_classes=2,
                 model_resolution=32,
             )
-        raw = detector.predict(self.image, mode="raw", threshold=1, verbose=False)
+        raw = detector.predict(self.image, native=True, threshold=1, verbose=False)
         import supervision as sv
 
         from rfdetr import RFDETRInference
         self.assertIsInstance(detector.model, RFDETRInference)
         self.assertFalse(hasattr(detector, "predictor"))
-        self.assertIsInstance(raw, sv.Detections)
+        self.assertIsInstance(raw[0], sv.Detections)
         self.assertEqual(detector.predict(self.image, verbose=False).total_objects, 0)
         current = detector.model
         report = detector.benchmark(self.image, iterations=1, warmup=0)

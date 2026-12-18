@@ -74,6 +74,16 @@ def _item_size(value: Any) -> Optional[Tuple[int, int]]:
     return None
 
 
+def _compact_crop(array: np.ndarray) -> np.ndarray:
+    """Detach a small crop that would otherwise retain a large decoded frame."""
+    owner = array
+    while isinstance(owner.base, np.ndarray):
+        owner = owner.base
+    if owner.nbytes > 2 * array.nbytes:
+        return _tag(array.copy(order="C"), _color(array))
+    return array
+
+
 def _finalize_numpy(
     array: np.ndarray,
     *,
@@ -142,7 +152,7 @@ def _prepare_one(
             if isinstance(executed, Image.Image):
                 arr = _from_pil(executed)
             else:
-                arr = _tag(executed, _color(executed))
+                arr = _compact_crop(_tag(executed, _color(executed)))
 
             if format == "pil":
                 out = executed if (isinstance(executed, Image.Image) and color is None) else _pil(arr, color)

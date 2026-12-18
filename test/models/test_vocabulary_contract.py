@@ -244,12 +244,12 @@ class TestWorldVocabulary(unittest.TestCase):
         result = m(self.image, verbose=False)
         self.assertEqual(result.names, {0: "dog"})
 
-    def test_raw_native_stream_completes_before_next_prediction(self):
+    def test_native_native_stream_completes_before_next_prediction(self):
         m = self.model
         a = m(
             [self.image] * 2,
             prompt="dog",
-            mode="raw",
+            native=True,
             stream=True,
             verbose=False,
         )
@@ -261,7 +261,7 @@ class TestWorldVocabulary(unittest.TestCase):
         self.assertEqual(m.model.names, {0: "cat"})
         self.assertEqual(m.names, {})
 
-    def test_raw_lazy_output_uses_hook_without_consuming_or_replacing_payload(self):
+    def test_native_lazy_output_uses_hook_without_consuming_or_replacing_payload(self):
         m = self.model
         closed, emitted, native_streams = [], [], []
         sentinel = object()
@@ -277,10 +277,12 @@ class TestWorldVocabulary(unittest.TestCase):
             native_streams.append(result)
             return result
 
+        original_hook = m.output_hook
         with patch.object(m.model, "predict", side_effect=predictions), patch.object(
             m, "output_hook", wraps=m.output_hook
         ) as hook:
-            stream = m.predict([self.image], mode="raw", stream=True, prompt="dog", verbose=False)
+            stream = m.predict([self.image], native=True, stream=True, prompt="dog", verbose=False)
+            hook.split_native.side_effect = original_hook.split_native
             hook.assert_not_called()
             self.assertEqual(emitted, [])
             self.assertIs(next(stream), sentinel)
@@ -290,7 +292,7 @@ class TestWorldVocabulary(unittest.TestCase):
             stream.close()
         self.assertEqual(closed, [True])
 
-    def test_raw_lazy_failure_closes_backend_and_allows_reuse(self):
+    def test_native_lazy_failure_closes_backend_and_allows_reuse(self):
         m = self.model
         closed = []
 
@@ -304,8 +306,7 @@ class TestWorldVocabulary(unittest.TestCase):
             return generate()
 
         with patch.object(m.model, "predict", side_effect=predictions):
-            stream = m.predict([self.image] * 2, mode="raw", stream=True, prompt="dog", verbose=False)
-            next(stream)
+            stream = m.predict([self.image] * 2, native=True, stream=True, prompt="dog", verbose=False)
             with self.assertRaisesRegex(RuntimeError, "lazy backend failure"):
                 next(stream)
         self.assertEqual(closed, [True])
@@ -315,7 +316,7 @@ class TestWorldVocabulary(unittest.TestCase):
             result = pool.submit(m.predict, self.image, prompt="cat", verbose=False).result(timeout=2)
         self.assertEqual(result[0].names, {0: "cat"})
 
-    def test_raw_calls_original_backend_without_copying_or_resetting_predictor(self):
+    def test_native_calls_original_backend_without_copying_or_resetting_predictor(self):
         sentinel = object()
 
         class NativeWorld(FakeYOLO):
@@ -335,7 +336,7 @@ class TestWorldVocabulary(unittest.TestCase):
         ):
             model = models.load("ultralytics/yolov8s-worldv2")
         backend = model.model
-        stream = model.predict([self.image], mode="raw", stream=True, prompt="dog", verbose=False)
+        stream = model.predict([self.image], native=True, stream=True, prompt="dog", verbose=False)
         self.assertIs(next(stream), sentinel)
         self.assertIs(backend.called_backends[0], backend)
         self.assertIs(backend.predictor, sentinel)

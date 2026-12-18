@@ -25,12 +25,12 @@ class TestTorchCheckpoints(unittest.TestCase):
                     self.assertEqual(detector.model.num_classes, 2)
                     torch.testing.assert_close(detector.model.model[-1].weight, native.model[-1].weight)
                     image = Image.new("RGB", (40, 32))
-                    raw = detector.predict(image, mode="native", verbose=False)
-                    self.assertEqual(tuple(raw.shape), (1, 5, 6))
+                    raw = detector.predict(image, native=True, verbose=False)[0]
+                    self.assertEqual(tuple(raw.shape), (5, 6))
                     result = detector.predict(image, verbose=False)
                     self.assertEqual(result.names, {0: "cat", 1: "dog"})
                     override = models.load("torch/tiny-yolov2-voc", weights=path, image_size=64)
-                    self.assertEqual(tuple(override.predict(image, mode="native", verbose=False).shape), (1, 20, 6))
+                    self.assertEqual(tuple(override.predict(image, native=True, verbose=False)[0].shape), (20, 6))
 
     def test_keras_full_model_restores_custom_head_names_and_preprocessing(self):
         from klygo.models.detection.detectors.keras_tiny_yolov2 import TinyYOLOV2 as KerasTiny
@@ -43,8 +43,8 @@ class TestTorchCheckpoints(unittest.TestCase):
             detector = models.load("keras/tiny-yolov2-voc", weights=path)
             self.assertEqual(detector.names, {0:"cat", 1:"dog"})
             self.assertEqual(detector.model.num_classes, 2)
-            raw = detector.predict(Image.new("RGB",(40,32)), mode="native", verbose=False)
-            self.assertEqual(tuple(raw.shape),(1,5,6))
+            raw = detector.predict(Image.new("RGB",(40,32)), native=True, verbose=False)[0]
+            self.assertEqual(tuple(raw.shape),(5,6))
 
     def test_faster_rcnn_restores_custom_head_and_foreground_ids(self):
         native = FakeFasterRCNN()

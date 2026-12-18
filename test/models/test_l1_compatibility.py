@@ -1,6 +1,7 @@
 """Acceptance tests for Level 1 (compatibility) benchmark refactor."""
 
 from itertools import product
+from contextlib import contextmanager
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -18,7 +19,6 @@ orchestrator = fixtures.orchestrator
 class ModelStreamDetector(models.Detector):
     """Test detector declaring backend streaming capability."""
 
-    _supports_backend_stream = True
 
     def __init__(self, *, empty_boxes=False, fail_stream=False):
         super().__init__(
@@ -37,24 +37,19 @@ class ModelStreamDetector(models.Detector):
         self.stream_consumed = 0
         self.calls = []
 
+    @contextmanager
+    def _prediction_session(self, options):
+        try:
+            yield self.forward
+        finally:
+            self.stream_closed = True
+
     def forward(self, images, prompt=None, native=False, **kwargs):
-        model_stream = kwargs.get("stream", False)
-        self.calls.append((images, native, model_stream))
-        if native and model_stream:
-            detector = self
-
-            def gen():
-                try:
-                    detector.stream_consumed += 1
-                    yield {"batch": 0}
-                    if detector.fail_stream:
-                        raise RuntimeError("backend stream failed")
-                    detector.stream_consumed += 1
-                    yield {"batch": 1}
-                finally:
-                    detector.stream_closed = True
-
-            return gen()
+        self.calls.append((images, native))
+        if native:
+            self.stream_consumed += len(images)
+            if self.fail_stream and self.stream_consumed > 1:
+                raise RuntimeError("backend stream failed")
 
         if self.empty_boxes:
             records = [
@@ -85,27 +80,25 @@ class TestL1Compatibility(unittest.TestCase):
             )
             self.assertTrue(report["passed"], report["cases"])
             cases = report["cases"]
-            self.assertEqual(len(cases), 4 * (2 if stream else 1) * (2 if packed else 1))
+            self.assertEqual(len(cases), 2 * (2 if stream else 1) * (2 if packed else 1))
             self.assertEqual(len({case["id"] for case in cases}), len(cases))
-            self.assertEqual({case["mode"] for case in cases}, {"managed", "native", "hybrid", "raw"})
+            self.assertEqual({case["mode"] for case in cases}, {"managed", "native"})
             self.assertEqual({case["stream"] for case in cases}, {False, stream})
             self.assertEqual({case["packed"] for case in cases}, {False, packed})
-            self.assertEqual(report["coverage"]["modes"]["hybrid"]["UNSUPPORTED"],
-                             (2 if stream else 1) * (2 if packed else 1))
             self.assertTrue(all(case.get("reason") for case in cases if case["status"] == "UNSUPPORTED"))
 
     def test_mode_selection_deduplicates_and_validates_reader_controls(self):
         report = self.model.benchmark(
             self.images, video_source=self.video, preset="compatibility",
-            modules=["modes", "state"], mode=["raw", "raw", "native"],
+            modules=["modes", "state"], mode=["managed", "managed", "native"],
             stream=False, packed=False, verbose=False,
         )
         self.assertTrue(report["passed"], report["cases"])
         by_id = {case["id"]: case for case in report["cases"]}
-        self.assertEqual(by_id["modes/raw/s0p0"]["status"], "PASS")
+        self.assertEqual(by_id["modes/managed/s0p0"]["status"], "PASS")
         self.assertEqual(by_id["modes/native/s0p0"]["status"], "PASS")
-        self.assertEqual(by_id["state/raw_reader_options"]["status"], "EXPECTED_ERROR")
-        self.assertEqual(report["manifest"]["compatibility_flags"]["mode"], ["raw", "native"])
+        self.assertNotIn("state/raw_reader_options", by_id)
+        self.assertEqual(report["manifest"]["compatibility_flags"]["mode"], ["managed", "native"])
 
     def test_disabled_features_never_run_in_unrelated_modules(self):
         report = self.model.benchmark(
@@ -124,11 +117,11 @@ class TestL1Compatibility(unittest.TestCase):
             detector = ModelStreamDetector(fail_stream=fail)
             report = detector.benchmark(
                 self.images, video_source=self.video, preset="compatibility",
-                modules=["modes"], mode="raw", verbose=False,
+                modules=["modes"], mode="native", verbose=False,
             )
             by_id = {case["id"]: case for case in report["cases"]}
-            self.assertEqual(by_id["modes/raw/s0p0"]["status"], "PASS")
-            self.assertEqual(by_id["modes/raw/s1p0"]["status"], "FAIL" if fail else "PASS")
+            self.assertEqual(by_id["modes/native/s0p0"]["status"], "PASS")
+            self.assertEqual(by_id["modes/native/s1p0"]["status"], "FAIL" if fail else "PASS")
             self.assertTrue(detector.stream_closed)
 
     def test_empty_valid_detections_pass_in_managed_mode(self):
@@ -195,7 +188,7 @@ class TestL1Compatibility(unittest.TestCase):
                 video_source=self.video,
                 preset="compatibility",
                 modules=["modes"],
-                mode=["raw", "native"],
+                mode=["managed", "native"],
                 stream=False,
                 packed=True,
                 save=save,
@@ -203,7 +196,7 @@ class TestL1Compatibility(unittest.TestCase):
             )
             self.assertEqual(
                 first["manifest"]["compatibility_flags"],
-                {"mode": ["raw", "native"], "stream": False, "packed": True},
+                {"mode": ["managed", "native"], "stream": False, "packed": True},
             )
             calls = self.model.calls
             resumed = self.model.benchmark(
@@ -211,7 +204,7 @@ class TestL1Compatibility(unittest.TestCase):
                 video_source=self.video,
                 preset="compatibility",
                 modules=["modes"],
-                mode=["raw", "native"],
+                mode=["managed", "native"],
                 stream=False,
                 packed=True,
                 save=save,
@@ -226,7 +219,7 @@ class TestL1Compatibility(unittest.TestCase):
                     video_source=self.video,
                     preset="compatibility",
                     modules=["modes"],
-                    mode="raw",
+                    mode="native",
                     stream=False,
                     packed=True,
                     save=save,

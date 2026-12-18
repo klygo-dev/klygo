@@ -71,8 +71,10 @@ class TestDETR(unittest.TestCase):
         )
         self.assertEqual(self.native.inputs[1].dtype, torch.int64)
         with patch.object(detector, "forward", wraps=detector.forward) as forward:
-            self.assertIs(detector.predict(images, mode="raw", verbose=False), predictions)
-        self.assertIs(forward.call_args.kwargs["images"], images)
+            native = detector.predict(images, native=True, batch=2, verbose=False)
+            for item, expected in zip(native, predictions, strict=True):
+                self.assertIs(item, expected)
+        self.assertEqual([a.shape for a in forward.call_args.kwargs["images"]], [(10, 20, 3), (15, 30, 3)])
         self.assertTrue(forward.call_args.kwargs["native"])
         self.assertFalse(self.native.training)
         self.assertEqual(self.loader.call_args.kwargs["dtype"], "float32")

@@ -1,6 +1,6 @@
 # `klygo.media` Documentation
 
-`klygo.media` provides 15 public APIs (12 functions and 3 classes) for zero-RAM lazy image and video loading, bounded-memory frame streaming, format conversions across PIL, NumPy, and PyTorch, metadata inspection, and video/image serialization.
+`klygo.media` provides public APIs for zero-RAM lazy image and video loading, bounded-memory frame streaming, format conversions across PIL, NumPy, and PyTorch, metadata inspection, and video/image serialization.
 
 Interactive Google Colab Tutorial:
 [Open in Colab](https://colab.research.google.com/github/IchigoMazone/klygo/blob/v2-release/tutorials/media/Document_Media_Overview.ipynb)
@@ -74,9 +74,10 @@ Local Tutorial Notebooks (`tutorials/media/`, 1-to-1 with `klygo/media/` submodu
 <details open>
 <summary><b>Loading, streaming, and inspection — <code>operations.py</code> (4 functions)</b> <i>(Click to expand)</i></summary>
 
-- [`load(source, recursive=False, backend='pil', verbose=False, *, stream=False, indexed=False, sample_rate=1, max_frames=None)`](api/load.md) ([example](../../examples/media/load.py)): Load an image, video, or directory into materialized, path-indexed, or streaming [`MediaFrames`](api/MediaFrames.md).
+- [`batches(frames, batch=1, workers=0, prefetch=0, **options)`](api/batches.md) prepares ordered image batches.
+- [`load(source, stream=False, indexed=False, recursive=False, start=0, stop=None, sample_rate=1, max_frames=None, buffer_size=0, overflow="block", timeout=None, verbose=False)`](api/load.md) ([example](../../examples/media/load.py)): Load an image, video, or directory into materialized, path-indexed, or streaming [`MediaFrames`](api/MediaFrames.md).
 - [`compose(*steps)`](api/compose.md) ([example](../../examples/media/compose.py)): Chain filtering, sampling, and transform steps into a reusable media pipeline.
-- [`iter_frames(source, sample_rate=1, recursive=False, backend='pil', verbose=False)`](api/iter_frames.md) ([example](../../examples/media/iter_frames.py)): Yield sampled frames from a video or image directory as a generator.
+- [`iter_frames(source, sample_rate=1, recursive=False, verbose=False)`](api/iter_frames.md) ([example](../../examples/media/iter_frames.py)): Yield sampled frames from a video or image directory as a generator.
 - [`info(path)`](api/info.md) ([example](../../examples/media/info.py)): Read image or video format, dimensions, codec, and timing metadata into a dictionary.
 
 </details>
@@ -103,8 +104,8 @@ Local Tutorial Notebooks (`tutorials/media/`, 1-to-1 with `klygo/media/` submodu
 <details open>
 <summary><b>Lazy containers and frame proxies — <code>operations.py</code> (3 classes)</b> <i>(Click to expand)</i></summary>
 
-- [`LazyImage(path, backend='pil', crop_box=None, frame_index=None, reader=None)`](api/LazyImage.md) ([example](../../examples/media/LazyImage.py)): Zero-RAM image and video-frame proxy supporting lazy crops, PIL method forwarding, and preprocessing pipelines.
-- [`MediaFrames(source, *, stream=False, indexed=False, sample_rate=1, max_frames=None, recursive=False, backend='pil', verbose=False)`](api/MediaFrames.md) ([example](../../examples/media/MediaFrames.py)): Unified materialized, path-indexed, and streaming frame container.
+- [`LazyImage(path, crop_box=None, frame_index=None, reader=None)`](api/LazyImage.md) ([example](../../examples/media/LazyImage.py)): Zero-RAM image and video-frame proxy supporting lazy crops, PIL method forwarding, and preprocessing pipelines.
+- [`MediaFrames(source, *, stream=False, indexed=False, sample_rate=1, max_frames=None, recursive=False, verbose=False)`](api/MediaFrames.md) ([example](../../examples/media/MediaFrames.py)): Unified materialized, path-indexed, and streaming frame container.
 - [`VideoReader(path)`](api/VideoReader.md) ([example](../../examples/media/VideoReader.py)): Reusable OpenCV video capture wrapper for sequential and random-access frame decoding.
 
 </details>

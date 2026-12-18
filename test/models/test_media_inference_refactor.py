@@ -365,6 +365,31 @@ class TestMediaInferenceRefactor(unittest.TestCase):
         self.assertEqual(packed[0].image_size, (16, 16))
         self.assertEqual(packed[1].image_size, (8, 8))
 
+    def test_crop_does_not_retain_large_pixel_buffer(self):
+        from klygo.media._batches import _compact_crop
+
+        image = np.arange(128 * 128 * 3, dtype=np.uint8).reshape(128, 128, 3)
+        crop = image[:16, :16, ::-1]
+        compact = _compact_crop(crop)
+        np.testing.assert_array_equal(compact, crop)
+        self.assertFalse(np.shares_memory(image, compact))
+        self.assertIs(_compact_crop(image), image)
+
+    def test_network_capture_passes_timeout_to_opencv(self):
+        import cv2
+
+        cap = MagicMock()
+        cap.isOpened.return_value = True
+        cap.get.return_value = 0
+        cap.read.return_value = (True, np.zeros((4, 4, 3), dtype=np.uint8))
+        with patch("cv2.VideoCapture", return_value=cap) as open_capture:
+            with media.load("rtsp://example.invalid/test", stream=True, timeout=1.25) as frames:
+                next(iter(frames))
+            open_capture.assert_called_once_with(
+                "rtsp://example.invalid/test", cv2.CAP_ANY,
+                [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 1250, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 1250],
+            )
+
     def test_blocked_capture_shutdown(self):
         import threading
 
@@ -462,6 +487,43 @@ class TestMediaInferenceRefactor(unittest.TestCase):
         for counts in ([1, -1], [1, 2], [0, 1], [1.5, 0.5]):
             with self.assertRaises(UnsupportedInference):
                 ConcatenatedDetectionOutput().split_native((np.zeros((2, 6)), np.array(counts)), 2)
+
+    def test_directory_indices_survive_sampling_and_reordering(self):
+        for i in range(6):
+            Image.new("RGB", (10, 8), (0, 0, i)).save(self.root / f"{i}.png")
+        for opts in ({}, {"stream": True}, {"indexed": True}):
+            with self.subTest(opts=opts), media.load(
+                self.root, start=1, sample_rate=2, max_frames=2, **opts
+            ) as frames:
+                if opts.get("indexed"):
+                    self.assertEqual([im.frame_index for im in frames[::-1]], [3, 1])
+                out = list(_StubDetector().predict(frames, batch=2, verbose=False))
+                self.assertEqual([(Path(r.source_path).stem, r.frame_index) for r in out],
+                                 [("1", 1), ("3", 3)])
+
+    def test_custom_native_mapping_requires_explicit_semantics(self):
+        from klygo.models.detection._hooks_outputs import BaseOutputHook
+
+        class CustomOutput(BaseOutputHook):
+            native_batch_keys = BaseOutputHook.native_batch_keys | {"vectors"}
+            native_shared_keys = {"anchors"}
+
+        payload = {"boxes": np.zeros((2, 1, 4)), "embeddings": np.array([[11], [22]])}
+        self.assertEqual([r["embeddings"].tolist() for r in BaseOutputHook().split_native(payload, 2)],
+                         [[11], [22]])
+        payload.update(vectors=np.arange(2), anchors=np.ones((2, 4)))
+        with self.assertRaisesRegex(UnsupportedInference, "vectors"):
+            BaseOutputHook().split_native(payload, 2)
+        rows = CustomOutput().split_native(payload, 2)
+        self.assertEqual([r["vectors"] for r in rows], [0, 1])
+        self.assertTrue(all(r["anchors"] is payload["anchors"] for r in rows))
+        payload["vectors"] = np.arange(3)
+        with self.assertRaisesRegex(UnsupportedInference, "vectors"):
+            CustomOutput().split_native(payload, 2)
+
+    def test_predict_native_rejects_ignored_metadata(self):
+        with self.assertRaisesRegex(InvalidConfigError, "metadata"):
+            _StubDetector().predict_native(np.zeros((8, 8, 3), np.uint8), metadata={})
 
     def test_benchmark_public_predict_kwargs(self):
         from klygo.models._benchmark import _cases

@@ -138,7 +138,8 @@ class VideoReader:
     FileNotFoundError
         The video is missing or unreadable."""
 
-    def __init__(self, path: Union[int, str, Path]) -> None:
+    def __init__(self, path: Union[int, str, Path], *, timeout: Optional[float] = None) -> None:
+        self._timeout = timeout
         self._live = _is_capture_source(path)
         self.path = None if self._live else files.resolve(path)
         self._source = int(path) if isinstance(path, Integral) else path
@@ -172,6 +173,19 @@ class VideoReader:
         source = self._source if self._live else str(self.path)
         if self._live and isinstance(source, str) and _is_pipeline(source):
             cap = cv.VideoCapture(source, cv.CAP_GSTREAMER)
+        elif self._live and isinstance(source, str) and self._timeout is not None:
+            # FFmpeg and GStreamer accept these properties only at open time.
+            # Keep the consumer deadline even on builds without these options.
+            params = []
+            for key in ("CAP_PROP_OPEN_TIMEOUT_MSEC", "CAP_PROP_READ_TIMEOUT_MSEC"):
+                prop = getattr(cv, key, None)
+                if prop is not None:
+                    millis = max(1, math.ceil(min(self._timeout, 2147483) * 1000))
+                    params.extend((prop, millis))
+            try:
+                cap = cv.VideoCapture(source, cv.CAP_ANY, params) if params else cv.VideoCapture(source)
+            except (cv.error, TypeError):
+                cap = cv.VideoCapture(source)
         else:
             cap = cv.VideoCapture(source)
         if not cap.isOpened():

@@ -195,16 +195,16 @@ class TestNativeTorch(unittest.TestCase):
             9,
         )
         image = Image.new("RGB", (60, 40))
-        raw = detector.predict(image, mode="native", verbose=False)
-        self.assertEqual(tuple(raw.shape), (1, 5, 24))
+        raw = detector.predict(image, native=True, verbose=False)[0]
+        self.assertEqual(tuple(raw.shape), (5, 24))
         self.assertFalse(raw.requires_grad)
-        with patch.object(detector.model, "forward", return_value=raw):
+        with patch.object(detector.model, "forward", return_value=raw[None]):
             with patch.object(
                 detector.output_hook,
                 "format",
                 side_effect=AssertionError("native decoded"),
             ):
-                self.assertIs(detector.predict(image, mode="native", verbose=False), raw)
+                np.testing.assert_allclose(detector.predict(image, native=True, verbose=False)[0], raw)
             managed = detector.predict(
                 [image, image], batch=1, threshold=1, verbose=False
             )
@@ -215,7 +215,7 @@ class TestNativeTorch(unittest.TestCase):
             torch.save(detector.model.state_dict(), path)
             loaded = models.load('torch/tiny-yolov2-voc', weights=path, model_class_names=detector.names, image_size=32)
             torch.testing.assert_close(
-                loaded.predict(image, mode="native", verbose=False), raw
+                loaded.predict(image, native=True, verbose=False)[0], raw
             )
         for size in (0, 16, 33, True):
             with self.subTest(size=size), self.assertRaises(ValueError):
@@ -282,29 +282,29 @@ class TestNativeKeras(unittest.TestCase):
         image = Image.fromarray(
             np.random.default_rng(42).integers(0, 256, (40, 60, 3), dtype=np.uint8)
         )
-        expected = native.predict(image, mode="native", verbose=False).numpy()
-        raw = detector.predict(image, mode="native", verbose=False)
-        self.assertEqual(tuple(raw.shape), (1, 5, 24))
+        expected = native.predict(image, native=True, verbose=False)[0].numpy()
+        raw = detector.predict(image, native=True, verbose=False)[0]
+        self.assertEqual(tuple(raw.shape), (5, 24))
         np.testing.assert_allclose(keras.ops.convert_to_numpy(raw), expected, atol=1e-5)
         self.assertEqual(
             detector.predict(image, threshold=1, verbose=False).total_objects, 100
         )
         with (
-            patch.object(detector.model, "forward", return_value=raw),
+            patch.object(detector.model, "forward", return_value=raw[None]),
             patch.object(
                 detector.output_hook,
                 "format",
                 side_effect=AssertionError("native decoded"),
             ),
         ):
-            self.assertIs(detector.predict(image, mode="native", verbose=False), raw)
+            np.testing.assert_allclose(detector.predict(image, native=True, verbose=False)[0], raw)
         with tempfile.TemporaryDirectory() as directory:
             path = files.path(directory) / "model.weights.h5"
             detector.model.save_weights(path)
             loaded = models.load('keras/tiny-yolov2-voc', weights=path, model_class_names=detector.names, image_size=32)
             np.testing.assert_allclose(
                 keras.ops.convert_to_numpy(
-                    loaded.predict(image, mode="native", verbose=False)
+                    loaded.predict(image, native=True, verbose=False)[0]
                 ),
                 expected,
                 atol=1e-5,
@@ -377,13 +377,13 @@ class TestFlorence2(unittest.TestCase):
         with patch.dict("sys.modules", dependencies):
             detector = models.load("huggingface/florence-2-base", dtype="float16", device_map="auto")
             native.to.assert_not_called()
-            raw = detector.predict(images, mode="native", batch=len(images), verbose=False)
-            self.assertIs(raw, native.generate.return_value)
+            raw = detector.predict(images, native=True, batch=len(images), verbose=False)
+            torch.testing.assert_close(torch.stack([x["sequences"] for x in raw]), native.generate.return_value.sequences)
             with patch.object(detector, "forward", wraps=detector.forward) as forward:
-                bypass = detector.predict(images, mode="raw", verbose=False)
-            self.assertIs(forward.call_args.kwargs["images"], images)
+                bypass = detector.predict(images, native=True, batch=2, verbose=False)
+            self.assertEqual(len(forward.call_args.kwargs["images"]), len(images))
             self.assertTrue(forward.call_args.kwargs["native"])
-            self.assertIs(bypass, native.generate.return_value)
+            torch.testing.assert_close(torch.stack([x["sequences"] for x in bypass]), native.generate.return_value.sequences)
             processor.batch_decode.assert_not_called()
             processor.post_process_generation.assert_not_called()
 
@@ -391,9 +391,9 @@ class TestFlorence2(unittest.TestCase):
             tokens = torch.ones((2, 3), dtype=torch.long)
             native.generate.return_value = tokens
             raw_caption = detector.predict(
-                images, prompt="<CAPTION>", mode="native", batch=len(images), verbose=False
+                images, prompt="<CAPTION>", native=True, batch=len(images), verbose=False
             )
-            self.assertIs(raw_caption, tokens)
+            torch.testing.assert_close(torch.stack(raw_caption), tokens)
             self.assertEqual(processor_instance.seen["text"], ["<CAPTION>"] * 2)
             processor.batch_decode.assert_not_called()
             processor.post_process_generation.assert_not_called()

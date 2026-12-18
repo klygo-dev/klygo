@@ -23,7 +23,14 @@ class MappedDetector(RecordingDetector):
 
 
 class TestLoadRuntime(unittest.TestCase):
+    def _use_recording_environment(self):
+        # Registry tests substitute a recording detector for every optional SDK.
+        dependencies = patch("klygo.models._environment._validate_profile_dependencies")
+        dependencies.start()
+        self.addCleanup(dependencies.stop)
+
     def test_priority_metadata_requests_and_export_roundtrip(self):
+        self._use_recording_environment()
         module = importlib.import_module("klygo.models.load")
         registry = module._get_registry()
         with (
@@ -74,6 +81,7 @@ class TestLoadRuntime(unittest.TestCase):
             self.assertIsNone(mapped.metadata.get("model", {}).get("device"))
 
     def test_registry_omits_config_and_names_placeholders(self):
+        self._use_recording_environment()
         module = importlib.import_module("klygo.models.load")
         for name, entry in module._get_registry().items():
             with self.subTest(name=name):
@@ -99,6 +107,7 @@ class TestLoadRuntime(unittest.TestCase):
             models.load("detectron2/faster-rcnn-r50-fpn", names={0: "custom"})
 
     def test_custom_yolo_checkpoint_retains_canonical_runtime_defaults(self):
+        self._use_recording_environment()
         module = importlib.import_module("klygo.models.load")
         with patch.object(module, "_resolve_class", return_value=RecordingDetector):
             default = models.load("custom.pt")
@@ -110,6 +119,7 @@ class TestLoadRuntime(unittest.TestCase):
             self.assertEqual(requested.metadata.model.device, "cpu")
 
     def test_runtime_conflicts_and_unsupported_map(self):
+        self._use_recording_environment()
         module = importlib.import_module("klygo.models.load")
         with patch.object(module, "_resolve_class", return_value=RecordingDetector):
             for options in (
@@ -145,7 +155,7 @@ class TestLoadRuntime(unittest.TestCase):
             "torch/tiny-yolov2-voc", device="cpu", dtype="float64", image_size=32
         )
         image = Image.new("RGB", (16, 12))
-        raw = detector.predict(image, mode="native", verbose=False)
+        raw = detector.predict(image, native=True, verbose=False)[0]
         self.assertEqual(raw.dtype, torch.float64)
         self.assertEqual(str(raw.device), "cpu")
         report = detector.benchmark(image, iterations=2, warmup=1)
@@ -158,7 +168,7 @@ class TestLoadRuntime(unittest.TestCase):
         detector.model.float()
         self.assertEqual(detector.metadata.get("model", {}).get("dtype"), "float64")
         self.assertEqual(
-            detector.predict(image, mode="native", verbose=False).dtype, torch.float32
+            detector.predict(image, native=True, verbose=False)[0].dtype, torch.float32
         )
         with self.assertRaises(ValueError):
             models.load("torch/tiny-yolov2-voc", device_map="auto")
@@ -171,8 +181,8 @@ class TestLoadRuntime(unittest.TestCase):
                 "super-gradients/yolo-nas-s", device="cpu", dtype="float16"
             )
         self.assertEqual(next(native.parameters()).dtype, torch.float16)
-        raw = detector.predict(Image.new("RGB", (16, 12)), mode="native", verbose=False)
-        self.assertIs(raw, native.last)
+        raw = detector.predict(Image.new("RGB", (16, 12)), native=True, verbose=False)[0]
+        self.assertIs(raw, list(native.last)[0])
         self.assertFalse(native.options["fp16"])
         for requested in ("bfloat16", "float64"):
             with (
@@ -203,8 +213,8 @@ class TestLoadRuntime(unittest.TestCase):
         native.inference.assert_called_once_with(compile=False, dtype="float16")
         self.assertIs(detector.model, predictor)
         self.assertFalse(hasattr(detector, "predictor"))
-        raw = detector.predict(Image.new("RGB", (16, 12)), mode="native", verbose=False)
-        self.assertIs(raw, predictor.last)
+        raw = detector.predict(Image.new("RGB", (16, 12)), native=True, verbose=False)[0]
+        self.assertIs(raw, predictor.last[0] if isinstance(predictor.last, list) else predictor.last)
 
     def test_rf_source_weights_are_released_after_precision_snapshot(self):
         module = predictions.rf_module()
@@ -249,8 +259,8 @@ class TestLoadRuntime(unittest.TestCase):
 
         image = Image.new("RGB", (64, 64))
         with patch.object(native, "predict", side_effect=predict):
-            raw = detector.predict(image, mode="native", threshold=1, verbose=False)
-            self.assertIs(raw, outputs[-1])
+            raw = detector.predict(image, native=True, threshold=1, verbose=False)
+            self.assertIs(raw[0], outputs[-1][0])
             predictor = native.predictor
             managed = detector.predict(image, threshold=1, verbose=False)
         self.assertIs(native.predictor, predictor)
@@ -328,7 +338,7 @@ class TestLoadRuntime(unittest.TestCase):
         self.assertEqual(
             {variable.dtype for variable in detector.model.weights}, {"float64"}
         )
-        raw = detector.predict(Image.new("RGB", (16, 12)), mode="native", verbose=False)
+        raw = detector.predict(Image.new("RGB", (16, 12)), native=True, verbose=False)[0]
         self.assertEqual(keras.ops.dtype(raw), "float64")
         self.assertEqual(keras.config.dtype_policy().name, previous.name)
         report = detector.benchmark(Image.new("RGB", (16, 12)), iterations=2, warmup=1)

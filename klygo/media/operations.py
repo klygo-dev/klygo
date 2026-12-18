@@ -11,7 +11,7 @@ import time
 import uuid
 import weakref
 from pathlib import Path
-from typing import Any, Dict, List, Tuple, Union, Optional, Generator, Iterable, Callable, Iterator
+from typing import NamedTuple, Any, Dict, List, Tuple, Union, Optional, Generator, Iterable, Callable, Iterator
 
 import cv2 as cv
 import numpy as np
@@ -43,6 +43,12 @@ from ._lazy_media import (
 # =========================================================================
 # 0C. MediaFrames: Unified Streaming & Materialized Container
 # =========================================================================
+
+class _IndexedImage(NamedTuple):
+    """Carry the original directory position through slices and reordering."""
+    path: Path
+    index: int
+
 
 class MediaFrames:
     """Represent media as indexed lazy frames or a bounded-memory stream.
@@ -290,7 +296,9 @@ class MediaFrames:
         if position < 0 or position >= length:
             raise IndexError("list index out of range")
         entry = self._indexed_entries[position]
-        in_memory = not isinstance(entry, (str, os.PathLike, int)) or isinstance(entry, bool)
+        in_memory = isinstance(entry, LazyImage) or not isinstance(
+            entry, (str, os.PathLike, int, _IndexedImage)
+        ) or isinstance(entry, bool)
         if in_memory and not self._preprocessing_ops:
             return entry
         key = (self._indexed_generation, position)
@@ -299,6 +307,8 @@ class MediaFrames:
             return cached
         if in_memory:
             proxy = LazyImage(entry)
+        elif isinstance(entry, _IndexedImage):
+            proxy = LazyImage(entry.path, frame_index=entry.index)
         elif self.source_type == "video":
             proxy = LazyImage(
                 self.path,
@@ -850,7 +860,7 @@ class MediaFrames:
                     nonlocal opened, done, error, requested
                     reader = None
                     try:
-                        reader = VideoReader(capture)
+                        reader = VideoReader(capture, timeout=read_timeout)
                         with cond:
                             if stopped:
                                 return
@@ -1025,7 +1035,7 @@ class MediaFrames:
                 continue
             if self.max_frames is not None and emitted >= self.max_frames:
                 break
-            prepared = prepare(LazyImage(path))
+            prepared = prepare(LazyImage(path, frame_index=index if self.source_type == "folder" else None))
             if prepared is not None:
                 yield prepared
                 emitted += 1
@@ -1517,11 +1527,13 @@ def load(
     selected_idx = _select_indices(
         len(image_paths), start=start, stop=stop, sample_rate=sample_rate, max_frames=max_frames
     )
-    image_paths = [image_paths[i] for i in selected_idx]
-
     if indexed:
+        entries = (
+            _IndexedImage(image_paths[i], i) if source_type == "folder" else image_paths[i]
+            for i in selected_idx
+        )
         result = MediaFrames._from_index(
-            image_paths,
+            entries,
             source_path=p,
             source_type=source_type,
         )
@@ -1531,7 +1543,10 @@ def load(
         return result
 
     # Lazy pixel loading: proxies are materialized while pixels remain deferred.
-    lazy_frames = [LazyImage(f) for f in image_paths]
+    lazy_frames = [
+        LazyImage(image_paths[i], frame_index=i if source_type == "folder" else None)
+        for i in selected_idx
+    ]
     if temp_dir is not None:
         for frame in lazy_frames:
             frame._temp_dir = temp_dir
