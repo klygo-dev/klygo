@@ -413,7 +413,7 @@ class Detection:
         )
         module = _array_module(instance._device)
         float_dtype = _float_dtype(module, instance._precision)
-        if class_ids.size and int(class_ids.max()) > np.iinfo(np.int32).max:
+        if class_ids.size and class_ids.dtype != np.int32 and int(class_ids.max()) > np.iinfo(np.int32).max:
             raise OverflowError("class IDs must fit in int32")
         float_limit = np.finfo({16: np.float16, 32: np.float32, 64: np.float64}[instance._precision]).max
         if xyxy.size and bool(module.any(module.abs(xyxy) > float_limit)):
@@ -2074,7 +2074,8 @@ class Detections:
         frame = incoming if incoming._owner in (None, self) else incoming._clone()
         if identity is not None and frame.identity != identity:
             frame = frame._clone(identity)
-        frame._convert_storage(self._device, self._precision)
+        if frame._device != self._device or frame._precision != self._precision:
+            frame._convert_storage(self._device, self._precision)
         n = len(frame._labels)
         if n > 0:
             cids = frame._class_ids
@@ -3480,7 +3481,6 @@ def build_detections(images: Sequence[Any], predictions: Sequence[Mapping[str, A
 
         frame_index = getattr(image, "frame_index", None)
         frame_index = position if frame_index is None else frame_index
-        source_id, source_path = _source(image, None)
         frame_meta = dict(metadata) if metadata is not None else None
         if scoreless:
             frame_meta = dict(frame_meta or {})
@@ -3492,10 +3492,7 @@ def build_detections(images: Sequence[Any], predictions: Sequence[Mapping[str, A
             cid_arr,
             uid_arr,
             label_list,
-            source_id=source_id,
             frame_index=frame_index,
-            source_path=source_path,
-            image_size=source_size(image),
             source=image,
             metadata=frame_meta,
             registry=local,

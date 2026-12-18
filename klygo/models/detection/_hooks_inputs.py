@@ -44,6 +44,8 @@ def _images(images, *, target_color: str = "RGB"):
     """Validate materialized native inputs and convert to ``target_color`` ('RGB' or 'BGR')."""
     from PIL import Image
 
+    import cv2
+
     target = target_color.upper()
     if target not in ("RGB", "BGR"):
         raise ValueError("target_color must be 'RGB' or 'BGR'")
@@ -83,12 +85,12 @@ def _images(images, *, target_color: str = "RGB"):
             )
             if source_color in ("BGR", "BGRA"):
                 if target == "RGB":
-                    image = np.ascontiguousarray(image[..., [2, 1, 0]])
+                    image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
                 else:
                     image = np.ascontiguousarray(image[..., :3])
             elif source_color in ("RGB", "RGBA"):
                 if target == "BGR":
-                    image = np.ascontiguousarray(image[..., [2, 1, 0]])
+                    image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
                 else:
                     image = image[..., :3]
             else:

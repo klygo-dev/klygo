@@ -259,17 +259,27 @@ class DetectionOutput(BaseOutputHook):
             raise TypeError("DetectionOutput expects a sequence of per-image dicts")
 
         records: list[dict[str, Any]] = []
+        name_map = _normalize_names(names) if names is not None and len(predictions) else {}
         for item in predictions:
             if not isinstance(item, Mapping):
                 raise TypeError("Each item in DetectionOutput must be a mapping")
             boxes = to_numpy(item.get("boxes", _EMPTY_BOXES), dtype=np.float64)
             scores = to_numpy(item.get("scores", _EMPTY_SCORES), dtype=np.float64)
-            raw_labels = list(item.get("labels", ()))
-            labels, class_ids = resolve_labels(raw_labels, names=names)
-            cids_arr = np.array(
-                [cid if cid is not None else -1 for cid in class_ids],
-                dtype=np.int32,
-            )
+            raw_labels = item.get("labels", ())
+            # Transfer GPU labels once per frame instead of synchronizing per box.
+            if getattr(raw_labels, "ndim", None) == 1 and callable(getattr(raw_labels, "tolist", None)):
+                raw_labels = raw_labels.tolist()
+            else:
+                raw_labels = list(raw_labels)
+            if all(type(cid) is int for cid in raw_labels):
+                labels = [name_map[cid] if cid in name_map else str(cid) for cid in raw_labels]
+                cids_arr = np.asarray(raw_labels, dtype=np.int32)
+            else:
+                labels, class_ids = resolve_labels(raw_labels, names=name_map)
+                cids_arr = np.array(
+                    [cid if cid is not None else -1 for cid in class_ids],
+                    dtype=np.int32,
+                )
             boxes, scores, cids_arr, labels = validate_boxes(boxes, scores, cids_arr, labels)
             records.append(
                 {

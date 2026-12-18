@@ -353,6 +353,31 @@ class TestMediaInferenceRefactor(unittest.TestCase):
         with self.assertRaisesRegex(InvalidConfigError, "_LateHookDetector"):
             det.predict(np.zeros((8, 8, 3), dtype=np.uint8), verbose=False)
 
+    def test_managed_array_metadata_never_requires_pil(self):
+        pixels = np.zeros((160, 160, 3), dtype=np.uint8)
+        for options in ({}, {"packed": True}, {"stream": True}):
+            with self.subTest(options=options), patch.object(
+                media.LazyImage, "to_pil", side_effect=AssertionError("unexpected PIL conversion")
+            ):
+                frames = list(_StubDetector().predict(
+                    [pixels, pixels], batch=2, workers=0, prefetch=0, verbose=False, **options
+                ))
+                self.assertEqual([frame.frame_index for frame in frames], [0, 1])
+                self.assertIsNone(frames[0].source_path)
+                frames[0].metadata["predict_config"]["modified"] = True
+                self.assertNotIn("modified", frames[1].metadata["predict_config"])
+
+    def test_channel_swap_matches_numpy_with_strided_inputs(self):
+        from klygo.models.detection._hooks_inputs import _images
+
+        for channels in (3, 4):
+            for dtype in (np.uint8, np.float32):
+                pixels = np.arange(6 * 8 * channels, dtype=dtype).reshape(6, 8, channels)
+                view = pixels[::-1, ::2]
+                actual = _images([view], target_color="RGB")[0]
+                np.testing.assert_array_equal(actual, view[..., [2, 1, 0]])
+                self.assertTrue(actual.flags.c_contiguous)
+
     def test_restore_duplicate_source(self):
         src = media.LazyImage(np.arange(16 * 16 * 3, dtype=np.uint8).reshape(16, 16, 3))
         cropped = p.random_crop((8, 8))(src)

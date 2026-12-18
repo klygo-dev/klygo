@@ -1059,7 +1059,8 @@ class Detector(BaseModel):
             actual_idx = int(frame_index if rec_idx is None else rec_idx)
             processed_pixels = None
 
-        orig_source = image.original() if is_lazy else image
+        needs_original = is_lazy and bool(trace or image._preprocessing_ops or processed_pixels is not None)
+        orig_source = image.original() if needs_original else image
         if processed_pixels is not None:
             display_source = media.LazyImage(processed_pixels, frame_index=actual_idx)
             display_source._capture_id = getattr(image, "_capture_id", None)
@@ -1120,7 +1121,7 @@ class Detector(BaseModel):
             if original_size is not None
             else (tuple(int(v) for v in trace[0]["before"]) if trace and "before" in trace[0] else target_size)
         )
-        if is_lazy and (trace or getattr(image, "_preprocessing_ops", ()) or processed_pixels is not None):
+        if needs_original:
             det._original_source = orig_source
         det._source_path = (
             str(getattr(orig_source, "path", None) or getattr(orig_source, "url", img_path))
@@ -1275,9 +1276,12 @@ class Detector(BaseModel):
         generated = (hook is None and not self.names) or not getattr(
             hook, "class_labels", True
         )
-        ids = {label: cid for cid, label in names.items()}
+        ids = {label: cid for cid, label in names.items()} if generated else {}
+        labels = frame._labels
+        stored = frame._class_ids.tolist()
         class_ids = []
-        for cid, label in zip(frame.class_ids, frame.labels):
+        for cid, label in zip(stored, labels):
+            cid = frame._label_ids.get(label, cid)
             if generated:
                 if label not in ids:
                     cid = max(names, default=-1) + 1
@@ -1289,8 +1293,9 @@ class Detector(BaseModel):
                     f"Backend class ID/label {cid!r}/{label!r} is outside the effective vocabulary"
                 )
             class_ids.append(cid)
-        np = _runtime_modules()[0]
-        frame._class_ids = np.asarray(class_ids, dtype=np.int32)
-        frame._registry = dict(zip(class_ids, frame.labels))
+        if class_ids != stored:
+            np = _runtime_modules()[0]
+            frame._class_ids = np.asarray(class_ids, dtype=np.int32)
+        frame._registry = dict(zip(class_ids, labels))
         frame._label_ids = {label: cid for cid, label in frame._registry.items()}
         frame._boxes_cache = None

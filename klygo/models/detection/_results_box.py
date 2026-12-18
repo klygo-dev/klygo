@@ -106,7 +106,7 @@ def _names(value: Optional[Mapping[int, Any] | Sequence[Any]]) -> Names:
     items = value.items() if isinstance(value, Mapping) else enumerate(value)
     result = {}
     for key, value in items:
-        if isinstance(key, bool) or not isinstance(key, Integral):
+        if type(key) is not int and (isinstance(key, bool) or not isinstance(key, Integral)):
             raise TypeError("class IDs must be non-negative integers")
         if key < 0:
             raise ValueError("class IDs must be non-negative integers")
@@ -117,7 +117,13 @@ def _names(value: Optional[Mapping[int, Any] | Sequence[Any]]) -> Names:
 def _source(source: Any, source_id: Optional[str]) -> tuple[str, Optional[str]]:
     capture_id = getattr(source, "_capture_id", None)
     if capture_id is None:
-        path = getattr(source, "path", None) or getattr(source, "filename", None)
+        path = getattr(source, "path", None)
+        if not path:
+            # LazyImage forwards unknown attributes to PIL, decoding the frame.
+            from klygo.media import LazyImage
+
+            if not isinstance(source, LazyImage):
+                path = getattr(source, "filename", None)
         source_path = str(path) if path else None
     else:
         source_path = source.url
