@@ -276,6 +276,20 @@ class TestNativeImageInputs(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Mixed-size"):
             KerasImageInput()(images)
 
+    def test_tensorflow_signature_accepts_torch_processor_output(self):
+        import tensorflow as tf
+        import torch
+
+        def process(batch):
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+            return torch.ones(tuple(batch.shape), device=device, requires_grad=True)
+
+        hook = TFDetectionInput(
+            spec=tf.TensorSpec((None, 2, 3, 3), tf.float32), processor=process
+        )
+        pixels = np.zeros((2, 3, 3), dtype=np.uint8)
+        np.testing.assert_array_equal(hook([pixels]).numpy(), np.ones((1, 2, 3, 3)))
+
     def test_tensorflow_native_resize_and_signature_packing(self):
         import tensorflow as tf
         processor = tf.keras.Sequential([tf.keras.layers.Resizing(2, 3), tf.keras.layers.Rescaling(1/255)])

@@ -348,6 +348,10 @@ class TFDetectionInput:
             tensor = tf.convert_to_tensor(np.asarray(image))
             if self.processor is not None:
                 tensor = self.processor(tf.expand_dims(tensor, 0))[0]
+                # Keras may run on PyTorch while the SavedModel expects TF.
+                # Avoid implicit NumPy conversion of CUDA tensors in tf.stack.
+                if not tf.is_tensor(tensor) and callable(getattr(tensor, "detach", None)):
+                    tensor = tf.convert_to_tensor(tensor.detach().cpu().numpy())
             tensors.append(tensor)
         from ._inference import UnsupportedInference
 
