@@ -360,6 +360,59 @@ class TestOutputHooksAndScoreless(unittest.TestCase):
         filtered = result[0].transform(post.threshold(0.5)).keep(["dog"])
         self.assertEqual(filtered.labels, ["dog"])
 
+    def test_yolo_batch_owns_arrays_and_keeps_empty_frames(self):
+        import torch
+        from klygo.models.detection.results import build_detections
+
+        hook = UltralyticsDetectionOutput()
+        names = {2: "cat", 7: "dog"}
+        images = [np.zeros((9, 12, 3), np.uint8) for _ in range(3)]
+        class Boxes:
+            def __init__(self, data):
+                self.data = data
+
+            def __len__(self):
+                return len(self.data)
+
+        for convert in (np.asarray, torch.as_tensor):
+            arrays = [convert(np.array(rows, dtype=np.float32).reshape(-1, 6)) for rows in (
+                [[0, 1, 3, 5, .7, 7], [2, 3, 7, 8, .8, 2]], [], [[1, 2, 4, 6, .6, 2]]
+            )]
+            results = [SimpleNamespace(boxes=Boxes(x), names=names) for x in arrays]
+            expected = build_detections(images, hook.format(results), names=names)
+            with patch("klygo.models.detection._hooks_outputs.build_detections",
+                       side_effect=AssertionError("unexpected fallback")):
+                actual = hook(images, results, names=names, metadata={"x": []})
+            self.assertIs(hook(images, results, native=True), results)
+            arrays[0][0, 0] = 99
+            actual[0].metadata["x"].append(1)
+            self.assertEqual(actual[1].metadata["x"], [])
+            self.assertEqual([len(f) for f in actual], [2, 0, 1])
+            for a, b in zip(actual, expected):
+                for key in ("boxes", "scores", "labels", "class_ids", "uids", "frame_index", "image_size"):
+                    self.assertEqual(getattr(a, key), getattr(b, key))
+
+    def test_yolo_batch_preserves_validation_and_custom_formats(self):
+        import torch
+
+        hook = UltralyticsDetectionOutput()
+        names = {0: "cat"}
+        image = np.zeros((8, 8, 3), np.uint8)
+        rows = torch.tensor([[1., 2., 4., 6., .8, 0.], [1., 1., 1., 1., .5, 0.]])
+        results = [SimpleNamespace(boxes=rows, names=names)]
+        self.assertEqual(len(hook(image, results, names=names)[0]), 1)
+        rows[1, 2:4] = 4
+        for score in (1.1, float("nan"), -0.5):
+            rows[1, 4] = score
+            with self.assertRaisesRegex(ValueError, "score"):
+                hook(image, results, names=names)
+        rows[1, 4] = .7
+        with self.assertRaisesRegex(ValueError, "same length"):
+            hook([image, image], results, names=names)
+        with patch.object(hook, "format", return_value=[{}]) as custom:
+            self.assertEqual(len(hook(image, results, names=names)[0]), 0)
+            custom.assert_called_once()
+
     def test_detection_and_grounded_and_scoreless_outputs(self):
         det_out = DetectionOutput().format(
             [{"boxes": [[1, 2, 10, 20]], "scores": [0.9], "labels": [0]}],

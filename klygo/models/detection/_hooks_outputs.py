@@ -23,7 +23,8 @@ from .functional import (
     to_numpy,
     validate_boxes,
 )
-from .results import build_detections
+from ._results_box import _names
+from .results import Detection, build_detections
 
 _EMPTY_BOXES = np.empty((0, 4), dtype=np.float64)
 
@@ -537,6 +538,76 @@ class LocateAnythingDetectionOutput(ScorelessDetectionOutput):
         return results
 
 
+def _packed_yolo_frames(images, predictions, names, metadata):
+    """Build managed frames from a homogeneous batch of six-column YOLO results.
+
+    Return None for custom containers or vocabularies that need generic label
+    resolution. Offsets refer to the unfiltered rows, including empty frames.
+    """
+    if not isinstance(predictions, (list, tuple)) or not isinstance(images, (list, tuple)):
+        return None
+    if not predictions or len(images) != len(predictions) or not isinstance(names, Mapping):
+        return None
+
+    chunks = []
+    for result in predictions:
+        data = getattr(getattr(result, "boxes", None), "data", None)
+        if getattr(data, "ndim", None) != 2 or data.shape[1] != 6:
+            return None
+        chunks.append(data)
+
+    first = chunks[0]
+    if isinstance(first, np.ndarray) and all(isinstance(x, np.ndarray) for x in chunks):
+        rows = np.concatenate(chunks, axis=0, dtype=np.float64)
+    elif type(first).__module__ == "torch":
+        import torch
+
+        if not all(isinstance(x, torch.Tensor) and x.device == first.device
+                   and x.dtype == first.dtype for x in chunks):
+            return None
+        # A single host transfer avoids one CUDA synchronization per image.
+        packed = torch.cat(chunks) if len(chunks) > 1 else first
+        rows = to_numpy(packed, dtype=np.float64)
+    else:
+        return None
+
+    registry = _names(names)
+    reverse = {label: cid for cid, label in registry.items()}
+    valid = (np.isfinite(rows[:, :4]).all(axis=1)
+             & (rows[:, 2] > rows[:, 0]) & (rows[:, 3] > rows[:, 1]))
+    # Preserve the generic formatter's filtering and errors on uncommon inputs.
+    if not valid.all():
+        return None
+    scores = rows[:, 4]
+    if not ((scores >= 0) & (scores <= 1)).all():
+        raise ValueError("score must be a finite number between 0 and 1")
+    ids = rows[:, 5].astype(np.int32)
+    frames = []
+    start = 0
+    for position, (image, result, chunk) in enumerate(zip(images, predictions, chunks)):
+        stop = start + len(chunk)
+        cids = ids[start:stop]
+        result_names = getattr(result, "names", None) or {}
+        labels = []
+        for cid in cids.tolist():
+            label = result_names.get(cid)
+            if not isinstance(label, str) or registry.get(cid) != label:
+                return None
+            labels.append(label)
+        index = getattr(image, "frame_index", None)
+        # Each frame owns its arrays so keeping one result cannot pin the batch.
+        frame = Detection._from_arrays(
+            rows[start:stop, :4].copy(), scores[start:stop].copy(), cids.copy(),
+            np.arange(len(chunk), dtype=np.int64), labels, next_uid=len(chunk),
+            source=image, frame_index=position if index is None else index,
+            metadata=metadata, registry=registry, label_ids=reverse,
+        )
+        frame._fresh_output = True
+        frames.append(frame)
+        start = stop
+    return frames
+
+
 class UltralyticsDetectionOutput(BaseOutputHook):
     """Format Ultralytics ``Results`` objects using a single host transfer per frame."""
 
@@ -565,6 +636,10 @@ class UltralyticsDetectionOutput(BaseOutputHook):
         if native:
             return predictions
         if images is not None:
+            if type(self) is UltralyticsDetectionOutput and "format" not in vars(self):
+                frames = _packed_yolo_frames(_normalize_output_images(images), predictions, names, metadata)
+                if frames is not None:
+                    return frames
             return super().__call__(
                 images,
                 predictions,
