@@ -36,9 +36,7 @@ class PaddlePPYOLOEDetect(Detector):
         Additional Detector initialization options.
     """
 
-    input_format = "rgb"
 
-    _supports_hybrid = True
 
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="PaddleDetection", **kwargs)

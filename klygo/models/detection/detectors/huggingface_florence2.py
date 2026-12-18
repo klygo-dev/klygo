@@ -22,9 +22,7 @@ class Florence2Detect(Detector):
     grounding, which have boxes and labels but no confidence scores.
     """
 
-    input_format = "rgb"
 
-    _supports_hybrid = True
 
     _supports_device_map = True
 

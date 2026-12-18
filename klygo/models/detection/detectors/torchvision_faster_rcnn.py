@@ -35,9 +35,7 @@ __all__ = ["FasterRCNNDetect"]
 class FasterRCNNDetect(Detector):
     """Run Torchvision Faster R-CNN MobileNetV3-Large FPN."""
 
-    input_format = "rgb"
 
-    _supports_hybrid = True
 
     def __init__(self, metadata: Dict[str, Any], **kwargs: Any) -> None:
         super().__init__(metadata=metadata, backend="Torchvision", **kwargs)

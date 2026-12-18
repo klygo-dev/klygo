@@ -34,11 +34,8 @@ class SuperGradientsYOLONASDetect(Detector):
         Additional Detector initialization options.
     """
 
-    input_format = "rgb"
 
-    _supports_hybrid = True
 
-    native_source = True
 
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="SuperGradients", **kwargs)

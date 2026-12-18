@@ -368,23 +368,100 @@ class TestMediaInferenceRefactor(unittest.TestCase):
     def test_blocked_capture_shutdown(self):
         import threading
 
-        release_evt = threading.Event()
+        for buffer_size in (0, 2):
+            for block_open in (False, True):
+                with self.subTest(buffer_size=buffer_size, block_open=block_open):
+                    gate = threading.Event()
+                    released = threading.Event()
+                    cap = MagicMock()
+                    cap.isOpened.return_value = True
+                    cap.get.return_value = 0
+                    cap.release.side_effect = released.set
 
-        def blocking_read():
-            release_evt.wait(timeout=0.5)
-            return False, None
+                    def open_capture(*args):
+                        if block_open:
+                            gate.wait(2)
+                        return cap
 
-        cap = MagicMock()
-        cap.isOpened.return_value = True
-        cap.get.side_effect = lambda prop: 30.0 if prop == cv.CAP_PROP_FPS else 0.0
-        cap.read.side_effect = blocking_read
-        cap.release.side_effect = lambda: release_evt.set()
+                    def blocking_read():
+                        gate.wait(2)
+                        return False, None
 
-        with patch("cv2.VideoCapture", return_value=cap):
-            with media.load(0, stream=True, buffer_size=2, timeout=0.05) as frames:
-                with self.assertRaises(TimeoutError):
-                    next(iter(frames))
-        cap.release.assert_called()
+                    cap.read.side_effect = blocking_read
+                    try:
+                        with patch("cv2.VideoCapture", side_effect=open_capture):
+                            start = time.monotonic()
+                            with media.load(0, stream=True, buffer_size=buffer_size, timeout=0.1) as frames:
+                                with self.assertRaises(TimeoutError):
+                                    next(iter(frames))
+                            self.assertLess(time.monotonic() - start, 1.0)
+                    finally:
+                        gate.set()
+                    self.assertTrue(released.wait(1))
+                    cap.release.assert_called_once()
+
+    def test_indexed_png_paths_are_never_video_frames(self):
+        paths = [self.root / f"{idx}.png" for idx in range(3)]
+        for idx, path in enumerate(paths):
+            Image.new("RGB", (12 + idx, 8), (20, 40, 80 + idx)).save(path)
+        sources = [media.LazyImage(path) for path in paths]
+        with patch("cv2.VideoCapture", side_effect=AssertionError("Unexpected video decoder")):
+            for kwargs in ({}, {"stream": True}, {"indexed": True}):
+                with media.load(sources, **kwargs) as frames:
+                    with media.batches(frames, batch=2, workers=2, prefetch=1) as batches:
+                        rows = [(src.frame_index, src.size, int(arr[0, 0, 0]))
+                                for batch in batches
+                                for src, arr in zip(batch.sources, batch.data, strict=True)]
+                    self.assertEqual(rows, [(i, (12 + i, 8), 80 + i) for i in range(3)])
+        self.assertTrue(all(src.frame_index is None for src in sources))
+
+    def test_owned_sources_close_once(self):
+        image = np.zeros((10, 10, 3), np.uint8)
+        for native in (False, True):
+            for consume in ("none", "first", "all"):
+                frames = media.load([image, image], stream=True)
+                with patch.object(media, "load", return_value=frames), patch.object(
+                    frames, "close", wraps=frames.close
+                ) as close:
+                    result = _StubDetector().predict(image, native=native, stream=True, verbose=False)
+                    if consume == "first":
+                        next(iter(result))
+                    elif consume == "all":
+                        list(result)
+                    result.close()
+                    result.close()
+                    close.assert_called_once()
+
+    def test_native_benchmark_pairs_each_sdk_batch_with_its_images(self):
+        from klygo.models import _benchmark_performance as bench
+
+        images = [np.full((10, 10, 3), i, np.uint8) for i in range(5)]
+        for stream in (False, True):
+            for size in (1, 2, 5, 8):
+                det = _StubDetector()
+                det.model = MagicMock()
+                adapter = MagicMock()
+
+                def prepare(part, prompt, trace):
+                    def convert(payload):
+                        return [(int(image[0, 0, 0]), item["native_idx"])
+                                for image, item in zip(part, payload, strict=True)]
+                    return MagicMock(convert=convert)
+
+                adapter.prepare.side_effect = prepare
+                with patch.object(bench.utils, "_benchmark_runtime", return_value=(None, lambda: None)):
+                    results = bench._native(det, adapter, images, None, size, 0, 0, stream, {})
+                self.assertEqual(results[0], [(i, i) for i in range(5)])
+                self.assertNotIn("_split_native_batch", det.__dict__)
+
+    def test_invalid_native_field_tuple_and_counts(self):
+        from klygo.models.detection._hooks_outputs import BaseOutputHook
+
+        with self.assertRaises(UnsupportedInference):
+            BaseOutputHook().split_native((np.zeros((2, 3, 4)), np.ones(2)), 2)
+        for counts in ([1, -1], [1, 2], [0, 1], [1.5, 0.5]):
+            with self.assertRaises(UnsupportedInference):
+                ConcatenatedDetectionOutput().split_native((np.zeros((2, 6)), np.array(counts)), 2)
 
     def test_benchmark_public_predict_kwargs(self):
         from klygo.models._benchmark import _cases

@@ -822,11 +822,6 @@ class MediaFrames:
             if self._capture_started:
                 return
             self._capture_started = True
-            reader = VideoReader(capture)
-            self._active_readers.append(reader)
-            self.width = reader.width or None
-            self.height = reader.height or None
-            self.fps = reader.fps / self.sample_rate
             capture_id = f"capture:{uuid.uuid4().hex}"
             start_idx = getattr(self, "start", 0)
             stop_idx = getattr(self, "stop", None)
@@ -834,74 +829,94 @@ class MediaFrames:
             overflow_policy = getattr(self, "overflow", "block")
             read_timeout = getattr(self, "timeout", None)
 
-            if buf_size > 0:
+            if buf_size or read_timeout is not None:
                 cond = threading.Condition()
                 queue: deque[Any] = deque()
-                done = {"flag": False, "error": None}
-                stop_event = threading.Event()
+                stopped = False
+                requested = False
+                opened = False
+                done = False
+                error = None
 
-                def _capture_worker():
-                    idx = start_idx
+                def cancel():
+                    nonlocal stopped
+                    with cond:
+                        stopped = True
+                        cond.notify_all()
+
+                def capture_worker():
+                    # Open, read and release on one thread. Never release an
+                    # OpenCV handle concurrently with a blocked native read.
+                    nonlocal opened, done, error, requested
+                    reader = None
                     try:
-                        while not stop_event.is_set():
-                            if stop_idx is not None and idx >= stop_idx:
-                                break
+                        reader = VideoReader(capture)
+                        with cond:
+                            if stopped:
+                                return
+                            self.width = reader.width or None
+                            self.height = reader.height or None
+                            self.fps = reader.fps / self.sample_rate
+                            opened = True
+                            cond.notify_all()
+                        idx = start_idx
+                        while stop_idx is None or idx < stop_idx:
+                            with cond:
+                                if not buf_size:
+                                    cond.wait_for(lambda: requested or stopped)
+                                    requested = False
+                                elif overflow_policy == "block":
+                                    cond.wait_for(lambda: len(queue) < buf_size or stopped)
+                                if stopped:
+                                    break
                             frame = reader.read_frame(idx)
                             if frame is None:
-                                if idx == start_idx and reader in self._active_readers:
-                                    done["error"] = OSError("Video capture ended before its first frame")
+                                if idx == start_idx:
+                                    raise OSError("Video capture ended before its first frame")
                                 break
-                            self.width = self.width or reader.width
-                            self.height = self.height or reader.height
                             with cond:
-                                if len(queue) >= buf_size:
-                                    if overflow_policy == "drop_oldest":
-                                        queue.popleft()
-                                        self.dropped_frames += 1
-                                        queue.append((idx, frame))
-                                    elif overflow_policy == "drop_newest":
-                                        self.dropped_frames += 1
-                                    else:
-                                        while len(queue) >= buf_size and not stop_event.is_set():
-                                            cond.wait(timeout=0.05)
-                                        if stop_event.is_set():
-                                            break
-                                        queue.append((idx, frame))
-                                else:
-                                    queue.append((idx, frame))
+                                if stopped:
+                                    break
+                                self.width = self.width or reader.width
+                                self.height = self.height or reader.height
+                                if buf_size and len(queue) == buf_size:
+                                    self.dropped_frames += 1
+                                    if overflow_policy == "drop_newest":
+                                        idx += self.sample_rate
+                                        continue
+                                    queue.popleft()
+                                queue.append((idx, frame))
                                 cond.notify_all()
                             idx += self.sample_rate
                     except BaseException as exc:
-                        done["error"] = exc
+                        error = exc
                     finally:
                         with cond:
-                            done["flag"] = True
+                            done = True
                             cond.notify_all()
+                        if reader is not None:
+                            reader.close()
 
-                worker = threading.Thread(target=_capture_worker, name="klygo-capture-buffer", daemon=True)
+                self._cancel_capture = cancel
+                worker = threading.Thread(target=capture_worker, name="klygo-capture", daemon=True)
                 worker.start()
                 emitted = 0
                 try:
+                    with cond:
+                        if not cond.wait_for(lambda: opened or done or stopped, read_timeout):
+                            raise TimeoutError(f"Timed out opening live capture after {read_timeout}s")
                     while self.max_frames is None or emitted < self.max_frames:
                         with cond:
-                            deadline = (
-                                time.monotonic() + read_timeout
-                                if read_timeout is not None
-                                else None
-                            )
-                            while not queue and not done["flag"]:
-                                if deadline is not None:
-                                    remaining = deadline - time.monotonic()
-                                    if remaining <= 0:
-                                        raise TimeoutError(
-                                            f"Timed out waiting for live capture frame after {read_timeout}s"
-                                        )
-                                    cond.wait(timeout=remaining)
-                                else:
-                                    cond.wait()
+                            if not buf_size:
+                                requested = True
+                                cond.notify_all()
+                            if not cond.wait_for(lambda: queue or done or stopped, read_timeout):
+                                raise TimeoutError(f"Timed out waiting for a frame after {read_timeout}s")
+                            if stopped:
+                                break
                             if not queue:
-                                if done["error"] is not None:
-                                    raise done["error"]
+                                if error is not None:
+                                    raise error
                                 break
                             f_idx, frame = queue.popleft()
                             cond.notify_all()
@@ -910,25 +925,25 @@ class MediaFrames:
                             emitted += 1
                             yield prepared
                 finally:
-                    stop_event.set()
-                    with cond:
-                        cond.notify_all()
-                    reader.close()
-                    if reader in self._active_readers:
-                        self._active_readers.remove(reader)
-                    worker.join(timeout=1.0)
+                    cancel()
+                    self._cancel_capture = None
+                    # A backend stuck in native code releases its handle on return.
+                    # Keep the consumer's timeout independent of that call.
+                    worker.join(timeout=0.01)
                 return
 
+            reader = VideoReader(capture)
+            self._active_readers.append(reader)
+            self.width = reader.width or None
+            self.height = reader.height or None
+            self.fps = reader.fps / self.sample_rate
             emitted = 0
             frame_index = start_idx
             try:
                 while self.max_frames is None or emitted < self.max_frames:
                     if stop_idx is not None and frame_index >= stop_idx:
                         break
-                    t0 = time.monotonic() if read_timeout is not None else 0.0
                     frame = reader.read_frame(frame_index)
-                    if read_timeout is not None and (time.monotonic() - t0) > read_timeout:
-                        raise TimeoutError(f"Live capture read exceeded timeout={read_timeout}s")
                     if frame is None:
                         if frame_index == start_idx and reader in self._active_readers:
                             raise OSError("Video capture ended before its first frame")
@@ -1019,6 +1034,9 @@ class MediaFrames:
         """Release underlying video captures, readers, and cached pixels."""
         if getattr(self, "_capture_source", None) is not None:
             self._capture_started = True
+        cancel = getattr(self, "_cancel_capture", None)
+        if cancel is not None:
+            cancel()
         for reader in tuple(getattr(self, "_active_readers", ())):
             reader.close()
         if hasattr(self, "_active_readers"):
@@ -1347,7 +1365,8 @@ def load(
     overflow : {'block', 'drop_oldest', 'drop_newest'}, default='block'
         Live buffer overflow policy when ``buffer_size > 0``.
     timeout : float or None, default=None
-        Optional timeout in seconds for live open/read operations.
+        Maximum wait in seconds for live opening and for each requested frame.
+        A blocked native capture releases its handle when the native call returns.
     verbose : bool, default=False
         Enable progress output where supported.
 

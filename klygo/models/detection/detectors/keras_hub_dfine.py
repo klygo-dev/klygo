@@ -25,9 +25,7 @@ __all__ = ["DFineDetect"]
 class DFineDetect(Detector):
     """Run the KerasHub D-FINE COCO preset and return original-image boxes."""
 
-    input_format = "rgb"
 
-    _supports_hybrid = True
 
     def __init__(self, metadata: Dict[str, Any], **kwargs: Any) -> None:
         super().__init__(metadata=metadata, backend="Keras", **kwargs)

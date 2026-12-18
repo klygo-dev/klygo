@@ -6,15 +6,11 @@ export, and benchmark workflows.
 """
 
 import inspect
-import itertools
 import math
 import statistics
 import time
-from collections import deque
-from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import closing, contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext
 from copy import copy
-from threading import Event
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
 import PIL.Image
@@ -23,8 +19,6 @@ from klygo import validators
 from klygo.models import utils
 from klygo.models.base import BaseModel
 from klygo.models.detection._inference import (
-    SOURCE_OPTIONS,
-    UnsupportedInference,
     select_modes,
     validate_execution,
     validate_input_metadata,
@@ -71,9 +65,9 @@ class _PredictionStream:
     def __next__(self) -> Any:
         if self._closed:
             raise StopIteration
-        if self._gen is None:
-            self._gen = self._factory()
         try:
+            if self._gen is None:
+                self._gen = self._factory()
             return next(self._gen)
         except StopIteration:
             self.close()
@@ -90,10 +84,7 @@ class _PredictionStream:
         gen, self._gen = self._gen, None
         try:
             if gen is not None:
-                try:
-                    gen.close()
-                except Exception:
-                    pass
+                gen.close()
         finally:
             try:
                 if self._owned_source:
@@ -103,6 +94,8 @@ class _PredictionStream:
             finally:
                 if self._detector._active_stream is self._token:
                     self._detector._active_stream = None
+                # Closed iterators can outlive their prediction sessions.
+                self._images = self._factory = self._detector = None
 
 
 def _runtime_modules():
@@ -144,196 +137,6 @@ _LOADING_OPTIONS = {
 }
 
 
-def _materialize_model_image(image: Any, input_format: str = "pil") -> Any:
-    """Decode one model input according to ``input_format`` without replacing its lazy proxy."""
-    if input_format == "raw":
-        return image
-
-    from klygo import media
-
-    if input_format in ("bgr", "rgb"):
-        import numpy as np
-        pixels = media.to_array(image, color=input_format)
-        return np.ascontiguousarray(pixels) if input_format == "bgr" else pixels
-    return media.to_pil(image, color="rgb")
-
-
-def _materialize_model_images(
-    images: Sequence[Any], input_format: str = "pil"
-) -> List[Any]:
-    """Give model backends real images in the requested format without replacing lazy proxies."""
-    return [
-        _materialize_model_image(image, input_format=input_format) for image in images
-    ]
-
-
-def _prepared_batches(
-    images: Any,
-    batch: int,
-    workers: int,
-    prefetch: int,
-    input_format: str = "pil",
-):
-    """Yield ordered source batches and decoded pixels with bounded read-ahead."""
-    from klygo import media
-
-    iterator = iter(images)
-
-    def materialize(image: Any) -> Any:
-        return _materialize_model_image(image, input_format=input_format)
-
-    def parts():
-        while True:
-            part = list(itertools.islice(iterator, batch))
-            if not part:
-                return
-            yield part
-
-    batches = iter(parts())
-    try:
-        count = len(images)
-    except (TypeError, AttributeError):
-        count = getattr(images, "total_frames", None)
-    if (
-        workers == 0
-        or prefetch == 0
-        or (count is not None and count <= batch and (workers == 1 or count <= 1))
-    ):
-        try:
-            for part in batches:
-                yield part, [materialize(image) for image in part]
-        finally:
-            close = getattr(iterator, "close", None)
-            if callable(close):
-                close()
-        return
-
-    source_prepares_pixels = (
-        bool(getattr(images, "_predicates", ()))
-        or bool(getattr(images, "_preprocessing_ops", ()))
-        or getattr(images, "_motion_threshold", None) is not None
-        or getattr(images, "_deduplicate_threshold", None) is not None
-    )
-    if batch == 1 and workers == 1 and not source_prepares_pixels:
-        # One ordered worker already serializes video reads. Avoid a second
-        # executor and a completed intermediate Future on every default frame.
-        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="klygo-decode")
-        pending_single: deque[tuple[Any, Future[Any]]] = deque()
-        exhausted = object()
-
-        def submit_one() -> bool:
-            image = next(iterator, exhausted)
-            if image is exhausted:
-                return False
-            pending_single.append((image, executor.submit(materialize, image)))
-            return True
-
-        try:
-            for _ in range(prefetch + 1):
-                if not submit_one():
-                    break
-            while pending_single:
-                image, future = pending_single.popleft()
-                yield [image], [future.result()]
-                submit_one()
-        finally:
-            for _image, future in pending_single:
-                future.cancel()
-            executor.shutdown(wait=True, cancel_futures=True)
-            close = getattr(iterator, "close", None)
-            if callable(close):
-                close()
-        return
-
-    stopped = Event()
-    serial_batches = (
-        workers == 1
-        and input_format == "bgr"
-        and getattr(images, "source_type", None) == "video"
-        and not source_prepares_pixels
-    )
-    executor = (
-        None
-        if serial_batches
-        else ThreadPoolExecutor(max_workers=workers, thread_name_prefix="klygo-decode")
-    )
-    producer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="klygo-source")
-    pending: deque[Future[Any]] = deque()
-
-    def prepare_video(image: Any, decoded: Any) -> Any:
-        # Keep temporary pixels off the source proxy retained by Detections.
-        proxy = media.LazyImage(image)
-        proxy._image = decoded
-        prepared = materialize(proxy)
-        image._preprocessing_trace = proxy._preprocessing_trace
-        image._cached_size = proxy._cached_size
-        image._cached_mode = proxy._cached_mode
-        return prepared
-
-    def submit_batch():
-        if stopped.is_set():
-            return None
-        part = next(batches, None)
-        if part is None:
-            return None
-        if serial_batches:
-            # Keep source iteration and pixel preparation together off the
-            # inference thread, without per-image Futures or a second pool.
-            prepared = []
-            for image in part:
-                if stopped.is_set():
-                    return None
-                prepared.append(materialize(image))
-            return part, prepared
-        futures = []
-        for image in part:
-            if stopped.is_set():
-                return None
-            if isinstance(image, media.LazyImage) and image.frame_index is not None:
-                # Only this producer touches video readers. Worker scheduling
-                # cannot reorder reads or cause backward seeks on shared readers.
-                decoded = image._load_array(cache=False)
-                if (
-                    input_format == "bgr"
-                    and not image._instructions
-                    and not image._preprocessing_ops
-                ):
-                    # Already in OpenCV BGR format: avoid another task,
-                    # source proxy, and thread hand-off for this common case.
-                    ready = Future()
-                    ready.set_result(decoded)
-                    futures.append(ready)
-                else:
-                    futures.append(executor.submit(prepare_video, image, decoded))
-            else:
-                futures.append(executor.submit(materialize, image))
-        return part, futures
-
-    try:
-        # One batch is consumed now; prefetch bounds the batches ahead of it.
-        pending.extend(producer.submit(submit_batch) for _ in range(prefetch + 1))
-        while pending:
-            submitted = pending.popleft().result()
-            if submitted is None:
-                break
-            part, futures = submitted
-            prepared = (
-                futures if serial_batches else [future.result() for future in futures]
-            )
-            yield part, prepared
-            pending.append(producer.submit(submit_batch))
-    finally:
-        stopped.set()
-        for future in pending:
-            future.cancel()
-        producer.shutdown(wait=True, cancel_futures=True)
-        if executor is not None:
-            executor.shutdown(wait=True, cancel_futures=True)
-        close = getattr(iterator, "close", None)
-        if callable(close):
-            close()
-
-
 def _values_match(left: Any, right: Any) -> bool:
     """Compare configuration values without leaking array truth-value errors."""
     try:
@@ -361,11 +164,6 @@ class Detector(BaseModel):
     reusing the instance, and preserve native backend thread-affinity rules.
     """
 
-    input_format: str = "pil"
-    native_source: bool = False
-    _supports_hybrid = False
-    _supports_backend_stream = False
-    _supports_backend_batch = False
     _supports_device_map = False
 
     def __init__(
@@ -552,7 +350,7 @@ class Detector(BaseModel):
                 )
         except Exception:
             self._restore_prediction_state(previous)
-            if owned_source:
+            if effective_stream and owned_source:
                 close_fn = getattr(images, "close", None)
                 if callable(close_fn):
                     close_fn()
@@ -616,13 +414,6 @@ class Detector(BaseModel):
                 self._predict_config = previous_config
                 self._restore_prediction_state(previous)
                 raise
-            finally:
-                if self._active_stream is token:
-                    self._active_stream = None
-                if owned_source:
-                    close_fn = getattr(images, "close", None)
-                    if callable(close_fn):
-                        close_fn()
 
         stream_obj = _PredictionStream(
             self, token, images, owned_source, generate
@@ -655,123 +446,13 @@ class Detector(BaseModel):
         del metadata
         return self.predict(source, prompt=prompt, native=True, verbose=verbose, **kwargs)
 
-    def _validate_backend_source(self, source, mode):
-        if not backend_source_supported(source, paths=self.native_source):
-            raise UnsupportedInference(f"{type(self).__name__} cannot use this source in {mode} mode")
-
-    def _predict_backend(self, source, metadata, prompts, *, mode, stream, packed, verbose, backend_options):
-        """Dispatch to the backend once and optionally decode each native result."""
-        previous = self._snapshot_prediction_state()
-        previous_config = self._predict_config
-        with self._use_metadata(metadata):
-            names = self._session_prompt(prompts)
-        snapshot = self._config_snapshot(metadata, prompts) if mode == "hybrid" else None
-        decode_native = bool(getattr(getattr(self, "output_hook", None), "_backend_owned_output", False))
-        from ._inference import is_prebatched_source
-        batches = source if is_prebatched_source(source) else None
-
-        cached_verbose = getattr(type(self), "_forward_accepts_verbose", None)
-
-        @contextmanager
-        def payload(batch_source):
-            try:
-                with self._prediction_session(metadata) as infer:
-                    if infer == self.forward and cached_verbose is not None:
-                        accepts_verbose = cached_verbose
-                    else:
-                        parameters = inspect.signature(infer).parameters
-                        accepts_verbose = "verbose" in parameters or any(
-                            item.kind == inspect.Parameter.VAR_KEYWORD for item in parameters.values()
-                        )
-                        if infer == self.forward:
-                            type(self)._forward_accepts_verbose = accepts_verbose
-                    options = {**backend_options, "native": mode == "raw" or decode_native}
-                    if accepts_verbose:
-                        options["verbose"] = verbose
-                    cloned_prompt = None if prompts is None else utils.clone_value(prompts)
-                    with self._use_metadata(metadata):
-                        result = infer(images=batch_source, prompt=cloned_prompt, **options)
-                    try:
-                        yield result
-                    finally:
-                        close = getattr(result, "close", None)
-                        if (stream or mode == "hybrid") and callable(close):
-                            close()
-            except Exception:
-                self._predict_config = previous_config
-                self._restore_prediction_state(previous)
-                raise
-
-        def decode(result, batch_source, index):
-            frame = (
-                self.output_hook(
-                    None,
-                    [result],
-                    native=False,
-                    names=names,
-                    frame_index=index,
-                    source=batch_source,
-                )[0]
-                if decode_native
-                else result
-            )
-            validators.validate_type(frame, Detection, "hybrid frame")
-            self._bind_vocabulary(frame, names)
-            self._annotate_frame(frame, metadata, prompts, snapshot)
-            return frame
-
-        def generate(batch_sources):
-            for batch_source in batch_sources:
-                with payload(batch_source) as result:
-                    iterator = iter(result)
-                    try:
-                        index = 0
-                        while True:
-                            with self._use_metadata(metadata):
-                                try:
-                                    row = next(iterator)
-                                except StopIteration:
-                                    break
-                            yield row if mode == "raw" else decode(row, batch_source, index)
-                            index += 1
-                    finally:
-                        close = getattr(iterator, "close", None)
-                        if iterator is not result and callable(close):
-                            close()
-
-        if stream:
-            result = generate(batches if batches is not None else (source,))
-            if mode == "hybrid":
-                result = Detections(result, stream=True)
-        elif batches is not None:
-            if mode == "hybrid":
-                frames = []
-                for batch_source in batches:
-                    with payload(batch_source) as batch_out:
-                        for index, row in enumerate(batch_out):
-                            frames.append(decode(row, batch_source, index))
-                result = Detections(frames, packed=packed)
-            else:
-                result = []
-                for batch_source in batches:
-                    with payload(batch_source) as batch_out:
-                        result.append(batch_out)
-        else:
-            with payload(source) as result:
-                if mode == "hybrid":
-                    result = Detections(
-                        [decode(row, source, index) for index, row in enumerate(result)], packed=packed,
-                    )
-        self._remember_prediction(metadata, prompts)
-        return result
-
     def __call__(self, source: Any, *args, **kwargs) -> Union[Detections, Any]:
         """Run :meth:`predict` using callable model syntax."""
         return self.predict(source, *args, **kwargs)
 
     def forward(
         self,
-        images: List[PIL.Image.Image],
+        images: List[Any],
         prompt: Optional[List[str]] = None,
         native: bool = False,
         **kwargs,
@@ -1280,11 +961,17 @@ class Detector(BaseModel):
                 vocabulary = self._session_prompt(prompt)
             names = vocabulary
             start = time.perf_counter()
-            prepared = (
-                prepared_images
-                if prepared_images is not None
-                else _materialize_model_images(images, input_format=self._input_config.get("color", "bgr"))
-            )
+            if prepared_images is None:
+                from klygo import media
+
+                self._validate_input_contract(self._input_config)
+                with media.batches(images, batch=max(1, len(images)), **self._input_config) as batches:
+                    item = next(batches, None)
+                    prepared = list(item.data) if item is not None else []
+                    batch_records = item.records if item is not None else ()
+            else:
+                # The wrapper contract is a list. Keep the pixel buffers shared.
+                prepared = list(prepared_images)
             if len(prepared) != len(images):
                 raise ValueError("prepared image count must match source image count")
             if native:

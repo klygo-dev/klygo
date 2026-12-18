@@ -31,9 +31,7 @@ from klygo.models.detection.results import Detection
 class GroundingDinoDetect(Detector):
     """Zero-shot Object Detection — Grounding DINO."""
 
-    _supports_hybrid = True
 
-    input_format = "rgb"
 
     _supports_device_map = True
 

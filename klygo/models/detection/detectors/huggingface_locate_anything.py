@@ -45,9 +45,7 @@ _ALLOWED_LOADING_OPTIONS = {
 class LocateAnythingDetect(Detector):
     """Load the pinned NVIDIA model with explicit remote-code consent."""
 
-    _supports_hybrid = True
 
-    input_format = "rgb"
 
     _supports_device_map = True
 

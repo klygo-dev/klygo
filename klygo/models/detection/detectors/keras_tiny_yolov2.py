@@ -230,9 +230,7 @@ class KerasTinyYOLOV2Detect(Detector):
     implied. Native returns dense normalized xyxy boxes and class scores.
     """
 
-    input_format = "rgb"
 
-    _supports_hybrid = True
 
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="Keras", **kwargs)

@@ -104,22 +104,11 @@ class BaseOutputHook:
         if expected_count <= 0:
             return []
         if isinstance(predictions, tuple):
-            # Guard against treating a field-tuple like (boxes[N,...], scores[N,...])
-            # as N per-image entries when len(tuple) happens to equal expected_count.
-            if (
-                expected_count > 1
-                and len(predictions) == expected_count
-                and all(
-                    hasattr(el, "shape") and len(el.shape) >= 2 and int(el.shape[0]) == expected_count
-                    for el in predictions
-                )
-            ):
-                raise UnsupportedInference(
-                    f"{type(self).__name__}: ambiguous field tuple of length {len(predictions)} "
-                    f"with batch-shaped tensors for expected_count={expected_count}; "
-                    "declare explicit split_native() semantics on the output hook"
-                )
-        if isinstance(predictions, (list, tuple)):
+            raise UnsupportedInference(
+                f"{type(self).__name__}: ambiguous field tuple of length {len(predictions)}. "
+                "Declare tuple semantics in the backend output hook."
+            )
+        if isinstance(predictions, list):
             if len(predictions) == expected_count:
                 return list(predictions)
             raise UnsupportedInference(
@@ -951,40 +940,34 @@ class ConcatenatedDetectionOutput(BaseOutputHook):
     def split_native(self, predictions: Any, expected_count: int) -> list[Any]:
         from ._inference import UnsupportedInference
 
-        if isinstance(predictions, Mapping):
-            bkey = "bbox" if "bbox" in predictions else "boxes" if "boxes" in predictions else None
-            nkey = "bbox_num" if "bbox_num" in predictions else "boxes_num" if "boxes_num" in predictions else None
-            if bkey is not None and nkey is not None:
-                bbox_raw = predictions[bkey]
-                counts = to_numpy(predictions[nkey], dtype=np.int64).tolist()
-                if len(counts) != expected_count:
-                    raise UnsupportedInference(
-                        f"Concatenated native bbox_num length {len(counts)} != {expected_count}"
-                    )
-                out = []
-                offset = 0
-                for count in counts:
-                    count = int(count)
-                    end = offset + count
-                    item = dict(predictions)
-                    item[bkey] = bbox_raw[offset:end]
-                    item[nkey] = np.asarray([count], dtype=np.int64)
-                    out.append(item)
-                    offset = end
-                return out
-        elif isinstance(predictions, Sequence) and len(predictions) == 2:
-            bbox_raw, num_raw = predictions
-            counts = to_numpy(num_raw, dtype=np.int64).tolist()
-            if len(counts) == expected_count:
-                out = []
-                offset = 0
-                for count in counts:
-                    count = int(count)
-                    end = offset + count
-                    out.append((bbox_raw[offset:end], np.asarray([count], dtype=np.int64)))
-                    offset = end
-                return out
-        return super().split_native(predictions, expected_count)
+        mapping = isinstance(predictions, Mapping)
+        if mapping:
+            bkey = "bbox" if "bbox" in predictions else "boxes"
+            nkey = "bbox_num" if "bbox_num" in predictions else "boxes_num"
+            if bkey not in predictions or nkey not in predictions:
+                raise UnsupportedInference("Concatenated output requires boxes and per-image counts")
+            boxes, numbers = predictions[bkey], predictions[nkey]
+        elif isinstance(predictions, (tuple, list)) and len(predictions) == 2:
+            boxes, numbers = predictions
+        else:
+            return super().split_native(predictions, expected_count)
+
+        counts = to_numpy(numbers).reshape(-1)
+        if (len(counts) != expected_count or counts.dtype.kind not in "iu"
+                or np.any(counts < 0) or sum(map(int, counts)) != len(boxes)):
+            raise UnsupportedInference("Invalid per-image counts for concatenated native boxes")
+        out = []
+        offset = 0
+        for index, count in enumerate(counts):
+            end = offset + int(count)
+            part = boxes[offset:end]
+            number = counts[index:index + 1].astype(np.int64)
+            if mapping:
+                out.append({**predictions, bkey: part, nkey: number})
+            else:
+                out.append((part, number))
+            offset = end
+        return out
 
     def __init__(self, *, layout: str = "cls_score_xyxy") -> None:
         if layout not in ("cls_score_xyxy", "xyxy_score_cls"):

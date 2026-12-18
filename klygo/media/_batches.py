@@ -354,7 +354,7 @@ class MediaBatches:
             self._position += 1
             decoded: Optional[np.ndarray] = None
             if isinstance(item, LazyImage) and (
-                item.frame_index is not None or item._capture_pixels is not None
+                item._is_video_frame or item._capture_pixels is not None
             ):
                 # Read shared video/capture frames sequentially on the producer thread
                 # and hold a strong pixel reference before iterator lookahead unloads it.
@@ -496,6 +496,10 @@ class MediaBatches:
                 self.close()
                 raise StopIteration
 
+            # Replenish on the next request, after the consumer releases
+            # the previous turn. At most prefetch groups may read ahead.
+            if len(self._pending) == self.prefetch:
+                self._pending.append(self._producer.submit(self._produce_one_batch))
             submitted = self._pending.popleft().result()
             if submitted is None:
                 self._exhausted = True
@@ -511,8 +515,6 @@ class MediaBatches:
                 records = [r[1] for r in results]
                 batch_obj = self._build_batch(sources, items, records)
 
-            if not self._stopped.is_set() and self._producer is not None:
-                self._pending.append(self._producer.submit(self._produce_one_batch))
             return batch_obj
         except StopIteration:
             raise
@@ -532,6 +534,9 @@ class MediaBatches:
         producer, self._producer = self._producer, None
         worker_pool, self._worker_pool = self._worker_pool, None
         if producer is not None:
+            cancel = getattr(self._frames, "_cancel_capture", None)
+            if cancel is not None:
+                cancel()
             producer.shutdown(wait=True, cancel_futures=True)
         if worker_pool is not None:
             worker_pool.shutdown(wait=True, cancel_futures=True)

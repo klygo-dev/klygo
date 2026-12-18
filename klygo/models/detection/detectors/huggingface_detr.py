@@ -30,9 +30,7 @@ class DETRDetect(Detector):
         Additional Detector initialization options.
     """
 
-    input_format = "rgb"
 
-    _supports_hybrid = True
 
     _supports_device_map = True
 

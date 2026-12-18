@@ -21,7 +21,7 @@ from ._benchmark import (
 from ._benchmark_logging import _validate_logging
 from ._benchmark_data import _resolve_data
 from ._benchmark_accuracy import accuracy
-from ._benchmark_adapters import NativeAdapter, complete_native
+from ._benchmark_adapters import NativeAdapter
 from ._benchmark_timing import StageTiming
 from ._benchmark_resources import Resources
 from .detection.results import Detections
@@ -106,6 +106,30 @@ def _prompt(model, prompt, truth):
     return None
 
 
+@contextmanager
+def _native_batches(model):
+    """Retain SDK batches for batch-oriented converters while predict yields flat items."""
+    batches = []
+    previous = model.__dict__.get("_split_native_batch")
+    split = model._split_native_batch
+
+    def record(payload, expected_count):
+        items = split(payload, expected_count)
+        if len(items) != expected_count:
+            raise ValueError("Native output count does not match the input batch")
+        batches.append((expected_count, payload))
+        return items
+
+    model._split_native_batch = record
+    try:
+        yield batches
+    finally:
+        if previous is None:
+            del model._split_native_batch
+        else:
+            model._split_native_batch = previous
+
+
 def _raw(model, adapter, images, prompt, batch, options, trace):
     elapsed, ready, frames, ttfo = [], [], [], []
     sync = utils._benchmark_runtime(model.model)[1]
@@ -118,19 +142,15 @@ def _raw(model, adapter, images, prompt, batch, options, trace):
             prepared = adapter.prepare(part, prompt, StageTiming(model, enabled=False))
         sync()
         begin = time.perf_counter()
-        raw = complete_native(
-            model.predict(
-                part,
-                prompt=prompt,
-                native=True,
-                batch=len(part),
-                workers=0,
-                prefetch=0,
-                verbose=False,
-                **options,
+        with _native_batches(model) as batches:
+            flat = model.predict(
+                part, prompt=prompt, native=True, batch=len(part), workers=0,
+                prefetch=0, verbose=False, **options,
             )
-        )
         sync()
+        if len(flat) != len(part) or len(batches) != 1:
+            raise ValueError("Expected one native batch covering all input images")
+        raw = batches[0][1]
         call_seconds = time.perf_counter() - begin
         ttfo.append(call_seconds)
         conversion_start = time.perf_counter()
@@ -196,12 +216,12 @@ def _native(
     profile=None,
 ):
     sync = utils._benchmark_runtime(model.model)[1]
-    samples, payloads = [], []
+    samples, delivered = [], 0
     sync()
     begin = time.perf_counter()
     first = None
     result = None
-    with _batch_samples(model, samples, sync):
+    with _batch_samples(model, samples, sync), _native_batches(model) as batches:
         try:
             result = model.predict(
                 images,
@@ -216,13 +236,14 @@ def _native(
             )
             if stream:
                 for payload in result:
-                    payloads.append(complete_native(payload))
+                    delivered += 1
                     if first is None:
                         sync()
                         first = time.perf_counter() - begin
             else:
-                parts = [result] if len(images) <= batch else result
-                payloads = [complete_native(payload) for payload in parts]
+                delivered = len(result)
+            if delivered != len(images):
+                raise ValueError("Expected one native result per image")
             sync()
             seconds = time.perf_counter() - begin
             if first is None:
@@ -235,10 +256,17 @@ def _native(
     frames = []
     with profile.suspend() if profile is not None else nullcontext():
         trace = StageTiming(model, enabled=False)
-        for index, payload in enumerate(payloads):
-            part = images[index * batch : (index + 1) * batch]
+        offset = 0
+        for count, payload in batches:
+            part = images[offset:offset + count]
             context = adapter.prepare(part, prompt, trace)
-            frames.extend(context.convert(payload))
+            converted_batch = list(context.convert(payload))
+            if len(converted_batch) != count:
+                raise ValueError("Native adapter must return one detection frame per image")
+            frames.extend(converted_batch)
+            offset += count
+        if offset != delivered:
+            raise ValueError("Native batches do not cover the delivered results")
     sync()
     ready_seconds = seconds + time.perf_counter() - converted
     return (

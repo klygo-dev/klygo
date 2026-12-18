@@ -394,6 +394,17 @@ class LazyImage(Image.Image):
         self._processed_cache = None
         self._cached_size = None
 
+    @property
+    def _is_video_frame(self) -> bool:
+        """An image's position in a sampled list does not make it a video."""
+        return (
+            self.frame_index is not None
+            and self._source_pixels is None
+            and (self.reader is not None or (
+                self.path is not None and self.path.suffix.lower() in VIDEO_SUFFIXES
+            ))
+        )
+
     def _load_array(self, cache: bool = True) -> np.ndarray:
         """Materialize source pixels as a tagged NumPy array without intermediate PIL decoding."""
         if self._image is not None:
@@ -415,7 +426,7 @@ class LazyImage(Image.Image):
                 from klygo.preprocessing._builtin_exec import _crop
 
                 result = _tag(_crop(result, self.crop_box), _color(result))
-        elif self._capture_pixels is not None or self.frame_index is not None:
+        elif self._capture_pixels is not None or self._is_video_frame:
             frame = self._capture_pixels
             if frame is None:
                 if self.reader is None:
@@ -528,7 +539,7 @@ class LazyImage(Image.Image):
             else:
                 self._cached_size = (self._image.shape[1], self._image.shape[0])
             return self._cached_size
-        if self.frame_index is not None:
+        if self._is_video_frame:
             if self.reader is not None:
                 self._cached_size = (self.reader.width, self.reader.height)
                 return self._cached_size
@@ -627,7 +638,8 @@ class LazyImage(Image.Image):
         orig = LazyImage(self._path, frame_index=self.frame_index, reader=self.reader)
         orig._url = self._url
         orig._memory_id = self._memory_id
-        if hasattr(self, "_temp_dir"):
+        # hasattr would fall through to PIL and reopen an exhausted video.
+        if "_temp_dir" in vars(self):
             orig._temp_dir = self._temp_dir
         return orig
 

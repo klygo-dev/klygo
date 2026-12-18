@@ -109,14 +109,14 @@ class TestPredictionLifecycle(unittest.TestCase):
 
     def test_nested_snapshot_and_execution_controls(self):
         self.model(self.image, prompt=["dog"], post_options={"values": [1]}, verbose=False,
-                   batch=2, workers=1, prefetch=1, vid_stride=2, max_frames=1)
+                   batch=2, workers=1, prefetch=1, sample_rate=2, max_frames=1)
         saved = self.model.predict_config
         saved["prompt"].append("cat")
         saved["post_options"]["values"].append(2)
         self.assertEqual(self.model.predict_config["post_options"], {"values": [1]})
         self.assertEqual(self.model.predict_config["prompt"], ["dog"])
         for key in ("source", "verbose", "batch", "workers", "prefetch",
-                    "vid_stride", "max_frames", "stream"):
+                    "sample_rate", "max_frames", "stream"):
             self.assertNotIn(key, self.model.predict_config)
 
     def test_array_configuration_comparison_is_unambiguous(self):
@@ -138,7 +138,7 @@ class TestPredictionLifecycle(unittest.TestCase):
                        {"prompt": " "}, {"prompt": True}, {"threshold": float("nan")},
                        {"iou": -.1}, {"threshold": True}, {"batch": 0}, {"batch": True},
                        {"workers": -1}, {"workers": True}, {"prefetch": -1}, {"prefetch": True},
-                       {"vid_stride": -1}, {"max_frames": 0}, {"stream": 1}, {"verbose": 1},
+                       {"sample_rate": -1}, {"max_frames": 0}, {"stream": 1}, {"verbose": 1},
                        {"unknown": 4}, {"post_verbose": True}):
             with self.subTest(kwargs=kwargs), self.assertRaises((TypeError, ValueError)):
                 self.model(self.image, **kwargs)
@@ -162,17 +162,17 @@ class TestPredictionLifecycle(unittest.TestCase):
         self.assertEqual(self.model.names, {})
 
     def test_predict_prefetches_decode_and_preserves_order(self):
-        from klygo.models.detection import base
+        from klygo.media import _batches
 
         threads = []
-        original = base._materialize_model_image
+        original = _batches._prepare_one
 
-        def record(image, input_format="pil"):
+        def record(*args, **kwargs):
             threads.append(current_thread().name)
             time.sleep(0.01)
-            return original(image, input_format=input_format)
+            return original(*args, **kwargs)
 
-        with patch.object(base, "_materialize_model_image", side_effect=record):
+        with patch.object(_batches, "_prepare_one", side_effect=record):
             result = self.model(
                 [self.image] * 5,
                 batch=2,
@@ -181,7 +181,7 @@ class TestPredictionLifecycle(unittest.TestCase):
                 verbose=False,
             )
         self.assertEqual([frame.frame_index for frame in result], list(range(5)))
-        self.assertTrue(any(name.startswith("klygo-decode") for name in threads))
+        self.assertTrue(any(name.startswith("klygo-batch-worker") for name in threads))
         self.assertGreater(len(set(threads)), 1)
 
     def test_predict_can_return_packed_materialized_results(self):
@@ -197,7 +197,7 @@ class TestPredictionLifecycle(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedInference, "packed=True requires materialized"):
             self.model.predict(self.image, stream=True, packed=True)
         with self.assertRaisesRegex(UnsupportedInference, "packed=True requires materialized"):
-            self.model.predict(self.image, mode="native", packed=True)
+            self.model.predict(self.image, native=True, packed=True)
 
     def test_multi_image_source_is_not_mislabeled_as_video(self):
         result = self.model.predict([self.image, self.image], verbose=False)
@@ -357,7 +357,7 @@ class TestPredictionLifecycle(unittest.TestCase):
 
     def test_stride_preserves_source_positions_with_batches_and_streams(self):
         for stream in (False, True):
-            result = self.model([self.image] * 8, vid_stride=2, batch=2, stream=stream, verbose=False)
+            result = self.model([self.image] * 8, sample_rate=2, batch=2, stream=stream, verbose=False)
             self.assertEqual([frame.frame_index for frame in result], [0, 2, 4, 6])
 
     def test_reused_backend_objects_do_not_rewrite_previous_results(self):
@@ -420,16 +420,16 @@ class TestWrapperLifecycle(unittest.TestCase):
         self.assertEqual(model.model.options[-1]["conf"], 0.4)
         self.assertTrue(model.model.options[-1]["agnostic_nms"])
 
-    def test_raw_yolo_routes_backend_options_and_returns_native_results(self):
+    def test_native_yolo_routes_backend_options_and_returns_native_results(self):
         model = self.wrapper(YOLODetect)
         model.settings["model"]["nms"] = True
         model.settings["post"]["extra_post_param"] = 999
         with self.assertRaisesRegex(UnsupportedInference, "packed=True requires materialized"):
-            model.predict([self.image], mode="raw", packed=True, verbose=False)
+            model.predict([self.image], native=True, packed=True, verbose=False)
 
         result = model.predict(
             [self.image, self.image],
-            mode="raw",
+            native=True,
             threshold=0.4,
             iou=0.6,
             verbose=False,
@@ -442,51 +442,46 @@ class TestWrapperLifecycle(unittest.TestCase):
         self.assertTrue(model.model.options[-1]["nms"])
         self.assertEqual(model.model.options[-1]["extra_post_param"], 999)
 
-    def test_raw_yolo_preserves_folder_source_type(self):
+    def test_native_yolo_receives_materialized_folder(self):
         model = self.wrapper(YOLODetect)
         with tempfile.TemporaryDirectory() as temporary:
             folder = files.path(temporary)
-            result = model.predict(folder, mode="raw", verbose=False)
-        self.assertIsInstance(result, list)
-        self.assertEqual(model.model.sources[-1], folder)
+            self.image.save(folder / "item.png")
+            result = model.predict(folder, native=True, verbose=False)
+        self.assertEqual(len(result), 1)
+        self.assertIsInstance(model.model.sources[-1][0], np.ndarray)
 
-    def test_raw_yolo_routes_stream_and_batch_and_rejects_reader_controls(self):
+    def test_native_yolo_uses_shared_reader_controls(self):
         model = self.wrapper(YOLODetect)
-        list(model.predict([self.image], mode="raw", stream=True, batch=2, verbose=False))
-        self.assertTrue(model.model.options[-1]["stream"])
-        self.assertEqual(model.model.options[-1]["batch"], 2)
-        with self.assertRaisesRegex(ValueError, "workers.*unavailable in raw mode"):
-            model.predict([self.image], mode="raw", workers=2)
-        with self.assertRaisesRegex(ValueError, "unavailable in raw mode"):
-            model.predict([self.image], mode="raw", vid_stride=2)
-        with self.assertRaisesRegex(ValueError, "unavailable in raw mode"):
-            model.predict([self.image], mode="raw", max_frames=2)
-        with self.assertRaisesRegex(ValueError, "neither a priority parameter"):
-            model.predict([self.image], mode="raw", conf=0.4)
-        with self.assertRaisesRegex(ValueError, "neither a priority parameter"):
-            model.predict([self.image], mode="raw", native_conf=0.4)
+        result = list(model.predict([self.image] * 5, native=True, stream=True, batch=2,
+                                    workers=2, sample_rate=2, max_frames=2, verbose=False))
+        self.assertEqual(len(result), 2)
+        self.assertEqual(len(model.model.sources[-1]), 2)
+        for options in ({"conf": 0.4}, {"native_conf": 0.4}):
+            with self.assertRaises(ValueError):
+                model.predict([self.image], native=True, **options)
         prompted = model.predict(
             [self.image],
-            mode="raw",
+            native=True,
             prompt="car",
             verbose=False,
         )
         self.assertIsInstance(prompted, list)
         self.assertEqual(model.model.options[-1]["classes"], [1])
 
-    def test_raw_is_supported_by_all_detector_subclasses(self):
+    def test_native_is_supported_by_all_detector_subclasses(self):
         model = RecordingDetector()
-        result = model.predict([self.image], mode="raw", verbose=False)
+        result = model.predict([self.image], native=True, verbose=False)
         self.assertIsInstance(result, list)
         self.assertEqual(len(result), 1)
 
-    def test_generic_raw_uses_in_memory_inputs_without_media_resolution(self):
+    def test_generic_native_batches_in_memory_inputs(self):
         model = RecordingDetector()
 
         with patch("klygo.models.detection.base.utils.resolve_images") as resolve_images:
             result = model.predict(
                 [self.image, self.image],
-                mode="raw",
+                native=True, batch=2,
                 verbose=False,
             )
 
@@ -495,13 +490,12 @@ class TestWrapperLifecycle(unittest.TestCase):
         self.assertEqual(len(result), 2)
         self.assertEqual(len(model.calls), 1)
 
-    def test_generic_raw_rejects_managed_sources_and_controls(self):
+    def test_removed_mode_is_rejected_before_forward(self):
         model = RecordingDetector()
-
-        with self.assertRaisesRegex(ValueError, "workers.*unavailable in raw mode"):
-            model.predict([self.image], mode="raw", workers=2, verbose=False)
-        with self.assertRaisesRegex(UnsupportedInference, "batch"):
-            model.predict([self.image], mode="raw", batch=2, verbose=False)
+        for mode in ("raw", "hybrid", "managed", "native"):
+            with self.assertRaisesRegex(ValueError, "Removed predict"):
+                model.predict([self.image], mode=mode, workers=2, batch=2, verbose=False)
+        self.assertEqual(model.calls, [])
 
     def test_world_changes_only_once_and_restores_native_state(self):
         model = self.wrapper(YOLOWorldDetect)
@@ -545,14 +539,14 @@ class TestWrapperLifecycle(unittest.TestCase):
     def test_world_native_restores_new_vocabulary_per_call(self):
         model = self.wrapper(YOLOWorldDetect)
         stream = model.predict(
-            [self.image] * 2, prompt="dog", mode="native",
+            [self.image] * 2, prompt="dog", native=True,
             stream=True, verbose=False,
         )
         self.assertEqual(len(list(stream)), 2)
         result = model.predict(
             [self.image] * 2,
             prompt="dog",
-            mode="native",
+            native=True,
             batch=2,
             verbose=False,
         )

@@ -55,9 +55,7 @@ class TensorFlowSSDMobileNetV2Detect(Detector):
     so its default transform below preserves the original pixel range.
     """
 
-    input_format = "rgb"
 
-    _supports_hybrid = True
 
     def __init__(self, metadata: dict[str, Any], **kwargs):
         super().__init__(metadata=metadata, backend="TensorFlow", **kwargs)

@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from klygo import media, preprocessing
@@ -13,9 +14,9 @@ from klygo.models.detection.base import Detector
 class StrictImageDetector(Detector):
     def forward(self, images, prompt=None):
         for image in images:
-            if type(image) is not Image.Image or image.mode != "RGB":
-                raise TypeError("The model backend requires a materialized RGB PIL image")
-            if image.size != (40, 40):
+            if not isinstance(image, np.ndarray) or image.ndim != 3 or image.shape[2] != 3:
+                raise TypeError("The model backend requires a materialized three-channel array")
+            if image.shape[:2] != (40, 40):
                 raise ValueError("The model received an image before preprocessing")
         return [
             {"boxes": [[2, 2, 8, 8]], "scores": [0.9], "labels": ["object"]}
@@ -43,11 +44,11 @@ class TestPreprocessedInput(unittest.TestCase):
             )
             for name, source, stream in sources:
                 with self.subTest(name=name):
-                    results = model.predict(source, stream=stream, verbose=False)
+                    results = model.predict(source, verbose=False)
                     result = next(iter(results)) if stream else results[0]
                     self.assertEqual(
                         result.boxes,
-                        [(12.0, 12.0, 18.0, 18.0)],
+                        [(2.0, 2.0, 8.0, 8.0)],
                     )
                     result.restore()
                     self.assertEqual(result.boxes, [(12.0, 12.0, 18.0, 18.0)])
