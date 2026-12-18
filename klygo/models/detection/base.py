@@ -302,8 +302,14 @@ class Detector(BaseModel):
             if not effective_stream:
                 frames: List[Any] = []
                 prediction_snapshot = self._config_snapshot(metadata, prompts)
+                annotation_base = (
+                    _clone_flat(dict(metadata.get("post", {}))),
+                    _clone_flat(prompts),
+                    _clone_flat(prediction_snapshot),
+                )
                 total_items = len(images) if hasattr(images, "__len__") and not getattr(images, "is_stream", False) else None
                 with (
+                    self._use_metadata(metadata),
                     self._prediction_session(metadata) as infer,
                     media.batches(
                         images,
@@ -334,6 +340,7 @@ class Detector(BaseModel):
                             inference=infer,
                             vocabulary=names,
                             native=native,
+                            annotation_base=annotation_base,
                         )
                         frames.extend(output)
                         progress.update(len(item))
@@ -372,6 +379,11 @@ class Detector(BaseModel):
             total = len(images)
 
         prediction_snapshot = self._config_snapshot(metadata, prompts)
+        stream_annotation_base = (
+            _clone_flat(dict(metadata.get("post", {}))),
+            _clone_flat(prompts),
+            _clone_flat(prediction_snapshot),
+        )
         stream_metadata = None
         token = object()
         self._active_stream = token
@@ -380,6 +392,7 @@ class Detector(BaseModel):
             first_batch = True
             try:
                 with (
+                    self._use_metadata(metadata),
                     self._prediction_session(metadata) as session_infer,
                     media.batches(
                         images,
@@ -409,6 +422,7 @@ class Detector(BaseModel):
                             inference=session_infer,
                             vocabulary=names,
                             native=native,
+                            annotation_base=stream_annotation_base,
                         )
                         yield from out_items
             except Exception:
@@ -952,12 +966,14 @@ class Detector(BaseModel):
         inference: Any = None,
         vocabulary: Optional[Dict[int, str]] = None,
         native: bool = False,
+        annotation_base: Optional[tuple[Dict[str, Any], Any, Dict[str, Any]]] = None,
     ) -> Any:
+        has_session = inference is not None
         with (
-            self._use_metadata(metadata),
+            nullcontext() if has_session else self._use_metadata(metadata),
             (
                 nullcontext(inference)
-                if inference is not None
+                if has_session
                 else self._prediction_session(metadata)
             ) as infer,
         ):
@@ -978,12 +994,17 @@ class Detector(BaseModel):
                 prepared = list(prepared_images)
             if len(prepared) != len(images):
                 raise ValueError("prepared image count must match source image count")
+            batch_prompt = (
+                prompt
+                if isinstance(prompt, (str, int, float, bool, type(None)))
+                else _clone_flat(prompt)
+            )
             if native:
                 payload = infer(
-                    images=prepared, prompt=utils.clone_value(prompt), native=True
+                    images=prepared, prompt=batch_prompt, native=True
                 )
                 return self._split_native_batch(payload, len(images))
-            raw = list(infer(images=prepared, prompt=utils.clone_value(prompt)))
+            raw = list(infer(images=prepared, prompt=batch_prompt))
             elapsed = (time.perf_counter() - start) * 1000 / max(1, len(images))
             if len(raw) != len(images):
                 raise ValueError(
@@ -1010,16 +1031,26 @@ class Detector(BaseModel):
                     record=record,
                 )
                 self._bind_vocabulary(frame, names)
-                self._annotate_frame(frame, metadata, prompt, pred_snapshot)
+                self._annotate_frame(frame, metadata, prompt, pred_snapshot, annotation_base)
                 frames.append(frame)
             return frames
 
-    def _annotate_frame(self, frame, metadata, prompt, snapshot):
-        config = _clone_flat(dict(metadata.get("post", {})))
-        if frame.metadata:
-            config.update(_clone_flat(frame.metadata))
+    def _annotate_frame(self, frame, metadata, prompt, snapshot, annotation_base=None):
+        if annotation_base is not None:
+            post_base, prompt_base, snapshot_base = annotation_base
+            config = dict(post_base)
+            if frame.metadata:
+                config.update(frame.metadata)
+            frame_prompt = list(prompt_base) if isinstance(prompt_base, list) else prompt_base
+            frame_snapshot = dict(snapshot_base) if isinstance(snapshot_base, dict) else snapshot_base
+        else:
+            config = _clone_flat(dict(metadata.get("post", {})))
+            if frame.metadata:
+                config.update(_clone_flat(frame.metadata))
+            frame_prompt = _clone_flat(prompt)
+            frame_snapshot = _clone_flat(snapshot)
         config.update(
-            prompt=_clone_flat(prompt), predict_config=_clone_flat(snapshot),
+            prompt=frame_prompt, predict_config=frame_snapshot,
             model_id=self.model_id, backend=self.backend, source_path=frame.source_path,
             frame_index=frame.frame_index, image_frame_index=frame.frame_index,
         )
