@@ -9,6 +9,15 @@ MODES = ("raw-non-stream", "raw-stream", "native-non-stream", "native-stream",
          "managed-non-stream", "managed-stream")
 
 
+def report_modes(report):
+    contract = report.get("inference_contract")
+    if contract == "flat-native-managed-v2":
+        return MODES[2:]
+    if contract is not None:
+        raise ValueError(f"Unknown inference contract {contract!r}")
+    return MODES
+
+
 def number(value, digits=2):
     return "—" if value is None else f"{value:.{digits}f}"
 
@@ -20,15 +29,13 @@ def maximum(runs, key):
 
 def render(bundle):
     reports = bundle["reports"]
-    lines = ["# Colab GPU benchmark: six execution modes", "",
+    modes = tuple(dict.fromkeys(m for report in reports for m in report_modes(report)))
+    lines = ["# Colab GPU benchmark", "",
              "All values below are actual measurements. Unsupported modes are N/A; failed jobs remain errors.", "",
              "## Scope and interpretation", "",
              "- Image-pack results exclude decoding uniformly and include a separate public API call per pack. They are not video throughput.",
              "- Video results include source loading/decoding. Compare paths within a model, profile and batch, not across different workloads.",
-             "- Seven alternating measured repeats follow complete warmup. Conversion, hashing and parity checks are outside throughput timing.",
-             "- Native-stream currently buffers upstream results into a materialized Klygo result. TTFF therefore includes that buffering.",
-             "- Native video batch is locked to one by the tested API; native rows at video batch four are N/A.",
-             "- Most detectors use FP32. LocateAnything uses FP16, one query, fast generation and a 512-token limit; it is not directly comparable to FP32 detector precision.",
+             "- Conversion and parity checks run outside throughput timing.",
              "- First-frame figures in throughput runs are host-visible delivery observations. The separate ready-latency pass synchronizes each result and is not included in FPS.",
              "- Batched/non-stream output arrives in bursts. Delivery intervals are not isolated per-frame inference time; ready pack latency includes the entire call.",
              "- Image diagnostic sample counts depend on the recorded iteration and batch settings. Their interpolated P95/P99 are descriptive samples, not tail-latency SLA evidence.",
@@ -59,11 +66,11 @@ def render(bundle):
     for profile,batch in profiles:
         selected = [r for r in reports if r["settings"]["profile"]==profile and r["settings"]["batch"]==batch]
         lines += [f"## FPS matrix — {profile}, batch {batch}", "",
-                  "| Model | "+" | ".join(MODES)+" |", "| --- |"+" ---: |"*len(MODES)]
+                  "| Model | "+" | ".join(modes)+" |", "| --- |"+" ---: |"*len(modes)]
         for report in selected:
             cases = {case["mode"]:case for case in report.get("cases",[])}
             cells = []
-            for mode in MODES:
+            for mode in modes:
                 case = cases.get(mode,{})
                 if case.get("fps_median") is not None:
                     cells.append(number(case["fps_median"])+(" ⚠" if not case.get("all_parity_pass") else ""))
@@ -82,7 +89,7 @@ def render(bundle):
         lines += ["| Mode | Median FPS ± SD | Host TTFF ms | Ready pack P50/P95/P99 ms | Peak RSS MiB | Peak allocated/reserved VRAM MiB | Frames/boxes | Parity |",
                   "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |"]
         cases = {case["mode"]:case for case in report.get("cases",[])}
-        for mode in MODES:
+        for mode in report_modes(report):
             case = cases.get(mode)
             if not case:
                 continue
@@ -92,15 +99,15 @@ def render(bundle):
                 continue
             first = runs[0]
             latency = "/".join(number(case.get(f"ready_pack_p{p}_ms")) for p in (50,95,99))
-            lines.append(f"| {mode} | {number(case.get('fps_median'))} ± {number(case.get('fps_std'))} | {number(case.get('first_frame_host_ms_median'))} | {latency} | {number(maximum(runs,'rss_peak_sampled_mib'))} | {number(maximum(runs,'vram_allocated_peak_mib'))}/{number(maximum(runs,'vram_reserved_peak_mib'))} | {first['frames']}/{first['boxes']} | {'PASS' if case.get('all_parity_pass') else 'FAIL'} |")
+            lines.append(f"| {mode} | {number(case.get('fps_median'))} ± {number(case.get('fps_std'))} | {number(case.get('first_output_host_ms_median', case.get('first_frame_host_ms_median')))} | {latency} | {number(maximum(runs,'rss_peak_sampled_mib'))} | {number(maximum(runs,'vram_allocated_peak_mib'))}/{number(maximum(runs,'vram_reserved_peak_mib'))} | {first['frames']}/{first['boxes']} | {'PASS' if case.get('all_parity_pass') else 'FAIL'} |")
         for mode,case in cases.items():
             runs = case.get("runs",[])
             if not runs:
                 continue
-            baseline = cases.get("raw-non-stream",{}).get("runs",[])
+            baseline = cases.get(report_modes(report)[0],{}).get("runs",[])
             if len(baseline)==len(runs):
                 paired = [100*(test["seconds"]/base["seconds"]-1) for base,test in zip(baseline,runs)]
-                paired_text = number(statistics.median(paired))+"% median paired elapsed-time overhead vs raw non-stream"
+                paired_text = number(statistics.median(paired))+f"% median paired elapsed-time overhead vs {report_modes(report)[0]}"
             else:
                 paired_text = "paired overhead unavailable"
             lines += ["", f"### {mode}", "", paired_text+". Negative means lower measured elapsed time.", "",
@@ -110,7 +117,7 @@ def render(bundle):
                 gpu = run.get("gpu_samples",[])
                 def average(key):
                     return statistics.mean(sample[key] for sample in gpu) if gpu else None
-                values = [str(index+1),number(run["seconds"],6),number(run["fps"]),number(run.get("first_frame_host_ms")),
+                values = [str(index+1),number(run["seconds"],6),number(run["fps"]),number(run.get("first_output_host_ms", run.get("first_frame_host_ms"))),
                           number(run.get("rss_peak_sampled_mib")),number(run.get("vram_allocated_peak_mib")),
                           number(run.get("cpu_percent_one_core")),number(average("utilization")),number(average("power_w")),
                           number(average("sm_clock_mhz")),number(average("temperature_c"))]

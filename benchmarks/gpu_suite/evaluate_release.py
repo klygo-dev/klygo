@@ -1,6 +1,6 @@
 """Comprehensive correctness & benchmark runner for Klygo detection-evaluation.
 
-Reuses ``benchmarks/gpu_suite/run.py`` for 6-mode model inference (fp16/fp32)
+Reuses ``benchmarks/gpu_suite/run.py`` for model inference (fp16/fp32)
 and benchmarks ``klygo.metrics``, ``DetectionGroup``, ``postprocessing``,
 ``datasets.load``, ``media``, ``graphics.compare``, and ``utils.tabulate``
 on CPU and CUDA with ``utils.tabulate`` console summaries.
@@ -807,27 +807,27 @@ def _generate_charts(summary: dict[str, Any], out_dir: Any) -> list[tuple[str, s
         plt.close(fig)
         created.append(("klygo.mining CPU vs CUDA", "charts/mining_cpu_vs_cuda.png"))
 
-    # 3. 6-Mode Model FPS (managed-non-stream vs raw-non-stream / native-non-stream)
+    # 3. Model FPS by measured mode
     mode_rows = [
         r for r in summary.get("model_modes", [])
         if r.get("status") == "ok" and r.get("fps_median") is not None
     ]
     if mode_rows:
         models_list = list(dict.fromkeys(f"{r['model']} ({r['dtype']})" for r in mode_rows))
-        modes_list = ["raw-non-stream", "native-non-stream", "managed-non-stream"]
+        modes_list = list(dict.fromkeys(r["mode"] for r in mode_rows))
         x = np.arange(len(models_list))
-        width = 0.25
+        width = 0.8 / len(modes_list)
         fig, ax = plt.subplots(figsize=(max(10, len(models_list) * 0.9), 4.8))
         for idx, mode_name in enumerate(modes_list):
             vals = [
                 next(
                     (float(r["fps_median"]) for r in mode_rows if f"{r['model']} ({r['dtype']})" == m and r["mode"] == mode_name),
-                    0.0,
+                    float("nan"),
                 )
                 for m in models_list
             ]
             ax.bar(x + idx * width, vals, width, label=mode_name)
-        ax.set_xticks(x + width)
+        ax.set_xticks(x + width * (len(modes_list) - 1) / 2)
         ax.set_xticklabels(models_list, rotation=30, ha="right")
         ax.set_ylabel("Median FPS")
         ax.set_title("Model Throughput by Execution Mode")
@@ -893,8 +893,8 @@ def _render_markdown_report(summary: dict[str, Any], charts: list[tuple[str, str
     lines.extend(_md_table(summary.get("mining", []), "klygo.mining (CPU vs CUDA)"))
     lines.extend(_md_table(summary.get("io_visual", []), "Loaders / Preprocessing / Disk Mining"))
     lines.extend(_md_table(summary.get("model_loads", []), "models.load Cold-Load Latency"))
-    lines.extend(_md_table(summary.get("models", []), "6-Mode Model Run Status"))
-    lines.extend(_md_table(summary.get("model_modes", []), "6-Mode Model Inference Details"))
+    lines.extend(_md_table(summary.get("models", []), "Model Run Status"))
+    lines.extend(_md_table(summary.get("model_modes", []), "Model Inference Details"))
     lines.extend(_md_table(summary.get("scaling", []), "Batch / Workers / Prefetch / Packed Scaling"))
     if charts:
         lines.extend(["## Charts", ""])
@@ -954,7 +954,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run Klygo detection-evaluation benchmark suite.")
     parser.add_argument("--output", default="artifacts/benchmarks/release_eval")
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--include-models", action="store_true", help="Also run 6-mode gpu_suite/run.py models")
+    parser.add_argument("--include-models", action="store_true", help="Also run gpu_suite/run.py models")
     parser.add_argument(
         "--models",
         default="yolo,yolo11,yolo26,yolo-world,grounding-dino,grounding-dino-base,faster-rcnn,d-fine,locate-anything",
@@ -1149,14 +1149,14 @@ def main() -> None:
         files.save(out_dir / "model_runs.json", model_runs, overwrite=True, verbose=False)
         files.save(out_dir / "model_modes.json", model_modes, overwrite=True, verbose=False)
         files.save(out_dir / "model_loads.json", model_loads, overwrite=True, verbose=False)
-        print("\n=== 6-Mode Model Inference Runs ===")
-        utils.tabulate(model_runs, title="6-Mode Inference Summary")
+        print("\n=== Model Inference Runs ===")
+        utils.tabulate(model_runs, title="Inference Summary")
         if model_loads:
             print("\n=== models.load Summary ===")
             utils.tabulate(model_loads, title="models.load Cold Load Latency")
         if model_modes:
-            print("\n=== 6-Mode Per-Mode Details ===")
-            utils.tabulate(model_modes, title="6-Mode Per-Mode Details")
+            print("\n=== Per-Mode Details ===")
+            utils.tabulate(model_modes, title="Per-Mode Details")
 
     if args.include_scaling:
         configs = [

@@ -1,4 +1,4 @@
-# Six-mode Colab GPU suite
+# Colab GPU suite
 
 For a hardware comparison, follow [the other-GPU guide](OTHER_GPUS.md). It covers
 commit/environment/input pinning, single-device selection, the complete matrix,
@@ -8,18 +8,13 @@ repeat-level dispersion and paired overhead when the full bundle is available.
 
 ## Current inference contract
 
-The current runner uses predict(mode="raw"), predict(mode="native") and Managed on
-one detector instance. Raw bypasses only the base Media pipeline; forward hooks
-remain active. Native now uses the shared Media batching/streaming pipeline for
-all wrappers. Raw upstream source streaming remains specific to supported YOLO
-sources. Video Raw with a different native decode batch is recorded N/A rather
-than compared with a different workload.
+The runner measures Native (`native=True`) and Managed (default), each with
+and without streaming. Both deliver one item per image. Use Native without
+streaming as the reference for paired timings and output parity. The field
+`first_output_host_ms` measures when the caller receives its first result.
 
-Native streaming delivers payload batches; Managed delivers Detection frames.
-The report labels the delivery unit and first_output_host_ms. Conversion for
-parity uses the existing representative benchmark adapters after timing. Missing
-confidence receives score 1.0 only in evaluation copies. Historical results below
-used earlier mode definitions and cannot be treated as current-mode measurements.
+Reports marked `flat-native-managed-v2` contain four cases. Archived six-case
+reports below use Raw as the reference. Keep the two contracts separate.
 See [mode migration](../../docs/models/inference-modes.md).
 
 ## Recorded NVIDIA L4 results (2026-11-11)

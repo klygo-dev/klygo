@@ -10,6 +10,7 @@ import time
 from typing import Any
 
 from klygo import files
+from benchmarks.gpu_suite.analyze import report_modes
 
 SUPPORTED = {'raw-non-stream', 'native-non-stream', 'managed-non-stream', 'managed-stream'}
 UNSUPPORTED = {'raw-stream', 'native-stream'}
@@ -49,9 +50,11 @@ def result_errors(data: Any, dtype: str, device: str, repeats: int) -> list[str]
         errors.append('Actual device differs from requested device')
     rows = data.get('cases', [])
     cases = {row.get('mode'): row for row in rows}
-    if len(cases) != len(rows) or set(cases) != SUPPORTED | UNSUPPORTED:
-        errors.append('Expected all six distinct mode records')
-    for mode in sorted(SUPPORTED):
+    modes = set(report_modes(data))
+    unsupported = UNSUPPORTED if "raw-non-stream" in modes else set()
+    if len(cases) != len(rows) or set(cases) != modes:
+        errors.append('Expected all distinct mode records')
+    for mode in sorted(modes - unsupported):
         row = cases.get(mode, {})
         fps = row.get('fps_median')
         if (row.get('status') != 'ok' or row.get('all_parity_pass') is not True
@@ -61,7 +64,7 @@ def result_errors(data: Any, dtype: str, device: str, repeats: int) -> list[str]
             errors.append(f'{mode}: incomplete repeat measurements')
         elif any(item.get('pass') is not True for item in row['parity']):
             errors.append(f'{mode}: a repeat failed parity')
-    for mode in sorted(UNSUPPORTED):
+    for mode in sorted(unsupported):
         if cases.get(mode, {}).get('status') != 'N/A':
             errors.append(f'{mode}: upstream streaming must be explicitly N/A')
     return errors

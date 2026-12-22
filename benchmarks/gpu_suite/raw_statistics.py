@@ -5,6 +5,7 @@ import random
 import statistics
 
 from klygo import files
+from benchmarks.gpu_suite.analyze import report_modes
 
 
 def quantile(values, probability):
@@ -33,9 +34,10 @@ def summarize(bundle, resamples=2000):
     rows = []
     for report in bundle['reports']:
         cases = {c['mode']: c for c in report['cases']}
-        raw = cases.get('raw-non-stream', {}).get('runs', [])
+        baseline = report_modes(report)[0]
+        raw = cases.get(baseline, {}).get('runs', [])
         for case in report['cases']:
-            row = dict(model=report['model'], profile=report['settings']['profile'],
+            row = dict(baseline=baseline, model=report['model'], profile=report['settings']['profile'],
                        batch=report['settings']['batch'], mode=case['mode'], status=case['status'])
             if case['status'] == 'N/A':
                 row['reason'] = case['reason']
@@ -47,7 +49,7 @@ def summarize(bundle, resamples=2000):
                            seconds=describe([r['seconds'] for r in runs], resamples),
                            parity=case['all_parity_pass'],
                            measured_frames=[r['frames'] for r in runs],
-                           first_host_frame_ms=[r['first_frame_host_ms'] for r in runs],
+                           first_host_frame_ms=[r.get('first_output_host_ms', r.get('first_frame_host_ms')) for r in runs],
                            ready_pack_p50_p95_p99_ms=[case.get(f'ready_pack_p{p}_ms') for p in (50,95,99)],
                            rss_peak_sampled_mib=max((r.get('rss_peak_sampled_mib') or 0) for r in runs),
                            allocated_vram_peak_mib=max((r.get('vram_allocated_peak_mib') or 0) for r in runs),
@@ -68,7 +70,7 @@ def number(value, digits=3):
 
 def render(data):
     lines = ['# Full raw-repeat benchmark statistics', '', data['uncertainty_scope'], '',
-             'All raw baselines remain visible. SD is sample standard deviation across timed repeats; CV is SD / mean. The paired overhead uses the matching repeat index against raw non-stream, not a ratio of aggregate medians. No failed parity result is discarded.', '']
+             'All raw baselines remain visible. SD is sample standard deviation across timed repeats; CV is SD / mean. The paired overhead uses the matching repeat index against Native non-stream for v2 and Raw non-stream for archived data. No failed parity result is discarded.', '']
     profiles = sorted({(r['profile'], r['batch']) for r in data['rows']})
     for profile, batch in profiles:
         selected = [r for r in data['rows'] if (r['profile'], r['batch']) == (profile, batch)]

@@ -26,6 +26,16 @@ def report(dtype='float32', device='cpu', repeats=2):
 
 
 class TestLocateRelease(unittest.TestCase):
+    def test_native_managed_v2_requires_four_measured_modes(self):
+        data = report()
+        data["inference_contract"] = "flat-native-managed-v2"
+        template = data["cases"][-1]
+        data["cases"] = [dict(template, mode=mode) for mode in (
+            "native-non-stream", "native-stream", "managed-non-stream", "managed-stream")]
+        self.assertEqual(result_errors(data, "float32", "cpu", 2), [])
+        data["cases"].pop()
+        self.assertTrue(result_errors(data, "float32", "cpu", 2))
+
     def test_result_gate_requires_real_complete_precision_and_parity(self):
         valid = report()
         self.assertEqual(result_errors(valid, 'float32', 'cpu', 2), [])

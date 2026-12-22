@@ -16,6 +16,28 @@ class TestBenchmarkExport(unittest.TestCase):
                                 ready_latency_diagnostic={'seconds': 1}, first_repeat_output=[{'boxes': []}])
                            for mode in MODES])
 
+    def test_native_managed_v2_export(self):
+        from benchmarks.gpu_suite.analyze import render
+        from benchmarks.gpu_suite.raw_statistics import summarize
+
+        report = self.report()
+        report.update(inference_contract="flat-native-managed-v2", environment={"python": "3"})
+        report["cases"] = report["cases"][2:]
+        for case in report["cases"]:
+            for run in case["runs"]:
+                run.update(boxes=0, first_output_host_ms=12.5)
+        self.assertEqual(validate([report], 7), 1)
+        bundle = {"reports": [report]}
+        text = render(bundle)
+        self.assertIn("vs native-non-stream", text)
+        self.assertNotIn("raw-non-stream", text)
+        row = summarize(bundle, resamples=10)["rows"][1]
+        self.assertEqual(row["first_host_frame_ms"], [12.5] * 7)
+        self.assertEqual(row["paired_elapsed_overhead_percent"]["median"], 0)
+        report["cases"].pop()
+        with self.assertRaises(ValueError):
+            validate([report], 7)
+
     def test_complete_reports_and_explicit_unsupported_modes(self):
         report = self.report()
         report['cases'][1] = dict(mode='raw-stream', status='N/A', reason='No upstream stream')

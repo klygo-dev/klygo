@@ -7,7 +7,7 @@ import tempfile
 
 from klygo import archive, files
 
-from benchmarks.gpu_suite.analyze import MODES, render
+from benchmarks.gpu_suite.analyze import MODES, render, report_modes
 
 
 def validate(reports, expected_repeats):
@@ -25,11 +25,12 @@ def validate(reports, expected_repeats):
         if report.get('status') != 'complete':
             raise ValueError(f'Selected report is incomplete: {identity}')
         cases = report['cases']
-        if len(cases) != len(MODES) or {c['mode'] for c in cases} != set(MODES):
-            raise ValueError(f'All six explicit mode statuses are required: {identity}')
-        baseline = next(c for c in cases if c['mode'] == 'raw-non-stream')
+        modes = report_modes(report)
+        if len(cases) != len(modes) or {c['mode'] for c in cases} != set(modes):
+            raise ValueError(f'All {len(modes)} explicit mode statuses are required: {identity}')
+        baseline = next(c for c in cases if c['mode'] == modes[0])
         if baseline['status'] != 'ok':
-            raise ValueError(f'A measured raw non-stream baseline is required: {identity}')
+            raise ValueError(f"A measured {modes[0].replace('-', ' ', 1)} baseline is required: {identity}")
         for case in cases:
             if case['status'] == 'N/A':
                 if not case.get('reason'):
