@@ -89,6 +89,27 @@ class KerasHubRetinaNetDetect(Detector):
             getattr(self.model.prediction_decoder, "bounding_box_format", "xyxy"),
         )
         self._image_converter = self.model.preprocessor.image_converter
+        self._decode_graph = None
+
+    def _decode(self, predictions, inputs):
+        """Trace the stock TensorFlow decoder without replacing anchor decoding or NMS."""
+        decoder = self.model.prediction_decoder
+        decode = self.model.decode_predictions
+        if (self._keras.backend.backend() != "tensorflow"
+                or not type(decoder).__module__.startswith("keras_hub.")
+                or type(decoder).__name__ != "NonMaxSuppression"):
+            return decode(predictions, inputs)
+
+        # tf.function captures Python attributes. Keep just one configuration,
+        # and retrace when the requested thresholds or decoder change.
+        key = (id(self.model), id(decoder), decoder.confidence_threshold,
+               decoder.iou_threshold, decoder.max_detections, decoder.from_logits,
+               decoder.bounding_box_format)
+        if self._decode_graph is None or self._decode_graph[0] != key:
+            import tensorflow as tf
+
+            self._decode_graph = (key, tf.function(decode, autograph=False))
+        return self._decode_graph[1](predictions, inputs)
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         """Run one native batch and decode only for standardized output."""
@@ -112,7 +133,7 @@ class KerasHubRetinaNetDetect(Detector):
                 if native:
                     return self.output_hook(images, predictions, native=True)
 
-                decoded = self.model.decode_predictions(predictions, inputs)
+                decoded = self._decode(predictions, inputs)
                 return self.output_hook(
                     images,
                     decoded,

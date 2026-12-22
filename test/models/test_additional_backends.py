@@ -407,6 +407,31 @@ class TestAdditionalBackends(unittest.TestCase):
                     np.testing.assert_array_equal(before["detection_boxes"], after["detection_boxes"])
                 signature.assert_called_once()
 
+    def test_retinanet_graph_cache_tracks_decoder_settings(self):
+        keras = SimpleNamespace(backend=SimpleNamespace(backend=lambda: "tensorflow"))
+        trace = Mock(side_effect=lambda fn, **kw: fn)
+        decoder = type("NonMaxSuppression", (), {"__module__": "keras_hub.layers"})()
+        decoder.confidence_threshold = .25
+        decoder.iou_threshold = .5
+        decoder.max_detections = 100
+        decoder.bounding_box_format = "yxyx"
+        decoder.from_logits = True
+        model = SimpleNamespace(prediction_decoder=decoder,
+                                decode_predictions=Mock(return_value="decoded"))
+        detector = SimpleNamespace(model=model, _keras=keras, _decode_graph=None)
+        with patch.dict("sys.modules", {"tensorflow": SimpleNamespace(function=trace),
+                                       "keras": keras, "keras_hub": SimpleNamespace()}):
+            module = importlib.import_module("klygo.models.detection.detectors.keras_hub_retinanet")
+            decode = module.KerasHubRetinaNetDetect._decode
+            for threshold, expected in ((.25, 1), (.25, 1), (.7, 2), (.25, 3)):
+                decoder.confidence_threshold = threshold
+                self.assertEqual(decode(detector, {}, []), "decoded")
+                self.assertEqual(trace.call_count, expected)
+            model.prediction_decoder = SimpleNamespace()
+            self.assertEqual(decode(detector, {}, []), "decoded")
+            self.assertEqual(trace.call_count, 3)
+            self.assertEqual(model.decode_predictions.call_count, 5)
+
     def test_keras_presets_build_concrete_classes_and_preserve_raw_outputs(self):
         from contextlib import nullcontext
         from test.models.test_dfine import NativeDFine
