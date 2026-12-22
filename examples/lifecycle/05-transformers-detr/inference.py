@@ -37,7 +37,7 @@ def main() -> None:
     detector = models.load(rep_id, device=device)
     detector.warmup()
 
-    # 1. Native Transformers forward + post_process vs Klygo raw/hybrid/native/managed/batch/stream/packed
+    # 1. Native Transformers forward + post_process vs Klygo native/managed/batch/stream/packed
     pil_img = media.to_pil(media.load(sample_a)[0])
     native_inputs = detector.processor(images=[pil_img], return_tensors="pt").to(device)
     with torch.no_grad():
@@ -46,18 +46,17 @@ def main() -> None:
         native_out, threshold=0.05, target_sizes=[pil_img.size[::-1]]
     )
 
-    raw_out = detector.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    hybrid_out = detector.predict(pil_img, mode="hybrid", threshold=0.05, verbose=False)
-    native_mode_out = detector.predict(sample_a, mode="native", threshold=0.05, verbose=False)
-    managed_out = detector.predict(sample_a, mode="managed", threshold=0.05, verbose=False)
-    batch_out = detector.predict([sample_a, sample_b], mode="managed", batch=2, threshold=0.05, verbose=False)
-    stream_out = list(detector.predict([sample_a, sample_b], mode="managed", stream=True, threshold=0.05, verbose=False))
-    packed_out = detector.predict([sample_a, sample_b], mode="managed", packed=True, threshold=0.05, verbose=False)
+    native_pil = detector.predict(pil_img, native=True, threshold=0.05, verbose=False)
+    native_mode_out = detector.predict(sample_a, native=True, threshold=0.05, verbose=False)
+    managed_out = detector.predict(sample_a, threshold=0.05, verbose=False)
+    batch_out = detector.predict([sample_a, sample_b], batch=2, threshold=0.05, verbose=False)
+    stream_out = list(detector.predict([sample_a, sample_b], stream=True, threshold=0.05, verbose=False))
+    packed_out = detector.predict([sample_a, sample_b], packed=True, threshold=0.05, verbose=False)
 
-    assert len(raw_out) == len(native_pp) == 1
-    assert torch.allclose(raw_out[0]["boxes"].cpu(), native_pp[0]["boxes"].cpu(), atol=1e-4)
-    assert torch.allclose(raw_out[0]["scores"].cpu(), native_pp[0]["scores"].cpu(), atol=1e-4)
-    assert len(hybrid_out) == 1 and len(managed_out) == 1 and len(native_mode_out) == 1
+    assert len(native_pil) == len(native_pp) == 1
+    assert torch.allclose(native_pil[0]["boxes"].cpu(), native_pp[0]["boxes"].cpu(), atol=1e-4)
+    assert torch.allclose(native_pil[0]["scores"].cpu(), native_pp[0]["scores"].cpu(), atol=1e-4)
+    assert len(managed_out) == 1 and len(native_mode_out) == 1
     assert len(batch_out) == 2 and len(stream_out) == 2 and len(packed_out) == 2
 
     # 2. Native post_process + PIL draw and Klygo plot/save
@@ -82,7 +81,7 @@ def main() -> None:
     variants_checked = {rep_id: "PASS"}
     for variant_id in ALL_VARIANTS[1:]:
         det_v = models.load(variant_id, device=device)
-        out_v = det_v.predict(sample_a, mode="managed", threshold=0.05, verbose=False)
+        out_v = det_v.predict(sample_a, threshold=0.05, verbose=False)
         assert len(out_v) == 1
         variants_checked[variant_id] = "PASS"
         del det_v
@@ -94,8 +93,8 @@ def main() -> None:
         "device": device,
         "variants_passed": len(variants_checked),
         "variants_total": len(ALL_VARIANTS),
-        "raw_matches_native": True,
-        "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"],
+        "native_matches_upstream": True,
+        "modes_verified": ["native", "managed", "batch=2", "stream", "packed"],
         "native_vis": str(native_vis_path),
         "klygo_vis": str(klygo_vis_path),
     }

@@ -149,22 +149,21 @@ def main() -> None:
     detector = models.load(MODEL_ID, device=device, image_size=64)
     detector.warmup()
 
-    # 1. Native Keras forward vs Klygo raw/hybrid/native/managed/batch/stream/packed
+    # 1. Native Keras forward vs Klygo native/managed/batch/stream/packed
     pil_img = media.to_pil(media.load(sample_a)[0])
     native_inputs = detector.input_hook([pil_img])
     native_out = ops.convert_to_numpy(detector.model(native_inputs, training=False))
 
-    raw_out = ops.convert_to_numpy(detector.predict(pil_img, mode="raw", threshold=0.0, verbose=False))
-    hybrid_out = detector.predict(pil_img, mode="hybrid", threshold=0.0, verbose=False)
-    native_mode_out = detector.predict(sample_a, mode="native", threshold=0.0, verbose=False)
-    managed_out = detector.predict(sample_a, mode="managed", threshold=0.0, verbose=False)
-    batch_out = detector.predict([sample_a, sample_b], mode="managed", batch=2, threshold=0.0, verbose=False)
-    stream_out = list(detector.predict([sample_a, sample_b], mode="managed", stream=True, threshold=0.0, verbose=False))
-    packed_out = detector.predict([sample_a, sample_b], mode="managed", packed=True, threshold=0.0, verbose=False)
+    native_pil = ops.convert_to_numpy(ops.stack(detector.predict(pil_img, native=True, threshold=0.0, verbose=False)))
+    native_mode_out = ops.stack(detector.predict(sample_a, native=True, threshold=0.0, verbose=False))
+    managed_out = detector.predict(sample_a, threshold=0.0, verbose=False)
+    batch_out = detector.predict([sample_a, sample_b], batch=2, threshold=0.0, verbose=False)
+    stream_out = list(detector.predict([sample_a, sample_b], stream=True, threshold=0.0, verbose=False))
+    packed_out = detector.predict([sample_a, sample_b], packed=True, threshold=0.0, verbose=False)
 
-    assert raw_out.shape == native_out.shape
-    assert np.allclose(raw_out, native_out, atol=1e-4)
-    assert len(hybrid_out) == 1 and len(managed_out) == 1
+    assert native_pil.shape == native_out.shape
+    assert np.allclose(native_pil, native_out, atol=1e-4)
+    assert len(managed_out) == 1
     assert ops.convert_to_numpy(native_mode_out).shape == native_out.shape
     assert len(batch_out) == 2 and len(stream_out) == 2 and len(packed_out) == 2
 
@@ -192,8 +191,8 @@ def main() -> None:
         "variants_passed": 1,
         "variants_total": 1,
         "native_shape": list(native_out.shape),
-        "raw_matches_native": True,
-        "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"],
+        "native_matches_upstream": True,
+        "modes_verified": ["native", "managed", "batch=2", "stream", "packed"],
         "native_vis": str(native_vis_path),
         "klygo_vis": str(klygo_vis_path),
     }
@@ -677,13 +676,13 @@ def main() -> None:
     native_inputs = det_best.input_hook([pil_img])
     native_out = ops.convert_to_numpy(native_model(native_inputs, training=False))
 
-    klygo_raw_dir = ops.convert_to_numpy(det_dir.predict(pil_img, mode="raw", threshold=0.0, verbose=False))
-    klygo_raw_best = ops.convert_to_numpy(det_best.predict(pil_img, mode="raw", threshold=0.0, verbose=False))
-    assert np.allclose(klygo_raw_dir, native_out, atol=1e-4)
-    assert np.allclose(klygo_raw_best, native_out, atol=1e-4)
+    klygo_native_dir = ops.convert_to_numpy(ops.stack(det_dir.predict(pil_img, native=True, threshold=0.0, verbose=False)))
+    klygo_native_best = ops.convert_to_numpy(ops.stack(det_best.predict(pil_img, native=True, threshold=0.0, verbose=False)))
+    assert np.allclose(klygo_native_dir, native_out, atol=1e-4)
+    assert np.allclose(klygo_native_best, native_out, atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.0, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.0, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

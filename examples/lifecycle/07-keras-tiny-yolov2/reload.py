@@ -42,13 +42,13 @@ def main() -> None:
     native_inputs = det_best.input_hook([pil_img])
     native_out = ops.convert_to_numpy(native_model(native_inputs, training=False))
 
-    klygo_raw_dir = ops.convert_to_numpy(det_dir.predict(pil_img, mode="raw", threshold=0.0, verbose=False))
-    klygo_raw_best = ops.convert_to_numpy(det_best.predict(pil_img, mode="raw", threshold=0.0, verbose=False))
-    assert np.allclose(klygo_raw_dir, native_out, atol=1e-4)
-    assert np.allclose(klygo_raw_best, native_out, atol=1e-4)
+    klygo_native_dir = ops.convert_to_numpy(ops.stack(det_dir.predict(pil_img, native=True, threshold=0.0, verbose=False)))
+    klygo_native_best = ops.convert_to_numpy(ops.stack(det_best.predict(pil_img, native=True, threshold=0.0, verbose=False)))
+    assert np.allclose(klygo_native_dir, native_out, atol=1e-4)
+    assert np.allclose(klygo_native_best, native_out, atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.0, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.0, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

@@ -152,21 +152,20 @@ def main() -> None:
     detector = models.load(rep_id, device=device)
     detector.warmup()
 
-    # 1. Native RF-DETR predict vs Klygo raw/hybrid/native/managed/batch/stream/packed
+    # 1. Native RF-DETR predict vs Klygo native/managed/batch/stream/packed
     pil_img = media.to_pil(media.load(sample_a)[0])
     native_out = _unwrap_sv(detector.model.predict([pil_img], threshold=0.05))
-    raw_out = _unwrap_sv(detector.predict(pil_img, mode="raw", threshold=0.05, verbose=False))
-    hybrid_out = detector.predict(pil_img, mode="hybrid", threshold=0.05, verbose=False)
-    native_mode_out = detector.predict(sample_a, mode="native", threshold=0.05, verbose=False)
-    managed_out = detector.predict(sample_a, mode="managed", threshold=0.05, verbose=False)
-    batch_out = detector.predict([sample_a, sample_b], mode="managed", batch=2, threshold=0.05, verbose=False)
-    stream_out = list(detector.predict([sample_a, sample_b], mode="managed", stream=True, threshold=0.05, verbose=False))
-    packed_out = detector.predict([sample_a, sample_b], mode="managed", packed=True, threshold=0.05, verbose=False)
+    native_pil = _unwrap_sv(detector.predict(pil_img, native=True, threshold=0.05, verbose=False))
+    native_mode_out = detector.predict(sample_a, native=True, threshold=0.05, verbose=False)
+    managed_out = detector.predict(sample_a, threshold=0.05, verbose=False)
+    batch_out = detector.predict([sample_a, sample_b], batch=2, threshold=0.05, verbose=False)
+    stream_out = list(detector.predict([sample_a, sample_b], stream=True, threshold=0.05, verbose=False))
+    packed_out = detector.predict([sample_a, sample_b], packed=True, threshold=0.05, verbose=False)
 
-    assert np.allclose(raw_out.xyxy, native_out.xyxy, atol=1e-4)
+    assert np.allclose(native_pil.xyxy, native_out.xyxy, atol=1e-4)
     if len(native_out) > 0:
-        assert np.allclose(raw_out.confidence, native_out.confidence, atol=1e-4)
-    assert len(hybrid_out) == 1 and len(managed_out) == 1
+        assert np.allclose(native_pil.confidence, native_out.confidence, atol=1e-4)
+    assert len(managed_out) == 1
     assert native_mode_out is not None
     assert len(batch_out) == 2 and len(stream_out) == 2 and len(packed_out) == 2
 
@@ -189,7 +188,7 @@ def main() -> None:
     variants_checked = {rep_id: "PASS"}
     for variant_id in ALL_VARIANTS[1:]:
         det_v = models.load(variant_id, device=device)
-        out_v = det_v.predict(sample_a, mode="managed", threshold=0.05, verbose=False)
+        out_v = det_v.predict(sample_a, threshold=0.05, verbose=False)
         assert len(out_v) == 1
         variants_checked[variant_id] = "PASS"
         del det_v
@@ -201,8 +200,8 @@ def main() -> None:
         "device": device,
         "variants_passed": len(variants_checked),
         "variants_total": len(ALL_VARIANTS),
-        "raw_matches_native": True,
-        "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"],
+        "native_matches_upstream": True,
+        "modes_verified": ["native", "managed", "batch=2", "stream", "packed"],
         "native_vis": str(native_vis_path),
         "klygo_vis": str(klygo_vis_path),
     }
@@ -412,14 +411,14 @@ def main() -> None:
     native_model = RFDETRNano(pretrain_weights=str(best_path), device=device, **architecture)
     pil_img = media.to_pil(media.load(TEST_IMAGE)[0])
     native_out = _unwrap_sv(native_model.predict([pil_img], threshold=0.05))
-    klygo_raw_dir = _unwrap_sv(det_dir.predict(pil_img, mode="raw", threshold=0.05, verbose=False))
-    klygo_raw_best = _unwrap_sv(det_best.predict(pil_img, mode="raw", threshold=0.05, verbose=False))
+    klygo_native_dir = _unwrap_sv(det_dir.predict(pil_img, native=True, threshold=0.05, verbose=False))
+    klygo_native_best = _unwrap_sv(det_best.predict(pil_img, native=True, threshold=0.05, verbose=False))
 
-    assert np.allclose(klygo_raw_dir.xyxy, native_out.xyxy, atol=1e-4)
-    assert np.allclose(klygo_raw_best.xyxy, native_out.xyxy, atol=1e-4)
+    assert np.allclose(klygo_native_dir.xyxy, native_out.xyxy, atol=1e-4)
+    assert np.allclose(klygo_native_best.xyxy, native_out.xyxy, atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.05, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.05, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

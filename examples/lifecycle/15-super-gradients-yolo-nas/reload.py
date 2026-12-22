@@ -33,17 +33,17 @@ def main() -> None:
     native_model = sg_models.get("yolo_nas_s", num_classes=2, checkpoint_path=str(best_path)).to(device).eval()
     pil_img = media.to_pil(media.load(TEST_IMAGE)[0])
     native_out = native_model.predict([pil_img], conf=0.05)
-    klygo_raw_dir = det_dir.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    klygo_raw_best = det_best.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
+    klygo_native_dir = det_dir.predict(pil_img, native=True, threshold=0.05, verbose=False)
+    klygo_native_best = det_best.predict(pil_img, native=True, threshold=0.05, verbose=False)
 
     n_pred = (native_out if hasattr(native_out, "prediction") else native_out[0]).prediction
-    d_pred = (klygo_raw_dir if hasattr(klygo_raw_dir, "prediction") else klygo_raw_dir[0]).prediction
-    b_pred = (klygo_raw_best if hasattr(klygo_raw_best, "prediction") else klygo_raw_best[0]).prediction
+    d_pred = (klygo_native_dir if hasattr(klygo_native_dir, "prediction") else klygo_native_dir[0]).prediction
+    b_pred = (klygo_native_best if hasattr(klygo_native_best, "prediction") else klygo_native_best[0]).prediction
     assert np.allclose(d_pred.bboxes_xyxy, n_pred.bboxes_xyxy, atol=1e-4)
     assert np.allclose(b_pred.bboxes_xyxy, n_pred.bboxes_xyxy, atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.05, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.05, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

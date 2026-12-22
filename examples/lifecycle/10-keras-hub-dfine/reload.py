@@ -43,15 +43,15 @@ def main() -> None:
     native_inputs = det_best.input_hook([pil_img])
     native_out = native_model(native_inputs, training=False)
 
-    klygo_raw_dir = det_dir.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    klygo_raw_best = det_best.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
+    klygo_native_dir = det_dir.predict(pil_img, native=True, threshold=0.05, verbose=False)[0]
+    klygo_native_best = det_best.predict(pil_img, native=True, threshold=0.05, verbose=False)[0]
     for key in native_out:
         if hasattr(native_out[key], "shape"):
-            assert np.allclose(ops.convert_to_numpy(klygo_raw_dir[key]), ops.convert_to_numpy(native_out[key]), atol=1e-4)
-            assert np.allclose(ops.convert_to_numpy(klygo_raw_best[key]), ops.convert_to_numpy(native_out[key]), atol=1e-4)
+            assert np.allclose(ops.convert_to_numpy(klygo_native_dir[key]), ops.convert_to_numpy(native_out[key][0]), atol=1e-4)
+            assert np.allclose(ops.convert_to_numpy(klygo_native_best[key]), ops.convert_to_numpy(native_out[key][0]), atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.05, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.05, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

@@ -146,22 +146,21 @@ def main() -> None:
     detector = models.load(rep_id, device=device)
     detector.warmup()
 
-    # 1. Native TensorFlow SavedModel signature vs Klygo raw/hybrid/native/managed/batch/stream/packed
+    # 1. Native TensorFlow SavedModel signature vs Klygo native/managed/batch/stream/packed
     pil_img = media.to_pil(media.load(sample_a)[0])
     native_inputs = detector.input_hook([pil_img])
     native_out = detector.signature(**native_inputs)
 
-    raw_out = detector.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    hybrid_out = detector.predict(pil_img, mode="hybrid", threshold=0.05, verbose=False)
-    native_mode_out = detector.predict(sample_a, mode="native", threshold=0.05, verbose=False)
-    managed_out = detector.predict(sample_a, mode="managed", threshold=0.05, verbose=False)
-    batch_out = detector.predict([sample_a, sample_b], mode="managed", batch=1, threshold=0.05, verbose=False)
-    stream_out = list(detector.predict([sample_a, sample_b], mode="managed", stream=True, threshold=0.05, verbose=False))
-    packed_out = detector.predict([sample_a, sample_b], mode="managed", packed=True, threshold=0.05, verbose=False)
+    native_pil = detector.predict(pil_img, native=True, threshold=0.05, verbose=False)[0]
+    native_mode_out = detector.predict(sample_a, native=True, threshold=0.05, verbose=False)[0]
+    managed_out = detector.predict(sample_a, threshold=0.05, verbose=False)
+    batch_out = detector.predict([sample_a, sample_b], batch=1, threshold=0.05, verbose=False)
+    stream_out = list(detector.predict([sample_a, sample_b], stream=True, threshold=0.05, verbose=False))
+    packed_out = detector.predict([sample_a, sample_b], packed=True, threshold=0.05, verbose=False)
 
-    assert np.allclose(raw_out["detection_boxes"].numpy(), native_out["detection_boxes"].numpy(), atol=1e-4)
-    assert np.allclose(raw_out["detection_scores"].numpy(), native_out["detection_scores"].numpy(), atol=1e-4)
-    assert len(hybrid_out) == 1 and len(managed_out) == 1
+    assert np.allclose(native_pil["detection_boxes"].numpy(), native_out["detection_boxes"][0].numpy(), atol=1e-4)
+    assert np.allclose(native_pil["detection_scores"].numpy(), native_out["detection_scores"][0].numpy(), atol=1e-4)
+    assert len(managed_out) == 1
     assert isinstance(native_mode_out, dict) and "detection_boxes" in native_mode_out
     assert len(batch_out) == 2 and len(stream_out) == 2 and len(packed_out) == 2
 
@@ -186,7 +185,7 @@ def main() -> None:
     variants_checked = {rep_id: "PASS"}
     for variant_id in ALL_VARIANTS[1:]:
         det_v = models.load(variant_id, device=device)
-        out_v = det_v.predict(sample_a, mode="managed", threshold=0.05, verbose=False)
+        out_v = det_v.predict(sample_a, threshold=0.05, verbose=False)
         assert len(out_v) == 1
         variants_checked[variant_id] = "PASS"
         del det_v
@@ -196,8 +195,8 @@ def main() -> None:
         "device": device,
         "variants_passed": len(variants_checked),
         "variants_total": len(ALL_VARIANTS),
-        "raw_matches_native": True,
-        "modes_verified": ["raw", "hybrid", "native", "managed", "batch=1", "stream", "packed"],
+        "native_matches_upstream": True,
+        "modes_verified": ["native", "managed", "batch=1", "stream", "packed"],
         "native_vis": str(native_vis_path),
         "klygo_vis": str(klygo_vis_path),
     }
@@ -556,13 +555,13 @@ def main() -> None:
     native_inputs = det_dir.input_hook([pil_img])
     native_out = native_sig(**native_inputs)
 
-    klygo_raw_dir = det_dir.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    klygo_raw_export = det_export.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    assert np.allclose(klygo_raw_dir["detection_boxes"].numpy(), native_out["detection_boxes"].numpy(), atol=1e-4)
-    assert np.allclose(klygo_raw_export["detection_boxes"].numpy(), native_out["detection_boxes"].numpy(), atol=1e-4)
+    klygo_native_dir = det_dir.predict(pil_img, native=True, threshold=0.05, verbose=False)[0]
+    klygo_native_export = det_export.predict(pil_img, native=True, threshold=0.05, verbose=False)[0]
+    assert np.allclose(klygo_native_dir["detection_boxes"].numpy(), native_out["detection_boxes"][0].numpy(), atol=1e-4)
+    assert np.allclose(klygo_native_export["detection_boxes"].numpy(), native_out["detection_boxes"][0].numpy(), atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.05, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.05, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

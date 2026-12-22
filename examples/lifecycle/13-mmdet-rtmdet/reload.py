@@ -40,14 +40,14 @@ def main() -> None:
     with torch.no_grad():
         native_out = native_inf.model.test_step(native_inputs)
 
-    klygo_raw_epoch = det_epoch.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
+    klygo_native_epoch = det_epoch.predict(pil_img, native=True, threshold=0.05, verbose=False)
     n_inst = native_out[0].pred_instances.cpu()
-    r_inst = klygo_raw_epoch[0].pred_instances.cpu()
+    r_inst = klygo_native_epoch[0].pred_instances.cpu()
     assert torch.allclose(r_inst.bboxes, n_inst.bboxes, atol=1e-4)
     assert torch.allclose(r_inst.scores, n_inst.scores, atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.05, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.05, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

@@ -34,13 +34,13 @@ def main() -> None:
     native_inputs = det_dir.input_hook([pil_img])
     native_out = native_sig(**native_inputs)
 
-    klygo_raw_dir = det_dir.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    klygo_raw_export = det_export.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    assert np.allclose(klygo_raw_dir["detection_boxes"].numpy(), native_out["detection_boxes"].numpy(), atol=1e-4)
-    assert np.allclose(klygo_raw_export["detection_boxes"].numpy(), native_out["detection_boxes"].numpy(), atol=1e-4)
+    klygo_native_dir = det_dir.predict(pil_img, native=True, threshold=0.05, verbose=False)[0]
+    klygo_native_export = det_export.predict(pil_img, native=True, threshold=0.05, verbose=False)[0]
+    assert np.allclose(klygo_native_dir["detection_boxes"].numpy(), native_out["detection_boxes"][0].numpy(), atol=1e-4)
+    assert np.allclose(klygo_native_export["detection_boxes"].numpy(), native_out["detection_boxes"][0].numpy(), atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.05, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.05, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

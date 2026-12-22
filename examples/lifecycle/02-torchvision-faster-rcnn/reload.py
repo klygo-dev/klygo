@@ -47,13 +47,13 @@ def main() -> None:
     tensors = det_dir.input_hook([pil_img], model=det_dir.model)
     with torch.no_grad():
         native_out = native_model(tensors)
-    klygo_raw_dir = det_dir.predict(pil_img, mode="raw", verbose=False)
-    klygo_raw_best = det_best.predict(pil_img, mode="raw", verbose=False)
-    assert torch.allclose(klygo_raw_dir[0]["boxes"], native_out[0]["boxes"], atol=1e-4)
-    assert torch.allclose(klygo_raw_best[0]["boxes"], native_out[0]["boxes"], atol=1e-4)
+    klygo_native_dir = det_dir.predict(pil_img, native=True, verbose=False)
+    klygo_native_best = det_best.predict(pil_img, native=True, verbose=False)
+    assert torch.allclose(klygo_native_dir[0]["boxes"], native_out[0]["boxes"], atol=1e-4)
+    assert torch.allclose(klygo_native_best[0]["boxes"], native_out[0]["boxes"], atol=1e-4)
 
     # Managed inference & visualization
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.0, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.0, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

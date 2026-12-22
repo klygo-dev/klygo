@@ -158,18 +158,17 @@ def main() -> None:
     with torch.no_grad():
         native_out = detector.model(native_tensors)
 
-    raw_out = detector.predict(pil_img, mode="raw", verbose=False)
-    hybrid_out = detector.predict(pil_img, mode="hybrid", threshold=0.05, verbose=False)
-    native_mode_out = detector.predict(sample_a, mode="native", verbose=False)
-    managed_out = detector.predict(sample_a, mode="managed", threshold=0.05, verbose=False)
-    batch_out = detector.predict([sample_a, sample_b], mode="managed", batch=2, threshold=0.05, verbose=False)
-    stream_out = list(detector.predict([sample_a, sample_b], mode="managed", stream=True, threshold=0.05, verbose=False))
-    packed_out = detector.predict([sample_a, sample_b], mode="managed", packed=True, threshold=0.05, verbose=False)
+    native_pil = detector.predict(pil_img, native=True, verbose=False)
+    native_mode_out = detector.predict(sample_a, native=True, verbose=False)
+    managed_out = detector.predict(sample_a, threshold=0.05, verbose=False)
+    batch_out = detector.predict([sample_a, sample_b], batch=2, threshold=0.05, verbose=False)
+    stream_out = list(detector.predict([sample_a, sample_b], stream=True, threshold=0.05, verbose=False))
+    packed_out = detector.predict([sample_a, sample_b], packed=True, threshold=0.05, verbose=False)
 
-    assert len(raw_out) == len(native_out) == 1
-    assert torch.allclose(raw_out[0]["boxes"], native_out[0]["boxes"], atol=1e-4)
-    assert torch.allclose(raw_out[0]["scores"], native_out[0]["scores"], atol=1e-4)
-    assert len(hybrid_out) == 1 and len(managed_out) == 1
+    assert len(native_pil) == len(native_out) == 1
+    assert torch.allclose(native_pil[0]["boxes"], native_out[0]["boxes"], atol=1e-4)
+    assert torch.allclose(native_pil[0]["scores"], native_out[0]["scores"], atol=1e-4)
+    assert len(managed_out) == 1
     assert len(batch_out) == 2 and len(stream_out) == 2 and len(packed_out) == 2
 
     # Native Torchvision visualization via draw_bounding_boxes + Klygo plot/save
@@ -193,7 +192,7 @@ def main() -> None:
     variants_checked = {rep_id: {"status": "PASS", "num_classes": len(detector.names)}}
     for variant_id in ALL_VARIANTS[1:]:
         det_v = models.load(variant_id, device=device)
-        out_v = det_v.predict(sample_a, mode="managed", threshold=0.05, verbose=False)
+        out_v = det_v.predict(sample_a, threshold=0.05, verbose=False)
         assert len(out_v) == 1
         variants_checked[variant_id] = {"status": "PASS", "num_classes": len(det_v.names)}
         del det_v
@@ -205,8 +204,8 @@ def main() -> None:
         "device": device,
         "weights_source": "DEFAULT (COCO pretrained)",
         "variants_checked": variants_checked,
-        "raw_matches_native": True,
-        "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"],
+        "native_matches_upstream": True,
+        "modes_verified": ["native", "managed", "batch=2", "stream", "packed"],
         "native_vis": str(native_vis_path),
         "klygo_vis": str(klygo_vis_path),
     }
@@ -554,13 +553,13 @@ def main() -> None:
     tensors = det_dir.input_hook([pil_img], model=det_dir.model)
     with torch.no_grad():
         native_out = native_model(tensors)
-    klygo_raw_dir = det_dir.predict(pil_img, mode="raw", verbose=False)
-    klygo_raw_best = det_best.predict(pil_img, mode="raw", verbose=False)
-    assert torch.allclose(klygo_raw_dir[0]["boxes"], native_out[0]["boxes"], atol=1e-4)
-    assert torch.allclose(klygo_raw_best[0]["boxes"], native_out[0]["boxes"], atol=1e-4)
+    klygo_native_dir = det_dir.predict(pil_img, native=True, verbose=False)
+    klygo_native_best = det_best.predict(pil_img, native=True, verbose=False)
+    assert torch.allclose(klygo_native_dir[0]["boxes"], native_out[0]["boxes"], atol=1e-4)
+    assert torch.allclose(klygo_native_best[0]["boxes"], native_out[0]["boxes"], atol=1e-4)
 
     # Managed inference & visualization
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.0, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.0, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

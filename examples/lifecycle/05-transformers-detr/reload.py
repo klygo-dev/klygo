@@ -42,13 +42,13 @@ def main() -> None:
         native_out, threshold=0.05, target_sizes=[pil_img.size[::-1]]
     )
 
-    klygo_raw_dir = det_dir.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    klygo_raw_export = det_export.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    assert torch.allclose(klygo_raw_dir[0]["boxes"].cpu(), native_pp[0]["boxes"].cpu(), atol=1e-4)
-    assert torch.allclose(klygo_raw_export[0]["boxes"].cpu(), native_pp[0]["boxes"].cpu(), atol=1e-4)
+    klygo_native_dir = det_dir.predict(pil_img, native=True, threshold=0.05, verbose=False)
+    klygo_native_export = det_export.predict(pil_img, native=True, threshold=0.05, verbose=False)
+    assert torch.allclose(klygo_native_dir[0]["boxes"].cpu(), native_pp[0]["boxes"].cpu(), atol=1e-4)
+    assert torch.allclose(klygo_native_export[0]["boxes"].cpu(), native_pp[0]["boxes"].cpu(), atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.05, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.05, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

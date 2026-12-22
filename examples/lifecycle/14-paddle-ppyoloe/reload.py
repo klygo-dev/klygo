@@ -49,11 +49,11 @@ def main() -> None:
     with paddle.no_grad():
         native_out = native_model(native_inputs)
 
-    klygo_raw_best = det_best.predict(pil_img, mode="raw", threshold=0.05, verbose=False)
-    assert np.allclose(klygo_raw_best["bbox"].numpy(), native_out["bbox"].numpy(), atol=1e-4)
+    klygo_native_best = det_best.predict(pil_img, native=True, threshold=0.05, verbose=False)[0]
+    assert np.allclose(klygo_native_best["bbox"].numpy(), native_out["bbox"].numpy(), atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.05, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.05, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

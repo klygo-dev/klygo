@@ -182,7 +182,7 @@ def verify(source, output, device=None):
         device=device,
     )
     test = load_split(source, "test")
-    detector.predict(test[0].image, mode="native", verbose=False)
+    detector.predict(test[0].image, native=True, verbose=False)
     detector.predict(test[0].image, verbose=False)
     metrics, _ = reference_evaluate(detector, test, names)
     result = {

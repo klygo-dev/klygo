@@ -45,14 +45,14 @@ def main() -> None:
     native_model = RFDETRNano(pretrain_weights=str(best_path), device=device, **architecture)
     pil_img = media.to_pil(media.load(TEST_IMAGE)[0])
     native_out = _unwrap_sv(native_model.predict([pil_img], threshold=0.05))
-    klygo_raw_dir = _unwrap_sv(det_dir.predict(pil_img, mode="raw", threshold=0.05, verbose=False))
-    klygo_raw_best = _unwrap_sv(det_best.predict(pil_img, mode="raw", threshold=0.05, verbose=False))
+    klygo_native_dir = _unwrap_sv(det_dir.predict(pil_img, native=True, threshold=0.05, verbose=False))
+    klygo_native_best = _unwrap_sv(det_best.predict(pil_img, native=True, threshold=0.05, verbose=False))
 
-    assert np.allclose(klygo_raw_dir.xyxy, native_out.xyxy, atol=1e-4)
-    assert np.allclose(klygo_raw_best.xyxy, native_out.xyxy, atol=1e-4)
+    assert np.allclose(klygo_native_dir.xyxy, native_out.xyxy, atol=1e-4)
+    assert np.allclose(klygo_native_best.xyxy, native_out.xyxy, atol=1e-4)
 
     # Visualization check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.05, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.05, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

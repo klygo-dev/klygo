@@ -164,18 +164,17 @@ def main() -> None:
     with torch.no_grad():
         native_out = detector.model(native_tensor)
 
-    # 2. Klygo inference across Raw, Hybrid, Native, Managed, Batch=2, Stream, Packed
-    raw_out = detector.predict(pil_img, mode="raw", verbose=False)
-    hybrid_out = detector.predict(pil_img, mode="hybrid", threshold=0.0, verbose=False)
-    native_mode_out = detector.predict(sample_a, mode="native", verbose=False)
-    managed_out = detector.predict(sample_a, mode="managed", threshold=0.0, verbose=False)
-    batch_out = detector.predict([sample_a, sample_b], mode="managed", batch=2, threshold=0.0, verbose=False)
-    stream_out = list(detector.predict([sample_a, sample_b], mode="managed", stream=True, threshold=0.0, verbose=False))
-    packed_out = detector.predict([sample_a, sample_b], mode="managed", packed=True, threshold=0.0, verbose=False)
+    # 2. Klygo inference across Native, Managed, Batch=2, Stream, Packed
+    native_pil = torch.stack(detector.predict(pil_img, native=True, verbose=False))
+    native_mode_out = torch.stack(detector.predict(sample_a, native=True, verbose=False))
+    managed_out = detector.predict(sample_a, threshold=0.0, verbose=False)
+    batch_out = detector.predict([sample_a, sample_b], batch=2, threshold=0.0, verbose=False)
+    stream_out = list(detector.predict([sample_a, sample_b], stream=True, threshold=0.0, verbose=False))
+    packed_out = detector.predict([sample_a, sample_b], packed=True, threshold=0.0, verbose=False)
 
-    assert tuple(raw_out.shape) == tuple(native_out.shape), f"Raw shape mismatch: {raw_out.shape} vs {native_out.shape}"
-    assert torch.allclose(raw_out, native_out, atol=1e-5), "Raw output diverges from native model(inputs)"
-    assert len(hybrid_out) == 1 and len(managed_out) == 1
+    assert tuple(native_pil.shape) == tuple(native_out.shape), f"Native shape mismatch: {native_pil.shape} vs {native_out.shape}"
+    assert torch.allclose(native_pil, native_out, atol=1e-5), "Native output diverges from native model(inputs)"
+    assert len(managed_out) == 1
     assert len(batch_out) == 2 and len(stream_out) == 2 and len(packed_out) == 2
 
     # 3. Native visualization (PIL on decoded boxes) and Klygo plot/save
@@ -204,8 +203,8 @@ def main() -> None:
         "weights_source": "random_init (no pretrained weights)",
         "num_classes": len(detector.names),
         "native_shape": list(native_out.shape),
-        "raw_matches_native": True,
-        "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"],
+        "native_matches_upstream": True,
+        "modes_verified": ["native", "managed", "batch=2", "stream", "packed"],
         "managed_boxes": len(managed_out[0]),
         "native_vis": str(native_vis_path),
         "klygo_vis": str(klygo_vis_path),
@@ -652,13 +651,13 @@ def main() -> None:
     inputs = det_dir.input_hook([pil_img], model=det_dir.model)
     with torch.no_grad():
         native_out = native_model(inputs)
-    klygo_raw_dir = det_dir.predict(pil_img, mode="raw", verbose=False)
-    klygo_raw_best = det_best.predict(pil_img, mode="raw", verbose=False)
-    assert torch.allclose(klygo_raw_dir, native_out, atol=1e-5)
-    assert torch.allclose(klygo_raw_best, native_out, atol=1e-5)
+    klygo_native_dir = torch.stack(det_dir.predict(pil_img, native=True, verbose=False))
+    klygo_native_best = torch.stack(det_best.predict(pil_img, native=True, verbose=False))
+    assert torch.allclose(klygo_native_dir, native_out, atol=1e-5)
+    assert torch.allclose(klygo_native_best, native_out, atol=1e-5)
 
     # 3. Managed inference & visualization after reload
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.0, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.0, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)
