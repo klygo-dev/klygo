@@ -4,14 +4,14 @@ body{margin:0;background:#f4f6f7;color:#122c3e;font:16px/1.55 system-ui}main{max
 </style>
 <main><header><b>KLYGO &nbsp; / &nbsp; NVIDIA L4 &nbsp; / &nbsp; 22.12.2026</b>
 <h1>Chi phí inference sau refactor</h1>
-<p>Mốc cũ là <code>67769df</code>. Hai dòng Tiny-YOLOv2 dùng bản P0 <code>c2780ca</code>, các dòng khác dùng <code>58f95b8</code>. Trong 50 cấu hình, <b>38 cấu hình tăng FPS Managed</b> và <b>34 cấu hình giảm overhead Managed</b> so với mốc cũ.</p>
+<p>Mốc cũ là <code>67769df</code>. Hai dòng Tiny-YOLOv2 dùng bản <code>9bd7505</code>, các dòng khác dùng <code>58f95b8</code>. Trong 50 cấu hình, <b>38 cấu hình tăng FPS Managed</b> và <b>34 cấu hình giảm overhead Managed</b> so với mốc cũ.</p>
 <a href="RAM.csv">CSV bảng tóm tắt</a></header>
 <h2>So sánh trên ảnh BGR trong RAM</h2>
 <p>Batch 4 với 8 ảnh. Riêng SSD dùng batch 1 với 4 ảnh. Dấu * chỉ các model dùng trọng số khởi tạo để đo thời gian. Số liệu không đánh giá độ chính xác.</p>
 <nav><button class=on>Tốc độ FPS</button><button>Overhead</button><button>Hook · ms/ảnh</button><button>RAM và MP4 · số cấu hình</button></nav>
 <article id="grid"></article><p id="note"></p>
-<h2>Tiny-YOLOv2 sau P0 · RAM batch 4</h2>
-<p>So với <code>58f95b8</code>, Torch tăng từ <b>59,19 lên 199,39 FPS</b>, overhead Managed giảm từ 342,67% xuống 28,06%. Keras tăng từ <b>41,40 lên 87,73 FPS</b>, overhead giảm từ 125,69% xuống 5,91%. Output Hook giảm từ 5,636 xuống 0,530 ms/ảnh trên Torch và từ 5,944 xuống 0,578 ms/ảnh trên Keras. Mỗi ảnh vẫn giữ đủ 16.900 cặp box và class trên dữ liệu đo.</p>
+<h2>Tiny-YOLOv2 · So với P0 (c2780ca) trên RAM batch 4</h2>
+<p>Managed tăng FPS ở cả <a href="tiny-9bd7505.csv">12 cấu hình</a>. Trên RAM batch 4, Torch tăng từ <b>199,39 lên 224,66 FPS</b>, overhead giảm từ 28,06% xuống 17,26%. Keras tăng từ <b>87,73 lên 98,00 FPS</b>, overhead giảm từ 5,91% xuống −3,54%. Khoảng tin cậy 95% của Keras từ −4,62% đến +4,75% bao gồm 0. Với Keras, SDK đưa ảnh float32 lên GPU, còn Klygo chuyển ảnh uint8 rồi đổi sang float32 trên thiết bị trước cùng bước tiền xử lý.</p>
 <p>YOLOv8n và YOLO-World giảm overhead Managed lần lượt 5,97 và 3,51 điểm phần trăm ở RAM batch 4. RF-DETR tăng 1,32 điểm trong điều kiện đó. Các khoảng ước lượng từ năm lượt có độ phân giải thấp.</p>
 <h2>RetinaNet · profile keras-hub</h2>
 <p>Đo riêng một batch mỗi lần gọi. Bản cũ không tách được <code>bbox_regression</code> cho Native. Batch 16 vượt VRAM. Bảng này chỉ so bản mới với SDK, không cộng vào 50 cấu hình trên.</p>
@@ -21,7 +21,7 @@ body{margin:0;background:#f4f6f7;color:#122c3e;font:16px/1.55 system-ui}main{max
 <h2>Phạm vi kiểm tra</h2>
 <p>10 model trong 9 môi trường Klygo trên L4. YOLOv8n và YOLO-World dùng chung profile ultralytics. Ba profile TensorFlow, Keras và KerasHub cần bổ sung thư viện CUDA trong chính venv. Tất cả lượt đo dùng checkout Git sạch theo commit đã ghi.</p>
 <p>Video tổng hợp 640 × 384 và các ảnh giải mã sẵn từ cùng video. B1, B4, B16 lần lượt dùng 4, 8, 16 khung hình, 5 lượt sau khởi động, có đổi thứ tự. Đo toàn bộ lời gọi trả về kết quả không streaming. Các phiên bản chạy tuần tự trong tiến trình riêng. Không suy rộng sang video dài.</p>
-<p>Kiểm tra Native với SDK và Managed với Packed ngoài thời gian đo. So với <code>58f95b8</code>, kết quả Torch khớp ở cả 6 cấu hình. Keras khớp ở B4 và B16. Ở B1 trên RAM, nhãn và số lượng trùng nhau, tọa độ lệch tối đa 0,0031 pixel và điểm lệch tối đa 0,00000038 giữa hai lần chạy. Khi dùng cùng tensor Keras, hai hook khớp tuyệt đối trên 946.400 dòng.</p></main>
+<p>Kiểm tra Native với SDK và Managed với Packed ngoài thời gian đo. So với c2780ca, mỗi model khớp chính xác trên 84 ảnh đầu vào và 946.400 dòng đầu ra khi kiểm tra hai hook với cùng dữ liệu. Giữa các lần chạy độc lập, kết quả Torch khớp ở cả 6 cấu hình. Keras có khác biệt ở B1 và B4 trong lần đo. Khi kiểm tra lại trên RAM, nhãn và số lượng khớp ở mọi batch, B1 lệch tối đa 0,0034 pixel và 0,00000036 điểm, B4 và B16 khớp hoàn toàn.</p></main>
 <script>
 const rows=[
   {
@@ -37,6 +37,7 @@ const rows=[
     "packed_vs_sdk_fps_pct": "-9.77",
     "native_vs_sdk_elapsed_pct": "3.516",
     "managed_vs_sdk_elapsed_pct": "10.06",
+    "packed_vs_sdk_elapsed_pct": "",
     "input_ms_frame": "-",
     "prompt_ms_frame": "0.0045",
     "output_ms_frame": "0.1151",
@@ -65,6 +66,7 @@ const rows=[
     "packed_vs_sdk_fps_pct": "-7.87",
     "native_vs_sdk_elapsed_pct": "3.365",
     "managed_vs_sdk_elapsed_pct": "9.713",
+    "packed_vs_sdk_elapsed_pct": "",
     "input_ms_frame": "-",
     "prompt_ms_frame": "0.0103",
     "output_ms_frame": "0.1245",
@@ -93,6 +95,7 @@ const rows=[
     "packed_vs_sdk_fps_pct": "-4.80",
     "native_vs_sdk_elapsed_pct": "5.533",
     "managed_vs_sdk_elapsed_pct": "7.83",
+    "packed_vs_sdk_elapsed_pct": "",
     "input_ms_frame": "0.1138",
     "prompt_ms_frame": "0.004",
     "output_ms_frame": "0.1579",
@@ -121,6 +124,7 @@ const rows=[
     "packed_vs_sdk_fps_pct": "-0.57",
     "native_vs_sdk_elapsed_pct": "-0.253",
     "managed_vs_sdk_elapsed_pct": "-0.182",
+    "packed_vs_sdk_elapsed_pct": "",
     "input_ms_frame": "0.1619",
     "prompt_ms_frame": "0.0057",
     "output_ms_frame": "0.1701",
@@ -149,6 +153,7 @@ const rows=[
     "packed_vs_sdk_fps_pct": "-0.39",
     "native_vs_sdk_elapsed_pct": "-1.574",
     "managed_vs_sdk_elapsed_pct": "0.163",
+    "packed_vs_sdk_elapsed_pct": "",
     "input_ms_frame": "1.0285",
     "prompt_ms_frame": "0.0043",
     "output_ms_frame": "0.2993",
@@ -168,26 +173,27 @@ const rows=[
     "model": "Torch-Tiny-YOLOv2*",
     "profile": "torch",
     "batch": "4",
-    "sdk_fps": "259.526",
-    "native_fps": "252.556",
-    "managed_fps": "199.390",
-    "packed_fps": "192.629",
-    "native_vs_sdk_fps_pct": "-2.69",
-    "managed_vs_sdk_fps_pct": "-23.17",
-    "packed_vs_sdk_fps_pct": "-25.78",
-    "native_vs_sdk_elapsed_pct": "2.228",
-    "managed_vs_sdk_elapsed_pct": "28.059",
-    "input_ms_frame": "3.1399",
-    "prompt_ms_frame": "0.0039",
-    "output_ms_frame": "0.5298",
-    "forward_ms_frame": "4.5212",
+    "sdk_fps": "263.814",
+    "native_fps": "270.324",
+    "managed_fps": "224.664",
+    "packed_fps": "217.583",
+    "native_vs_sdk_fps_pct": "2.47",
+    "managed_vs_sdk_fps_pct": "-14.84",
+    "packed_vs_sdk_fps_pct": "-17.52",
+    "native_vs_sdk_elapsed_pct": "-3.077",
+    "managed_vs_sdk_elapsed_pct": "17.264",
+    "packed_vs_sdk_elapsed_pct": "21.248",
+    "input_ms_frame": "2.8982",
+    "prompt_ms_frame": "0.0041",
+    "output_ms_frame": "0.3898",
+    "forward_ms_frame": "4.1350",
     "old_output_ms_frame": "5.5982",
-    "managed_pct_ci_low": "22.263",
-    "managed_pct_ci_high": "34.397",
+    "managed_pct_ci_low": "12.686",
+    "managed_pct_ci_high": "22.549",
     "cases_with_lower_overhead": "6",
     "cases_with_higher_fps": "6",
     "total_cases": "6",
-    "measured_commit": "c2780ca",
+    "measured_commit": "9bd7505",
     "old_commit": "67769df",
     "pre_p0_commit": "58f95b8",
     "pre_p0_output_ms_frame": "5.6359"
@@ -205,6 +211,7 @@ const rows=[
     "packed_vs_sdk_fps_pct": "1.25",
     "native_vs_sdk_elapsed_pct": "-1.759",
     "managed_vs_sdk_elapsed_pct": "-1.467",
+    "packed_vs_sdk_elapsed_pct": "",
     "input_ms_frame": "2.9286",
     "prompt_ms_frame": "0.005",
     "output_ms_frame": "0.3206",
@@ -224,26 +231,27 @@ const rows=[
     "model": "Keras-Tiny-YOLOv2*",
     "profile": "keras",
     "batch": "4",
-    "sdk_fps": "93.540",
-    "native_fps": "90.986",
-    "managed_fps": "87.728",
-    "packed_fps": "84.027",
-    "native_vs_sdk_fps_pct": "-2.73",
-    "managed_vs_sdk_fps_pct": "-6.21",
-    "packed_vs_sdk_fps_pct": "-10.17",
-    "native_vs_sdk_elapsed_pct": "2.807",
-    "managed_vs_sdk_elapsed_pct": "5.908",
-    "input_ms_frame": "2.1934",
-    "prompt_ms_frame": "0.0315",
-    "output_ms_frame": "0.5784",
-    "forward_ms_frame": "11.1117",
+    "sdk_fps": "93.470",
+    "native_fps": "105.813",
+    "managed_fps": "97.995",
+    "packed_fps": "95.293",
+    "native_vs_sdk_fps_pct": "13.21",
+    "managed_vs_sdk_fps_pct": "4.84",
+    "packed_vs_sdk_fps_pct": "1.95",
+    "native_vs_sdk_elapsed_pct": "-7.388",
+    "managed_vs_sdk_elapsed_pct": "-3.543",
+    "packed_vs_sdk_elapsed_pct": "-1.913",
+    "input_ms_frame": "1.1049",
+    "prompt_ms_frame": "0.0314",
+    "output_ms_frame": "0.4564",
+    "forward_ms_frame": "9.7605",
     "old_output_ms_frame": "6.1611",
-    "managed_pct_ci_low": "5.372",
-    "managed_pct_ci_high": "11.833",
+    "managed_pct_ci_low": "-4.618",
+    "managed_pct_ci_high": "4.750",
     "cases_with_lower_overhead": "6",
     "cases_with_higher_fps": "6",
     "total_cases": "6",
-    "measured_commit": "c2780ca",
+    "measured_commit": "9bd7505",
     "old_commit": "67769df",
     "pre_p0_commit": "58f95b8",
     "pre_p0_output_ms_frame": "5.9443"
@@ -261,6 +269,7 @@ const rows=[
     "packed_vs_sdk_fps_pct": "-11.16",
     "native_vs_sdk_elapsed_pct": "21.096",
     "managed_vs_sdk_elapsed_pct": "10.927",
+    "packed_vs_sdk_elapsed_pct": "",
     "input_ms_frame": "2.0933",
     "prompt_ms_frame": "0.1055",
     "output_ms_frame": "1.0212",
@@ -279,13 +288,13 @@ const rows=[
 ]
 const heads=[
   ['SDK','Native','Managed','Packed','Δ N / SDK','Δ M / SDK','Δ P / SDK'],
-  ['Native / SDK','Managed / SDK','CI 95% Managed'],
+  ['Native / SDK','Managed / SDK','Packed / SDK','CI 95% Managed'],
   ['Input','Prompt','Output trước refactor','Output trước P0','Output hiện tại','Forward'],
   ['Profile','Overhead giảm','FPS tăng','Tổng']
 ]
 const notes=[
   'N là Native, M là Managed, P là Packed. Δ FPS = 100 × (FPS chế độ / FPS SDK − 1). Số âm cho biết FPS thấp hơn SDK. Tính trên trung vị FPS trước khi làm tròn để hiển thị.',
-  'Overhead là trung vị 100 × (thời gian Klygo / thời gian SDK − 1) theo cặp. CI 95% dùng 10.000 lần lấy mẫu lại 5 cặp. Số âm nghĩa là tốn ít thời gian hơn.',
+  'Overhead là trung vị 100 × (thời gian Klygo / thời gian SDK − 1) theo cặp. CI 95% dùng 10.000 lần lấy mẫu lại 5 cặp. Số âm nghĩa là tốn ít thời gian hơn. Packed chỉ có số đo thời gian theo cặp trong lần cập nhật hai Tiny-YOLOv2.',
   'Đo riêng với đồng bộ GPU, lấy trung bình mỗi ảnh qua 5 lượt Managed. Forward bao gồm hook nên không cộng các cột. Dấu gạch chỉ không có số đo riêng.',
   'So với 67769df trên tất cả batch RAM và MP4. Thay đổi nhỏ có thể do dao động giữa các lần chạy.'
 ]
@@ -298,7 +307,7 @@ function cells(r,k){
       pct(r.native_vs_sdk_fps_pct),pct(r.managed_vs_sdk_fps_pct),pct(r.packed_vs_sdk_fps_pct)
     ]
     case 1: return [
-      pct(r.native_vs_sdk_elapsed_pct),pct(r.managed_vs_sdk_elapsed_pct),
+      pct(r.native_vs_sdk_elapsed_pct),pct(r.managed_vs_sdk_elapsed_pct),r.packed_vs_sdk_elapsed_pct ? pct(r.packed_vs_sdk_elapsed_pct) : "—",
       pct(r.managed_pct_ci_low)+' … '+pct(r.managed_pct_ci_high)
     ]
     case 2: return [
