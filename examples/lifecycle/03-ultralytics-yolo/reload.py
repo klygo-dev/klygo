@@ -32,13 +32,13 @@ def main() -> None:
     # Native Ultralytics reload parity check
     native_model = YOLO(str(best_pt))
     native_out = native_model.predict(str(TEST_IMAGE), device=device, verbose=False)
-    klygo_raw_dir = det_dir.predict(str(TEST_IMAGE), mode="raw", verbose=False)
-    klygo_raw_best = det_best.predict(str(TEST_IMAGE), mode="raw", verbose=False)
-    assert torch.allclose(klygo_raw_dir[0].boxes.xyxy.cpu(), native_out[0].boxes.xyxy.cpu(), atol=1e-4)
-    assert torch.allclose(klygo_raw_best[0].boxes.xyxy.cpu(), native_out[0].boxes.xyxy.cpu(), atol=1e-4)
+    klygo_native_dir = det_dir.predict(str(TEST_IMAGE), native=True, verbose=False)
+    klygo_native_best = det_best.predict(str(TEST_IMAGE), native=True, verbose=False)
+    assert torch.allclose(klygo_native_dir[0].boxes.xyxy.cpu(), native_out[0].boxes.xyxy.cpu(), atol=1e-4)
+    assert torch.allclose(klygo_native_best[0].boxes.xyxy.cpu(), native_out[0].boxes.xyxy.cpu(), atol=1e-4)
 
     # Visualization check (native .plot() + Klygo save())
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.0, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.0, verbose=False)
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"
     native_vis = BASE_ROOT / "runs" / "reload_native.png"
     managed[0].save(klygo_vis, overwrite=True)

@@ -79,7 +79,7 @@ def run_one(backend, source, root):
             raise AssertionError("Managed and stream labels differ")
         np.testing.assert_allclose(left["boxes"], right["boxes"], atol=0.01, rtol=0)
         np.testing.assert_allclose(left["scores"], right["scores"], atol=1e-5, rtol=0)
-    native_output = detector.predict(positive, mode="native", verbose=False)
+    native_output = detector.predict(positive, native=True, verbose=False)
     if native_output is None:
         raise AssertionError("Native inference returned no payload")
     native = {"type": type(native_output).__name__, "returned": True}

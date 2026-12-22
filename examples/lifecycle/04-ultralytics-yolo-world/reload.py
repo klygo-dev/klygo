@@ -33,12 +33,12 @@ def main() -> None:
     # Native reload parity check (using trained default vocabulary without explicit prompt)
     native_model = YOLOWorld(str(best_pt))
     native_out = native_model.predict(str(TEST_IMAGE), device=device, verbose=False)
-    klygo_raw_dir = det_dir.predict(str(TEST_IMAGE), mode="raw", verbose=False)
-    assert torch.allclose(klygo_raw_dir[0].boxes.xyxy.cpu(), native_out[0].boxes.xyxy.cpu(), atol=1e-4)
+    klygo_native_dir = det_dir.predict(str(TEST_IMAGE), native=True, verbose=False)
+    assert torch.allclose(klygo_native_dir[0].boxes.xyxy.cpu(), native_out[0].boxes.xyxy.cpu(), atol=1e-4)
 
     # Visualization + explicit prompt check
-    managed = det_dir.predict(TEST_IMAGE, mode="managed", threshold=0.0, verbose=False)
-    managed_prompted = det_best.predict(TEST_IMAGE, prompt=["red_object"], mode="managed", threshold=0.0, verbose=False)
+    managed = det_dir.predict(TEST_IMAGE, threshold=0.0, verbose=False)
+    managed_prompted = det_best.predict(TEST_IMAGE, prompt=["red_object"], threshold=0.0, verbose=False)
     assert len(managed) == 1 and len(managed_prompted) == 1
 
     klygo_vis = BASE_ROOT / "runs" / "reload_klygo.png"

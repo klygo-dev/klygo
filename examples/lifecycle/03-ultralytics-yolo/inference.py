@@ -50,19 +50,17 @@ def main() -> None:
     detector = models.load(rep_id, device=device)
     detector.warmup()
 
-    # 1. Native Ultralytics predict vs Klygo raw/hybrid/native/managed/batch/stream/packed
+    # 1. Native Ultralytics predict vs Klygo native/managed/batch/stream/packed
     native_out = detector.model.predict(str(sample_a), device=device, verbose=False)
-    raw_out = detector.predict(str(sample_a), mode="raw", verbose=False)
-    hybrid_out = detector.predict(str(sample_a), mode="hybrid", threshold=0.05, verbose=False)
-    native_mode_out = detector.predict(sample_a, mode="native", verbose=False)
-    managed_out = detector.predict(sample_a, mode="managed", threshold=0.05, verbose=False)
-    batch_out = detector.predict([sample_a, sample_b], mode="managed", batch=2, threshold=0.05, verbose=False)
-    stream_out = list(detector.predict([sample_a, sample_b], mode="managed", stream=True, threshold=0.05, verbose=False))
-    packed_out = detector.predict([sample_a, sample_b], mode="managed", packed=True, threshold=0.05, verbose=False)
+    native_mode_out = detector.predict(sample_a, native=True, verbose=False)
+    managed_out = detector.predict(sample_a, threshold=0.05, verbose=False)
+    batch_out = detector.predict([sample_a, sample_b], batch=2, threshold=0.05, verbose=False)
+    stream_out = list(detector.predict([sample_a, sample_b], stream=True, threshold=0.05, verbose=False))
+    packed_out = detector.predict([sample_a, sample_b], packed=True, threshold=0.05, verbose=False)
 
-    assert len(raw_out) == len(native_out) == 1
-    assert torch.allclose(raw_out[0].boxes.xyxy.cpu(), native_out[0].boxes.xyxy.cpu(), atol=1e-4)
-    assert len(hybrid_out) == 1 and len(managed_out) == 1 and len(native_mode_out) == 1
+    assert len(native_mode_out) == len(native_out) == 1
+    assert torch.allclose(native_mode_out[0].boxes.xyxy.cpu(), native_out[0].boxes.xyxy.cpu(), atol=1e-4)
+    assert len(managed_out) == 1
     assert len(batch_out) == 2 and len(stream_out) == 2 and len(packed_out) == 2
 
     # 2. Native Ultralytics visualization (.plot() -> BGR) and Klygo plot/save
@@ -81,7 +79,7 @@ def main() -> None:
     variants_checked = {rep_id: {"status": "PASS", "num_classes": len(detector.names)}}
     for variant_id in ALL_VARIANTS[1:]:
         det_v = models.load(variant_id, device=device)
-        out_v = det_v.predict(sample_a, mode="managed", threshold=0.05, verbose=False)
+        out_v = det_v.predict(sample_a, threshold=0.05, verbose=False)
         assert len(out_v) == 1
         variants_checked[variant_id] = {"status": "PASS", "num_classes": len(det_v.names)}
         del det_v
@@ -94,8 +92,8 @@ def main() -> None:
         "weights_source": "Ultralytics pretrained",
         "variants_passed": len(variants_checked),
         "variants_total": len(ALL_VARIANTS),
-        "raw_matches_native": True,
-        "modes_verified": ["raw", "hybrid", "native", "managed", "batch=2", "stream", "packed"],
+        "native_matches_upstream": True,
+        "modes_verified": ["native", "managed", "batch=2", "stream", "packed"],
         "native_vis": str(native_vis_path),
         "klygo_vis": str(klygo_vis_path),
     }
