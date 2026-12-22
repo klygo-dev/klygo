@@ -9,6 +9,27 @@ from klygo.models.detection.results import Box, Detection, Detections
 
 
 class FrameTests(unittest.TestCase):
+    def test_yolo_tracking_columns(self):
+        from types import SimpleNamespace
+        from klygo.models.detection.hooks import UltralyticsDetectionOutput
+
+        class Tracked:
+            data = np.array([[1, 2, 11, 22, 71, .9, 3]])
+            xyxy, conf, cls = data[:, :4], data[:, 5], data[:, 6]
+
+            def __len__(self):
+                return len(self.data)
+
+        hook = UltralyticsDetectionOutput()
+        image = np.zeros((24, 16, 3), np.uint8)
+        result = SimpleNamespace(boxes=Tracked(), names={3: "bus"})
+        frame, = hook([image], [result], names=result.names)
+        np.testing.assert_allclose(frame.boxes, [[1, 2, 11, 22, .9, 3]])
+        self.assertEqual(frame.track_ids, [None])
+        del Tracked.conf
+        with self.assertRaisesRegex(ValueError, r"shape.*7"):
+            hook([image], [result], names=result.names)
+
     def test_tracking(self):
         frame = Detection([Box((0, 0, 6, 4), label="person", score=.5)],
                           source=np.zeros((4, 6, 3), dtype=np.uint8))

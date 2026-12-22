@@ -685,15 +685,19 @@ class UltralyticsDetectionOutput(BaseOutputHook):
                 continue
 
             res_names = getattr(res, "names", {}) or {}
-            if hasattr(boxes, "data") and boxes.data.shape[-1] >= 6:
-                packed = to_numpy(boxes.data[:, :6], dtype=np.float64)
+            shape = getattr(getattr(boxes, "data", None), "shape", None)
+            if shape is not None and len(shape) == 2 and shape[1] == 6:
+                packed = to_numpy(boxes.data, dtype=np.float64)
                 xyxy = packed[:, :4]
                 scores = packed[:, 4]
                 cids = packed[:, 5].astype(np.int32, copy=False)
-            elif hasattr(boxes, "xyxy"):
+            elif all(hasattr(boxes, key) for key in ("xyxy", "conf", "cls")):
+                # Tracked results insert a track ID before confidence.
                 xyxy = to_numpy(boxes.xyxy, dtype=np.float64)
                 scores = to_numpy(boxes.conf, dtype=np.float64)
                 cids = to_numpy(boxes.cls, dtype=np.int32)
+            elif shape is not None:
+                raise ValueError(f"Unsupported YOLO boxes shape {shape}, expected Nx6 or xyxy/conf/cls")
             elif hasattr(boxes, "__iter__"):
                 coords_list, scores_list, cids_list = [], [], []
                 for box in boxes:
