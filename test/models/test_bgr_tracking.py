@@ -9,6 +9,27 @@ from klygo.models.detection.results import Box, Detection, Detections
 
 
 class FrameTests(unittest.TestCase):
+    def test_external_selection_and_atomic_updates(self):
+        from unittest.mock import Mock
+        from examples.outputs.external_tracks import attach_external_tracks
+
+        frame = Detection([Box((i, 0, i+2, 3), label="bus") for i in range(3)],
+                          source=np.zeros((4, 6, 3), np.uint8))
+        tracker = Mock()
+        row = [0, 0, 2, 3, 52, .9, 0, 1]
+        tracker.update.return_value = [row, row[:-1] + [-1]]
+        attach_external_tracks(frame, tracker, [2, 0])
+        self.assertEqual(frame.track_ids, [52, None, None])
+        for bad in (row, row[:-1], row[:-1] + [1.5], row[:-1] + [2]):
+            tracker.update.return_value = [row, bad]
+            with self.assertRaises((ValueError, IndexError)):
+                attach_external_tracks(frame, tracker, [0, 2])
+            self.assertEqual(frame.track_ids, [52, None, None])
+        tracker.update.return_value = []
+        attach_external_tracks(frame, tracker, [])
+        self.assertEqual(tracker.update.call_args.args[0].shape, (0, 6))
+        self.assertEqual(frame.track_ids, [None] * 3)
+
     def test_yolo_tracking_columns(self):
         from types import SimpleNamespace
         from klygo.models.detection.hooks import UltralyticsDetectionOutput
