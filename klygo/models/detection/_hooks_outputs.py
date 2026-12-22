@@ -814,6 +814,8 @@ def _restore_keras_boxes(boxes: np.ndarray, size: tuple[int, int], converter: An
 class KerasDetectionOutput(BaseOutputHook):
     """Format batched KerasCV / KerasHub detection dictionaries."""
 
+    native_batch_keys = BaseOutputHook.native_batch_keys | {"bbox_regression", "cls_logits"}
+
     def __init__(self, *, box_format: str = "xyxy", normalized: bool = False) -> None:
         self.box_format = box_format
         self.normalized = normalized

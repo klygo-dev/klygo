@@ -334,6 +334,17 @@ class TestNativeImageInputs(unittest.TestCase):
 
 
 class TestOutputHooksAndScoreless(unittest.TestCase):
+    def test_retinanet_native_heads_split_by_image(self):
+        hook = KerasDetectionOutput()
+        outputs = {"bbox_regression": np.zeros((2, 7, 4)), "cls_logits": np.ones((2, 7, 80))}
+        outputs["cls_logits"][1] *= 3
+        a, b = hook.split_native(outputs, 2)
+        self.assertEqual(a["bbox_regression"].shape, (7, 4))
+        np.testing.assert_array_equal(b["cls_logits"], outputs["cls_logits"][1])
+        from klygo.models.detection._inference import UnsupportedInference
+        with self.assertRaisesRegex(UnsupportedInference, "batch dimension"):
+            hook.split_native(outputs, 3)
+
     def test_output_conversion_does_not_apply_filter_controls(self):
         images = [Image.new("RGB", (32, 32))]
         predictions = [
