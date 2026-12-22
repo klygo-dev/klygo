@@ -6,7 +6,9 @@ from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 import os
-from threading import Event
+from threading import Event, Semaphore, Thread
+from queue import Queue
+import weakref
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -90,7 +92,11 @@ def _finalize_numpy(
     color: Optional[str],
     contiguous: bool,
 ) -> np.ndarray:
-    arr = _convert(array, color) if color is not None else _tag(array, _color(array))
+    source_color = _color(array)
+    if color is None or source_color == color.upper():
+        arr = array if getattr(array, "_color_space", None) else _tag(array, source_color)
+    else:
+        arr = _convert(array, color, source_color)
     if contiguous and not arr.flags["C_CONTIGUOUS"]:
         arr_color = _color(arr)
         trace = getattr(arr, "_preprocessing_trace", None)
@@ -334,6 +340,10 @@ class MediaBatches:
 
         self._producer: Optional[ThreadPoolExecutor] = None
         self._worker_pool: Optional[ThreadPoolExecutor] = None
+        self._reader = None
+        self._ready = None
+        self._slots = None
+        self._replenish = False
         self._pending: deque[Future[Any]] = deque()
 
     def __len__(self) -> int:
@@ -357,16 +367,62 @@ class MediaBatches:
             return
         self._started = True
         self._iterator = iter(self._frames)
-        if self.workers > 0:
+        if self.workers > 1 and self.batch > 1:
             self._worker_pool = ThreadPoolExecutor(
                 max_workers=self.workers, thread_name_prefix="klygo-batch-worker"
             )
-        if self.prefetch > 0:
+        if self.prefetch > 0 and self.batch == 1:
+            self._ready = Queue(self.prefetch + 1)
+            self._slots = Semaphore(self.prefetch + 1)
+            slots = self._slots
+            self._reader = Thread(
+                target=MediaBatches._read_singles,
+                args=(weakref.ref(self, lambda _: slots.release()), slots, self._ready),
+                name="klygo-batch-producer", daemon=True,
+            )
+            self._reader.start()
+        elif self.prefetch > 0:
             self._producer = ThreadPoolExecutor(
                 max_workers=1, thread_name_prefix="klygo-batch-producer"
             )
             for _ in range(self.prefetch + 1):
                 self._pending.append(self._producer.submit(self._produce_one_batch))
+
+    @staticmethod
+    def _read_singles(owner, slots, ready) -> None:
+        # Don't retain an abandoned iterator while waiting for a free slot.
+        while True:
+            slots.acquire()
+            batches = owner()
+            if batches is None or batches._stopped.is_set():
+                return
+            try:
+                item = batches._single()
+            except BaseException as exc:
+                ready.put(exc)
+                return
+            finally:
+                del batches
+            ready.put(item)
+            if item is None:
+                return
+            del item
+
+    def _single(self) -> Optional[MediaBatch]:
+        """Avoid per-chunk lists and worker scheduling for a single frame."""
+        if self._stopped.is_set() or self._iterator is None:
+            return None
+        try:
+            source = next(self._iterator)
+        except StopIteration:
+            return None
+        position = self._position
+        self._position += 1
+        value, record = _prepare_one(
+            source, position, format=self.format, color=self.color, contiguous=self.contiguous,
+        )
+        data = _stack_items([value]) if self.stack else (value,)
+        return MediaBatch(data, (source,), (record,))
 
     def _pull_source_part(self) -> Optional[Tuple[List[Any], List[int], List[Optional[np.ndarray]]]]:
         if self._stopped.is_set() or self._iterator is None:
@@ -461,6 +517,7 @@ class MediaBatches:
         n = len(sources)
         if self._worker_pool is None or n <= 1 or self.workers <= 1:
             return None
+
         if all(self._can_direct_bgr(s, d) for s, d in zip(sources, predecoded)):
             return None
         num_chunks = min(self.workers, n)
@@ -502,6 +559,21 @@ class MediaBatches:
             self._start()
 
         try:
+            if self.batch == 1:
+                if self._ready is None:
+                    single = self._single()
+                else:
+                    if self._replenish:
+                        self._slots.release()
+                    self._replenish = True
+                    single = self._ready.get()
+                    if isinstance(single, BaseException):
+                        raise single
+                if single is None:
+                    self._exhausted = True
+                    self.close()
+                    raise StopIteration
+                return single
             if self._producer is None:
                 pulled = self._pull_source_part()
                 if pulled is None:
@@ -560,6 +632,14 @@ class MediaBatches:
             return
         self._closed = True
         self._stopped.set()
+        reader, self._reader = self._reader, None
+        if reader is not None:
+            cancel = getattr(self._frames, "_cancel_capture", None)
+            if cancel is not None:
+                cancel()
+            self._slots.release()
+            reader.join()
+            self._ready = None
         while self._pending:
             future = self._pending.popleft()
             future.cancel()

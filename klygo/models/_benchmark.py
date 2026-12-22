@@ -650,7 +650,7 @@ def _consume(
 
         def checked_frames():
             for frame in result:
-                boxes = np.asarray(frame.boxes, dtype=float).reshape(-1, 4)
+                boxes = np.asarray(frame.xyxy, dtype=float).reshape(-1, 4)
                 if not np.isfinite(boxes).all():
                     raise AssertionError("Output coordinates must be finite")
                 if len(boxes) and not ((boxes[:, 2:] - boxes[:, :2]) > 0).all():
@@ -669,8 +669,8 @@ def _consume(
                         "frame_index": frame.frame_index,
                         "boxes": boxes.tolist(),
                         "labels": list(frame.labels),
-                        "scores": list(frame.scores),
-                        "class_ids": list(frame.class_ids),
+                        "scores": frame.scores.tolist(),
+                        "class_ids": frame.class_ids.tolist(),
                         "identity": list(frame.identity),
                         "image_size": list(frame.image_size),
                     }
@@ -997,7 +997,7 @@ def _cases(
             detections.restore()
             frame0 = detections[0]
             restored = {
-                "boxes": np.asarray(frame0.boxes, dtype=float).reshape(-1, 4).tolist(),
+                "boxes": np.asarray(frame0.xyxy, dtype=float).reshape(-1, 4).tolist(),
                 "labels": list(frame0.labels),
                 "image_size": list(frame0.image_size),
             }

@@ -139,14 +139,14 @@ def _unpack_detections(
 ) -> Tuple[List[Tuple[float, float, float, float]], Optional[List[Any]], Optional[List[Any]], Optional[List[Any]]]:
     """Unpack boxes and optional metadata from sequences or Detection containers."""
     class_ids = None
-    if hasattr(bboxes, "boxes"):
+    if hasattr(type(bboxes), "xyxy") or hasattr(bboxes, "boxes"):
         if labels is None and hasattr(bboxes, "labels"):
             labels = list(bboxes.labels)
         if scores is None and hasattr(bboxes, "scores"):
             scores = list(bboxes.scores)
         if hasattr(bboxes, "class_ids"):
             class_ids = list(bboxes.class_ids)
-        bboxes = bboxes.boxes
+        bboxes = bboxes.xyxy if hasattr(type(bboxes), "xyxy") else bboxes.boxes
 
     norm_boxes: List[Tuple[float, float, float, float]] = []
     for b in bboxes:
@@ -156,7 +156,7 @@ def _unpack_detections(
             x1, y1, x2, y2 = b.box
             coords = (float(x1), float(y1), float(x2), float(y2))
         else:
-            x1, y1, x2, y2 = b
+            x1, y1, x2, y2 = b[:4] if len(b) == 6 else b
             coords = (float(x1), float(y1), float(x2), float(y2))
         norm_boxes.append(coords)
 

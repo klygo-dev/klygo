@@ -87,7 +87,8 @@ def _images(images, *, target_color: str = "RGB"):
                 if target == "RGB":
                     image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
                 else:
-                    image = np.ascontiguousarray(image[..., :3])
+                    if image.shape[-1] != 3 or not image.flags.c_contiguous:
+                        image = np.ascontiguousarray(image[..., :3])
             elif source_color in ("RGB", "RGBA"):
                 if target == "BGR":
                     image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)

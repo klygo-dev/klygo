@@ -90,7 +90,7 @@ instance. The upstream predictor owns its locking and reuse.
 
 | Location | Responsibility |
 | --- | --- |
-| `models/detection/base.py` | Managed pipeline and optional prediction-session lifecycle |
+| `models/detection/base.py` | Batch and stream lifecycle |
 | `models/detection/detectors/ultralytics_yolo.py`, `ultralytics_yolo_world.py` | Native Ultralytics calls and predictor reuse |
 | `models/detection/detectors/huggingface_grounding_dino.py`, `huggingface_locate_anything.py` | Transformers inputs and output-device alignment |
 | `models/detection/detectors/torchvision_faster_rcnn.py` | Native Torchvision inputs, inference and results |
@@ -104,20 +104,11 @@ Use native preprocessing/inference and the existing output hook; preserve the
 forward native payload when requested. Former cast_inputs/run_inference/
 format_results convenience methods are not part of the current Detector API.
 
-## Optional prediction sessions
+## Batch execution
 
-A wrapper may override the private context-manager hook
-`_prediction_session(options)` and yield an inference callable accepting
-`images` and `prompt`. Managed prediction opens it once for all batches. A lazy
-stream opens it on consumption and closes it on exhaustion, explicit close or
-inference failure. The default yields `self.forward`. The options argument
-contains the resolved metadata for that prediction; hooks should read it rather
-than relying on mutable global configuration. Session state stays local to its one owner; concurrent sessions on the same
-instance are unsupported.
-
-Ultralytics predictor reuse remains native behavior. Custom wrappers may use
-the session hook for their own setup/cleanup; it is optional. Native source decoding retains the backend's
-own lifecycle.
+Implement `forward(images, prompt=None, native=False)`. Predict prepares the
+vocabulary and metadata once and invokes forward for each batch. A stream
+starts on consumption. Close it when stopping early.
 
 ## Migration
 

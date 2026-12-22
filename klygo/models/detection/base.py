@@ -9,7 +9,7 @@ import inspect
 import math
 import statistics
 import time
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from copy import copy
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
@@ -310,7 +310,6 @@ class Detector(BaseModel):
                 total_items = len(images) if hasattr(images, "__len__") and not getattr(images, "is_stream", False) else None
                 with (
                     self._use_metadata(metadata),
-                    self._prediction_session(metadata) as infer,
                     media.batches(
                         images,
                         batch=batch,
@@ -337,7 +336,6 @@ class Detector(BaseModel):
                             prepared_images=item.data,
                             batch_records=item.records,
                             prediction_snapshot=prediction_snapshot,
-                            inference=infer,
                             vocabulary=names,
                             native=native,
                             annotation_base=annotation_base,
@@ -393,7 +391,6 @@ class Detector(BaseModel):
             try:
                 with (
                     self._use_metadata(metadata),
-                    self._prediction_session(metadata) as session_infer,
                     media.batches(
                         images,
                         batch=batch,
@@ -419,7 +416,6 @@ class Detector(BaseModel):
                             prepared_images=item.data,
                             batch_records=item.records,
                             prediction_snapshot=prediction_snapshot,
-                            inference=session_infer,
                             vocabulary=names,
                             native=native,
                             annotation_base=stream_annotation_base,
@@ -879,7 +875,8 @@ class Detector(BaseModel):
                 synchronize()
                 start = time.perf_counter() if sample >= warmup else None
                 try:
-                    self._infer_batch(images, prompts, metadata)
+                    with self._use_metadata(metadata):
+                        self._infer_batch(images, prompts, metadata)
                 finally:
                     synchronize()
                 if start is not None:
@@ -944,15 +941,6 @@ class Detector(BaseModel):
     # 3. INTERNAL STATE & BATCH INFERENCE HELPERS
     # =========================================================================
 
-    @contextmanager
-    def _prediction_session(self, options):
-        """Prepare a prediction once and release resources when iteration ends.
-
-        Subclasses may override this private hook and yield an inference callable.
-        The default requires only ``forward`` and allocates no session state.
-        """
-        yield self.forward
-
     def _infer_batch(
         self,
         images: Sequence[Any],
@@ -963,77 +951,67 @@ class Detector(BaseModel):
         prepared_images: Optional[Sequence[Any]] = None,
         batch_records: Optional[Sequence[Any]] = None,
         prediction_snapshot: Optional[Dict[str, Any]] = None,
-        inference: Any = None,
         vocabulary: Optional[Dict[int, str]] = None,
         native: bool = False,
         annotation_base: Optional[tuple[Dict[str, Any], Any, Dict[str, Any]]] = None,
     ) -> Any:
-        has_session = inference is not None
-        with (
-            nullcontext() if has_session else self._use_metadata(metadata),
-            (
-                nullcontext(inference)
-                if has_session
-                else self._prediction_session(metadata)
-            ) as infer,
-        ):
-            if vocabulary is None:
-                vocabulary = self._session_prompt(prompt)
-            names = vocabulary
-            start = time.perf_counter()
-            if prepared_images is None:
-                from klygo import media
+        if vocabulary is None:
+            vocabulary = self._session_prompt(prompt)
+        names = vocabulary
+        start = time.perf_counter()
+        if prepared_images is None:
+            from klygo import media
 
-                self._validate_input_contract(self._input_config)
-                with media.batches(images, batch=max(1, len(images)), **self._input_config) as batches:
-                    item = next(batches, None)
-                    prepared = list(item.data) if item is not None else []
-                    batch_records = item.records if item is not None else ()
-            else:
-                # The wrapper contract is a list. Keep the pixel buffers shared.
-                prepared = list(prepared_images)
-            if len(prepared) != len(images):
-                raise ValueError("prepared image count must match source image count")
-            batch_prompt = (
-                prompt
-                if isinstance(prompt, (str, int, float, bool, type(None)))
-                else _clone_flat(prompt)
+            self._validate_input_contract(self._input_config)
+            with media.batches(images, batch=max(1, len(images)), **self._input_config) as batches:
+                item = next(batches, None)
+                prepared = list(item.data) if item is not None else []
+                batch_records = item.records if item is not None else ()
+        else:
+            # The wrapper contract is a list. Keep the pixel buffers shared.
+            prepared = list(prepared_images)
+        if len(prepared) != len(images):
+            raise ValueError("prepared image count must match source image count")
+        batch_prompt = (
+            prompt
+            if isinstance(prompt, (str, int, float, bool, type(None)))
+            else _clone_flat(prompt)
+        )
+        if native:
+            payload = self.forward(
+                images=prepared, prompt=batch_prompt, native=True
             )
-            if native:
-                payload = infer(
-                    images=prepared, prompt=batch_prompt, native=True
-                )
-                return self._split_native_batch(payload, len(images))
-            raw = list(infer(images=prepared, prompt=batch_prompt))
-            elapsed = (time.perf_counter() - start) * 1000 / max(1, len(images))
-            if len(raw) != len(images):
-                raise ValueError(
-                    "forward() must return exactly one result per input image"
-                )
+            return self._split_native_batch(payload, len(images))
+        raw = list(self.forward(images=prepared, prompt=batch_prompt))
+        elapsed = (time.perf_counter() - start) * 1000 / max(1, len(images))
+        if len(raw) != len(images):
+            raise ValueError(
+                "forward() must return exactly one result per input image"
+            )
 
-            frames = []
-            lat_ms = round(elapsed, 2)
-            fps_val = round(1000 / max(elapsed, 0.001), 1)
-            pred_snapshot = (
-                prediction_snapshot
-                if prediction_snapshot is not None
-                else self._config_snapshot(metadata, prompt)
+        frames = []
+        lat_ms = round(elapsed, 2)
+        fps_val = round(1000 / max(elapsed, 0.001), 1)
+        pred_snapshot = (
+            prediction_snapshot
+            if prediction_snapshot is not None
+            else self._config_snapshot(metadata, prompt)
+        )
+        records = batch_records if batch_records is not None else [None] * len(images)
+        for index, (result, image, record) in enumerate(zip(raw, images, records)):
+            validators.validate_type(result, (dict, Detection), "forward result")
+            frame = self._pack_detection(
+                result,
+                image,
+                offset + index * frame_step,
+                lat_ms,
+                fps_val,
+                record=record,
             )
-            records = batch_records if batch_records is not None else [None] * len(images)
-            for index, (result, image, record) in enumerate(zip(raw, images, records)):
-                validators.validate_type(result, (dict, Detection), "forward result")
-                frame = self._pack_detection(
-                    result,
-                    image,
-                    offset + index * frame_step,
-                    lat_ms,
-                    fps_val,
-                    record=record,
-                )
-                self._bind_vocabulary(frame, names)
-                self._annotate_frame(frame, metadata, prompt, pred_snapshot, annotation_base)
-                frames.append(frame)
-            return frames
+            self._bind_vocabulary(frame, names)
+            self._annotate_frame(frame, metadata, prompt, pred_snapshot, annotation_base)
+            frames.append(frame)
+        return frames
 
     def _annotate_frame(self, frame, metadata, prompt, snapshot, annotation_base=None):
         if annotation_base is not None:
@@ -1307,6 +1285,11 @@ class Detector(BaseModel):
         generated = (hook is None and not self.names) or not getattr(
             hook, "class_labels", True
         )
+        if not frame._labels:
+            frame._registry = {}
+            frame._label_ids = {}
+            frame._boxes_cache = None
+            return
         ids = {label: cid for cid, label in names.items()} if generated else {}
         labels = frame._labels
         stored = frame._class_ids.tolist()

@@ -1,0 +1,75 @@
+"""Array and external tracker contracts for managed detections."""
+import unittest
+
+import numpy as np
+from PIL import Image
+
+from klygo import media
+from klygo.models.detection.results import Box, Detection, Detections
+
+
+class FrameTests(unittest.TestCase):
+    def test_tracking(self):
+        frame = Detection([Box((0, 0, 6, 4), label="person", score=.5)],
+                          source=np.zeros((4, 6, 3), dtype=np.uint8))
+        box = frame[0]
+        frame.track_ids = np.array([9])
+        self.assertEqual(box.track_id, 9)
+        box.track_id = "a"
+        self.assertEqual(frame.track_ids, ["a"])
+        with self.assertRaises(ValueError):
+            frame.track_ids = []
+        with self.assertRaises(TypeError):
+            frame.track_ids = [True]
+        self.assertEqual(frame.track_ids, ["a"])
+        np.testing.assert_allclose(frame.boxes, [[0, 0, 6, 4, .5, 0]])
+        np.testing.assert_allclose(frame.xywhn, [[.5, .5, 1, 1]])
+        np.testing.assert_allclose(frame.xyxyn, [[0, 0, 1, 1]])
+        self.assertEqual(frame.to_dict()["boxes"][0]["track_id"], "a")
+        packed = Detections([frame], packed=True)
+        self.assertEqual(packed[0].track_ids, ["a"])
+        packed[0].track_ids = [None]
+        self.assertEqual(packed[0][0].track_id, None)
+
+    def test_empty_bgr(self):
+        frame = Detection(source=Image.new("RGB", (8, 4), "red"))
+        self.assertEqual(frame.boxes.shape, (0, 6))
+        frame.track_ids = []
+        np.testing.assert_array_equal(frame.image[0, 0], [0, 0, 255])
+        np.testing.assert_array_equal(frame.plot()[0, 0], [0, 0, 255])
+        self.assertIsInstance(frame.plot(format="pil"), Image.Image)
+
+    def test_retained_batches(self):
+        inputs = [np.full((4, 5, 3), i, np.uint8) for i in range(9)]
+        for batch in (1, 4):
+            for prefetch in (0, 2):
+                with media.batches(inputs, batch=batch, prefetch=prefetch, workers=3) as it:
+                    rows = [x for part in it for x in part.data]
+                self.assertEqual([int(x[0, 0, 0]) for x in rows], list(range(9)))
+
+    def test_prefetch_error_and_early_stop(self):
+        def inputs():
+            yield np.zeros((4, 5, 3), dtype=np.uint8)
+            raise RuntimeError("reader failed")
+        with media.batches(inputs(), batch=1, prefetch=1) as batches:
+            self.assertEqual(len(next(batches)), 1)
+            with self.assertRaisesRegex(RuntimeError, "reader failed"):
+                next(batches)
+        with media.batches([np.zeros((4, 5, 3), np.uint8)] * 10,
+                           batch=1, prefetch=1) as batches:
+            next(batches)
+        self.assertTrue(batches._closed)
+
+    def test_yolo_external_hook(self):
+        from types import SimpleNamespace
+        from klygo.models.detection.hooks import UltralyticsDetectionOutput
+        hook = UltralyticsDetectionOutput()
+        for n in (0, 1):
+            image = np.zeros((10, 10, 3), np.uint8)
+            rows = np.array([[1, 2, 7, 9, .8, 2]], np.float32)[:n]
+            result = SimpleNamespace(boxes=SimpleNamespace(data=rows), names={2: "car"})
+            frame, = hook([image], [result], names=result.names)
+            np.testing.assert_allclose(frame.boxes, rows)
+            self.assertIs(hook(None, result, native=True), result)
+            with self.assertRaises(ValueError):
+                hook(None, [result], names=result.names)

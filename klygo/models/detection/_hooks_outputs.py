@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from os import PathLike
 from typing import Any, Optional
 
 import numpy as np
 from PIL import Image
 
-from klygo import files, validators
-from klygo.media._lazy_media import _is_capture_source
+from klygo import validators
 
 from .functional import (
     _normalize_names,
@@ -565,7 +563,8 @@ def _packed_yolo_frames(images, predictions, names, metadata):
 
     first = chunks[0]
     if isinstance(first, np.ndarray) and all(isinstance(x, np.ndarray) for x in chunks):
-        rows = np.concatenate(chunks, axis=0, dtype=np.float64)
+        rows = (np.asarray(first, dtype=np.float64) if len(chunks) == 1
+                else np.concatenate(chunks, axis=0, dtype=np.float64))
     elif type(first).__module__ == "torch":
         import torch
 
@@ -604,7 +603,8 @@ def _packed_yolo_frames(images, predictions, names, metadata):
         index = getattr(image, "frame_index", None)
         # Each frame owns its arrays so keeping one result cannot pin the batch.
         frame = Detection._from_arrays(
-            rows[start:stop, :4].copy(), scores[start:stop].copy(), cids.copy(),
+            rows[start:stop, :4].copy(), scores[start:stop].copy(),
+            ids if len(chunks) == 1 else cids.copy(),
             np.arange(len(chunk), dtype=np.int64), labels, next_uid=len(chunk),
             source=image, frame_index=position if index is None else index,
             metadata=metadata, registry=registry, label_ids=reverse,
@@ -642,73 +642,19 @@ class UltralyticsDetectionOutput(BaseOutputHook):
     ) -> Any:
         if native:
             return predictions
-        if images is not None:
-            if type(self) is UltralyticsDetectionOutput and "format" not in vars(self):
-                frames = _packed_yolo_frames(_normalize_output_images(images), predictions, names, metadata)
-                if frames is not None:
-                    return frames
-            return super().__call__(
-                images,
-                predictions,
-                metadata=metadata,
-                names=names,
-                **kwargs,
-            )
-
-        start = kwargs.pop("frame_index", 0)
-        source = kwargs.pop("source", None)
-        frames = []
-
-        for index, result in enumerate(predictions, start=start):
-            pixels = getattr(result, "orig_img", None)
-            shape = getattr(result, "orig_shape", None)
-            result_names = getattr(result, "names", None)
-            path = getattr(result, "path", None)
-            boxes = getattr(result, "boxes", None)
-            box_shape = getattr(boxes, "orig_shape", shape)
-
-            if (
-                pixels is None
-                or shape is None
-                or not path
-                or getattr(pixels, "ndim", None) != 3
-                or pixels.shape[2] != 3
-                or tuple(pixels.shape[:2]) != tuple(shape)
-                or tuple(box_shape or ()) != tuple(shape)
-                or not isinstance(result_names, Mapping)
-                or not result_names
-            ):
-                raise ValueError(
-                    "Hybrid Ultralytics output lacks original pixels, paths, coordinates or class metadata"
-                )
-
-            image = Image.fromarray(pixels[:, :, ::-1])
-            image.frame_index = index
-
-            path_input = isinstance(source, (str, PathLike))
-            file_batch = isinstance(source, (tuple, list)) and any(
-                isinstance(item, (str, PathLike)) for item in source
-            )
-            if path_input or file_batch:
-                if files.is_file(path):
-                    image.path = path
-                elif not _is_capture_source(source):
-                    raise ValueError("Hybrid Ultralytics could not resolve the result source path")
-
-            records = self.format([result], names=names)
-            if any(int(cid) not in result_names for cid in records[0]["class_ids"]):
-                raise ValueError("Hybrid Ultralytics output refers to an undeclared class ID")
-
-            frames.extend(
-                build_detections(
-                    [image],
-                    records,
-                    metadata=metadata,
-                    names=result_names,
-                )
-            )
-
-        return frames
+        if images is None:
+            raise ValueError("Pass the source images alongside Ultralytics results")
+        if type(self) is UltralyticsDetectionOutput and "format" not in vars(self):
+            frames = _packed_yolo_frames(_normalize_output_images(images), predictions, names, metadata)
+            if frames is not None:
+                return frames
+        return super().__call__(
+            images,
+            predictions,
+            metadata=metadata,
+            names=names,
+            **kwargs,
+        )
 
     @staticmethod
     def image_sizes(images: Any) -> list[tuple[int, int]]:

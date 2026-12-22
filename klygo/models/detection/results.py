@@ -448,8 +448,72 @@ class Detection:
     empty = property(lambda self: not self._labels, doc="Whether the frame is empty.")
     has_objects = property(lambda self: bool(self._labels), doc="Whether the frame has boxes.")
     objects = property(lambda self: tuple(self), doc="Box annotations in current order.")
-    boxes = property(lambda self: [tuple(row) for row in self._xyxy.tolist()], doc="Coordinates in current order.")
-    scores = property(lambda self: self._scores.tolist(), doc="Scores in current order.")
+    @property
+    def xyxy(self) -> np.ndarray:
+        """Read-only CPU coordinates in pixel units, shape (N, 4)."""
+        view = _to_cpu(self._xyxy).view()
+        view.flags.writeable = False
+        return view
+
+    @property
+    def xywh(self) -> np.ndarray:
+        """Center x, center y, width, height in pixels."""
+        data = self.xyxy.copy()
+        data[:, 2:] -= data[:, :2]
+        data[:, :2] += data[:, 2:] * 0.5
+        return data
+
+    def _normalized_coordinates(self, data: np.ndarray) -> np.ndarray:
+        if not self.image_size or min(self.image_size) <= 0:
+            raise ValueError("Normalized coordinates require a positive image size")
+        return data / np.asarray(self.image_size * 2, dtype=np.float64)
+
+    @property
+    def xyxyn(self) -> np.ndarray:
+        return self._normalized_coordinates(self.xyxy)
+
+    @property
+    def xywhn(self) -> np.ndarray:
+        return self._normalized_coordinates(self.xywh)
+
+    @property
+    def boxes(self) -> np.ndarray:
+        """Independent CPU matrix [x1, y1, x2, y2, score, class_id]."""
+        data = np.empty((len(self), 6), dtype=np.float64)
+        data[:, :4] = self.xyxy
+        data[:, 4] = self.scores
+        data[:, 5] = self.class_ids
+        return data
+
+    @property
+    def scores(self) -> np.ndarray:
+        view = _to_cpu(self._scores).view()
+        view.flags.writeable = False
+        return view
+
+    @property
+    def track_ids(self) -> list[Optional[int | str]]:
+        """IDs aligned with detections, including None for unmatched boxes."""
+        return [None] * len(self) if self._track_ids is None else self._track_ids.copy()
+
+    @track_ids.setter
+    def track_ids(self, values: Iterable[Optional[int | str]]) -> None:
+        if isinstance(values, (str, bytes)):
+            raise TypeError("Provide one tracking ID per detection")
+        ids = [Box._track(int(v) if isinstance(v, np.integer) else v) for v in values]
+        if len(ids) != len(self):
+            raise ValueError("Expected one tracking ID per detection")
+        if ids == self.track_ids:
+            return
+        self._before_change()
+        self._track_ids = ids if any(v is not None for v in ids) else None
+        if self._boxes_cache is not None:
+            for box, value in zip(self._boxes_cache, ids):
+                if box is not None:
+                    box._track_id = value
+        if self._owner is not None:
+            self._owner._changed(self, "update_track_ids", {"count": len(ids)})
+
     labels = property(lambda self: list(self._labels), doc="Labels in current order.")
 
     def to_arrays(self) -> dict[str, Any]:
@@ -466,21 +530,21 @@ class Detection:
                 "class_ids": self._class_ids.copy(), "labels": list(self._labels)}
 
     @property
-    def class_ids(self) -> list[int]:
+    def class_ids(self) -> np.ndarray:
         """Class IDs in current order."""
         if not self._labels:
-            return []
+            return np.empty(0, dtype=np.int32)
         if self._owner is not None:
             lookup = self._owner._label_ids
         else:
             lookup = self._label_ids
-        return [lookup.get(lbl, cid) for lbl, cid in zip(self._labels, self._class_ids.tolist())]
+        return np.asarray([lookup.get(lbl, cid) for lbl, cid in zip(self._labels, self._class_ids.tolist())], dtype=np.int32)
 
     uids = property(lambda self: self._uids.tolist(), doc="UIDs in current order.")
     unique_labels = property(lambda self: list(dict.fromkeys(self._labels)), doc="Unique labels.")
-    unique_class_ids = property(lambda self: list(dict.fromkeys(self.class_ids)), doc="Unique class IDs.")
+    unique_class_ids = property(lambda self: list(dict.fromkeys(self.class_ids.tolist())), doc="Unique class IDs.")
     names = property(
-        lambda self: dict(zip(self.class_ids, self._labels)),
+        lambda self: dict(zip(self.class_ids.tolist(), self._labels)),
         doc="Active class IDs mapped to labels.",
     )
 
@@ -859,7 +923,7 @@ class Detection:
         n = len(self._labels)
         if n == 0:
             return ()
-        cids = tuple(self.class_ids)
+        cids = tuple(self.class_ids.tolist())
         tids = self._track_ids
         metas = self._metas
         cache = self._boxes_cache
@@ -1340,41 +1404,27 @@ class Detection:
         raise RuntimeError("Cannot access frame pixels: source frame is unavailable")
 
     @property
-    def image(self) -> "Image.Image":
-        """Return an independent PIL copy of this frame's source image.
-
-        Returns
-        -------
-        PIL.Image.Image
-            Unannotated source pixels, resolved lazily from source_path when
-            no in-memory source is available. Video sources use frame_index.
-
-        Raises
-        ------
-        RuntimeError
-            No source pixels or source path are available for this frame.
-        FileNotFoundError
-            The source path no longer exists.
-        """
+    def image(self) -> np.ndarray:
+        """Unannotated BGR pixels. Copy before editing shared input pixels."""
         from klygo import media
         if self._source is not None:
-            return media.to_pil(self._source).copy()
+            return media.to_array(self._source, color="bgr")
         if self.source_path is None:
             raise RuntimeError("Cannot access frame pixels: source image is unavailable")
         with media.load(self.source_path, indexed=True, verbose=False) as frames:
             position = self.frame_index if frames.source_type == "video" else 0
             if position >= len(frames):
                 raise RuntimeError("Cannot access frame pixels: source frame is unavailable")
-            return media.to_pil(frames[position]).copy()
+            return media.to_array(frames[position], color="bgr")
 
     def plot(self, mode: str = "default", *, show_labels: bool = True,
                 show_scores: bool = True, line_width: Optional[int] = None,
-                font_size: Optional[int] = None, format: str = "pil") -> Any:
-        """Render annotations as PIL RGB (default) or RGB/BGR NumPy pixels."""
+                font_size: Optional[int] = None, format: str = "bgr") -> Any:
+        """Render annotations as BGR NumPy pixels (default), RGB or PIL."""
         if format not in ("pil", "rgb", "bgr"):
             raise ValueError("format must be pil, rgb, or bgr")
-        if mode not in {"default", "index", "uid"}:
-            raise ValueError("mode must be 'default', 'index', or 'uid'")
+        if mode not in {"default", "index", "uid", "track"}:
+            raise ValueError("mode must be 'default', 'index', 'track', or 'uid'")
         validators.validate_type(show_labels, bool, "show_labels")
         from klygo import graphics
         labels = (
@@ -1385,9 +1435,12 @@ class Detection:
                   else [f"{uid} {label}" for uid, label in zip(self._uids.tolist(), self._labels)])
         )
         from klygo import media
-        source = self.image if format == "pil" else media.to_array(self._resolve_source(), color=format)
+        if mode == "track":
+            labels = [label if tid is None else f"{tid} {label}"
+                      for tid, label in zip(self.track_ids, self._labels)]
+        source = media.to_pil(self.image) if format == "pil" else media.to_array(self.image, color=format)
         return graphics.draw(
-            source, self.boxes, labels=labels, scores=self.scores,
+            source, self.xyxy, labels=labels, scores=self.scores,
             class_ids=self.class_ids, line_width=line_width, font_size=font_size,
             show_labels=show_labels, show_scores=show_scores, color="rgb" if format == "pil" else format,
         )
@@ -1435,7 +1488,7 @@ class Detection:
         annotated = source
         if show_existing and self:
             annotated = graphics.draw(
-                source, self.boxes, labels=self.labels, scores=self.scores,
+                source, self.xyxy, labels=self.labels, scores=self.scores,
                 line_width=line_width, font_size=font_size,
                 show_labels=show_labels, show_scores=show_scores,
             )
@@ -1452,7 +1505,7 @@ class Detection:
         if n == 0:
             boxes_dicts = []
         else:
-            cids = self.class_ids
+            cids = self.class_ids.tolist()
             uids = self._uids.tolist()
             scores = self._scores.tolist()
             coords_list = self._xyxy.tolist()
@@ -3089,8 +3142,8 @@ class Detections:
         Size is (width, height). Render before letterboxing so boxes and labels
         scale with the image. Original annotations remain unchanged.
         """
-        if mode not in {"default", "index", "uid"}:
-            raise ValueError("mode must be 'default', 'index', or 'uid'")
+        if mode not in {"default", "index", "uid", "track"}:
+            raise ValueError("mode must be 'default', 'index', 'track', or 'uid'")
         from klygo import media
 
         rendered = (
@@ -3112,8 +3165,8 @@ class Detections:
         Size is (width, height). Render before letterboxing so boxes and labels
         scale with the image. Without size, all frame dimensions must match.
         """
-        if mode not in {"default", "index", "uid"}:
-            raise ValueError("mode must be 'default', 'index', or 'uid'")
+        if mode not in {"default", "index", "uid", "track"}:
+            raise ValueError("mode must be 'default', 'index', 'track', or 'uid'")
         from klygo import media
 
         rendered = (
@@ -3219,7 +3272,7 @@ class Detections:
                 image_filename = f"{stem}.jpg"
                 media.save(
                     files.join(images_root, image_filename),
-                    media.to_pil(frame._resolve_source()).convert("RGB"),
+                    frame.image,
                     overwrite=True,
                     verbose=False,
                 )

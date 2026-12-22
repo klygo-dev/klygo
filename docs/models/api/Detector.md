@@ -23,7 +23,7 @@ Base Layer-2 object-detection engine providing unified batch/streaming inference
 2. **Native Wrappers and Hooks**:
    - Concrete wrappers own preprocessing, input placement and native model calls; reuse the input/transform/output hooks from detection/hooks.py.
    - Built-in wrappers implement their framework-specific helpers directly. A new custom model can perform native preprocessing and inference inside `forward` and return frames from [`outputs.build_detections`](../../outputs/api/build_detections.md), through an output hook.
-   - `_prediction_session(options)` is an optional private context-manager hook yielding an inference callable. It runs once for a managed prediction and closes when its stream ends, fails or is explicitly closed. The default yields `forward`; native libraries own predictor reuse.
+   - Implement `forward(images, prompt=None, native=False)` for batch execution.
    - Native APIs own device placement, precision and input alignment; benchmark synchronization uses native framework barriers. The [execution guide](../execution/README.md) explains the compatibility boundary.
 3. **Inference Engine (`predict`)**:
    - Resolves single images, lists of images, directories, or video streams through `klygo.media`.

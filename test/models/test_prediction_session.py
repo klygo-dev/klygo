@@ -1,6 +1,5 @@
 """Native custom inference, session ownership and removed legacy module checks."""
 
-from contextlib import contextmanager
 import importlib
 import subprocess
 import sys
@@ -18,23 +17,11 @@ class SessionDetector(models.Detector):
         self.events = []
         self.fail = fail
 
-    @contextmanager
-    def _prediction_session(self, options):
-        self.events.append("open")
-
-        def infer(images, prompt=None, native=False):
-            self.events.append("infer")
-            if self.fail:
-                raise ValueError("inference failed")
-            return [{"boxes": []} for _ in images]
-
-        try:
-            yield infer
-        finally:
-            self.events.append("close")
-
-    def forward(self, images, prompt=None):
-        raise AssertionError("The session inference callable should be used")
+    def forward(self, images, prompt=None, native=False):
+        self.events.append("infer")
+        if self.fail:
+            raise ValueError("inference failed")
+        return [{"boxes": []} for _ in images]
 
 
 class FixedVocabularyDetector(models.Detector):
@@ -88,30 +75,30 @@ class TestPredictionSession(unittest.TestCase):
         self.assertEqual(detector.names, {0: "person", 2: "car"})
         self.assertEqual({0: "person", 2: "car"}, {0: "person", 2: "car"})
 
-    def test_one_session_for_multiple_batches(self):
+    def test_forward_once_per_batch(self):
         detector = SessionDetector()
         result = detector.predict(self.images, workers=0, verbose=False)
         self.assertEqual(len(result), 3)
-        self.assertEqual(detector.events, ["open", "infer", "infer", "infer", "close"])
+        self.assertEqual(detector.events, ["infer"] * 3)
 
-    def test_in_memory_native_prediction_uses_and_closes_session(self):
+    def test_in_memory_native_prediction_calls_forward_once(self):
         detector = SessionDetector()
         result = detector.predict(self.images, native=True, batch=3, verbose=False)
         self.assertEqual(len(result), 3)
         self.assertIsInstance(result, list)
         self.assertEqual(result, [{"boxes": []}, {"boxes": []}, {"boxes": []}])
-        self.assertEqual(detector.events, ["open", "infer", "close"])
+        self.assertEqual(detector.events, ["infer"])
 
-    def test_lazy_session_closes_when_stream_stops_early(self):
+    def test_lazy_stream_stops_early(self):
         detector = SessionDetector()
         result = detector.predict(self.images, stream=True, workers=0, verbose=False)
         self.assertEqual(detector.events, [])
         iterator = iter(result)
         next(iterator)
         result.close()
-        self.assertEqual(detector.events, ["open", "infer", "close"])
+        self.assertEqual(detector.events, ["infer"])
 
-    def test_session_closes_on_inference_error(self):
+    def test_forward_error_propagates(self):
         for stream in (False, True):
             with self.subTest(stream=stream):
                 detector = SessionDetector(fail=True)
@@ -119,7 +106,7 @@ class TestPredictionSession(unittest.TestCase):
                     result = detector.predict(self.images, stream=stream, workers=0, verbose=False)
                     if stream:
                         list(result)
-                self.assertEqual(detector.events, ["open", "infer", "close"])
+                self.assertEqual(detector.events, ["infer"])
 
     def test_forward_only_custom_model_needs_no_execution_adapter(self):
         class Custom(models.Detector):
