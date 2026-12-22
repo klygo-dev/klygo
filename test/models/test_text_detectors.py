@@ -225,7 +225,7 @@ class TestLocateAnything(unittest.TestCase):
         self.assertNotIn("torch_dtype", self.loader.call_args.kwargs)
         image = Image.new("RGB", (200, 100))
         result = model(image, prompt=["person", "car"], verbose=False)[0]
-        self.assertEqual(result.boxes, [(20., 20., 140., 80.)] * 2)
+        self.assertEqual(list(map(tuple, result.xyxy)), [(20., 20., 140., 80.)] * 2)
         self.assertEqual(result.labels, ["person", "car"])
         self.assertFalse(result.metadata["confidence_available"])
         self.assertEqual(result[0].metadata["score_kind"], "presence_only")
@@ -260,7 +260,7 @@ class TestLocateAnything(unittest.TestCase):
 
         managed = model(image, prompt="person", verbose=False)[0]
         self.assertEqual(managed.metadata["raw_answers"], [response[0]])
-        self.assertEqual(managed.boxes, [(20., 20., 140., 80.)])
+        self.assertEqual(list(map(tuple, managed.xyxy)), [(20., 20., 140., 80.)])
 
     def test_models_load_forwards_device_map_without_moving_the_model(self):
         self.processor, self.native = FakeProcessor(), FakeModel()

@@ -71,7 +71,7 @@ class TestTorchCheckpoints(unittest.TestCase):
             self.assertEqual(detector.names, {1: "cat", 2: "dog"})
             result = detector.predict(Image.new("RGB", (20, 20)), verbose=False)
             self.assertEqual(result.names, {1: "cat", 2: "dog"})
-            self.assertEqual(result[0].class_ids, [1, 2])
+            self.assertEqual(result[0].class_ids.tolist(), [1, 2])
 
 
 if __name__ == "__main__":

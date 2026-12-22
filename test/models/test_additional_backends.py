@@ -337,7 +337,7 @@ class TestAdditionalBackends(unittest.TestCase):
                 self.images, batch=2, prompt="person", verbose=False
             )
             self.assertEqual(managed[0].labels, ["person"])
-            np.testing.assert_allclose(managed[0].boxes, [[4, 1, 18, 8]], atol=1e-5)
+            np.testing.assert_allclose(managed[0].xyxy, [[4, 1, 18, 8]], atol=1e-5)
             self.assertIsNone(detector.input_hook.processor)
             signature = detector.signature
             original = signature(**detector.input_hook(self.images))
@@ -399,8 +399,8 @@ class TestAdditionalBackends(unittest.TestCase):
             np.testing.assert_array_equal(raw[0]["input_shape"].numpy(), [2, 8, 12, 3])
             np.testing.assert_allclose(np.stack([r["detection_scores"] for r in raw]), 1)
             result = detector.predict(images, batch=2, verbose=False)
-            np.testing.assert_allclose(result[0].boxes, [[0, 0, 5, 9]])
-            np.testing.assert_allclose(result[1].boxes, [[0, 0, 17, 7]])
+            np.testing.assert_allclose(result[0].xyxy, [[0, 0, 5, 9]])
+            np.testing.assert_allclose(result[1].xyxy, [[0, 0, 17, 7]])
             with patch.object(detector, "signature", wraps=detector.signature) as signature:
                 repeated = detector.predict(images, native=True, batch=len(images), verbose=False)
                 for before, after in zip(raw, repeated, strict=True):

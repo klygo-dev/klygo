@@ -131,7 +131,7 @@ class TestPostprocessing(unittest.TestCase):
         )
         self.assertIsNone(results[0]._boxes_cache)
         self.assertEqual(results.total_objects, 1)
-        self.assertEqual(results[0].boxes, [(0.0, 0.0, 50.0, 50.0)])
+        self.assertEqual(list(map(tuple, results[0].xyxy)), [(0.0, 0.0, 50.0, 50.0)])
         self.assertIn(results[0].identity, results.modified_frames)
 
     def test_clip_boxes_updates_already_materialized_box_instances(self):

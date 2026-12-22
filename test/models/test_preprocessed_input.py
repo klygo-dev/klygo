@@ -51,7 +51,7 @@ class TestPreprocessedInput(unittest.TestCase):
                         [(2.0, 2.0, 8.0, 8.0)],
                     )
                     result.restore()
-                    self.assertEqual(result.boxes, [(12.0, 12.0, 18.0, 18.0)])
+                    self.assertEqual(list(map(tuple, result.xyxy)), [(12.0, 12.0, 18.0, 18.0)])
                     self.assertIsInstance(result._resolve_source(), media.LazyImage)
 
     def test_predict_inherits_stream_mode_from_media_source(self):

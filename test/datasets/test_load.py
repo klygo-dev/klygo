@@ -49,7 +49,7 @@ class TestLoad(unittest.TestCase):
             self.assertEqual({frame.metadata["split"] for frame in duplicates}, {"train", "val", "test"})
             self.assertEqual(len({frame.metadata["relative_path"] for frame in results}), 7)
             for frame in duplicates:
-                self.assertEqual(frame.boxes, [(10.0, 5.0, 30.0, 15.0)])
+                self.assertEqual(list(map(tuple, frame.xyxy)), [(10.0, 5.0, 30.0, 15.0)])
                 self.assertEqual(frame.scores, [1.0])
                 self.assertTrue(frame[0].metadata["ground_truth"])
                 self.assertEqual(frame[0].size, (20, 10))
@@ -90,7 +90,7 @@ class TestLoad(unittest.TestCase):
             self.assertEqual(by_path["val/sample_2.jpg"].labels, ["fruit", "tree"])
             self.assertEqual([box.metadata["class_id"] for box in by_path["val/sample_2.jpg"]], [3, 8])
             self.assertEqual([box.uid for box in by_path["val/sample_2.jpg"]], [0, 1])
-            self.assertEqual(by_path["train/nested/a%name.png"]._resolve_source().mode, "RGB")
+            self.assertEqual(by_path["train/nested/a%name.png"].image.shape[-1], 3)
 
     def test_flat_and_pathlike_sources(self):
         with TemporaryDirectory() as directory:
@@ -103,7 +103,7 @@ class TestLoad(unittest.TestCase):
                     results = datasets.load(value, verbose=False)
                     self.assertEqual(len(results), 4)
                     self.assertEqual({frame.metadata["split"] for frame in results}, {"train", "val"})
-                self.assertEqual(results[0].boxes, [(8, 6, 24, 18)])
+                self.assertEqual(list(map(tuple, results[0].xyxy)), [(8, 6, 24, 18)])
 
     def test_invalid_labels_report_file_and_line_and_cleanup(self):
         invalid = (

@@ -73,7 +73,7 @@ class TestRefactorMedia(unittest.TestCase):
         pixels_bgr = np.full((20, 30, 3), [5, 20, 240], np.uint8)
         pixels_rgb = np.full((20, 30, 3), [240, 20, 5], np.uint8)
         frame = Detection([], source=pixels_bgr, image_size=(30, 20))
-        self.assertEqual(frame.plot().mode, "RGB")
+        self.assertEqual(frame.plot(format="pil").mode, "RGB")
         np.testing.assert_array_equal(frame.plot(format="rgb"), pixels_rgb)
         np.testing.assert_array_equal(frame.plot(format="bgr")[0, 0], [5, 20, 240])
         with tempfile.TemporaryDirectory() as temporary:

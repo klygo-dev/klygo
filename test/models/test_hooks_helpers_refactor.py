@@ -64,7 +64,7 @@ class TestHooksHelpersRefactor(unittest.TestCase):
         tf_out = tf_hook(im1, tf_pred, names={0: "person"})
         self.assertEqual(len(tf_out), 1)
         self.assertEqual(tf_out[0].image_size, (200, 100))
-        np.testing.assert_allclose(tf_out[0].boxes[0], [40.0, 10.0, 160.0, 50.0])
+        np.testing.assert_allclose(tf_out[0].xyxy[0], [40.0, 10.0, 160.0, 50.0])
 
         # KerasDetectionOutput with mixed non-square images and no image_sizes arg
         k_hook = KerasDetectionOutput(box_format="xyxy", normalized=True)
@@ -76,22 +76,22 @@ class TestHooksHelpersRefactor(unittest.TestCase):
         }
         k_out = k_hook([im1, im2], k_pred, names={0: "car"})
         self.assertEqual(len(k_out), 2)
-        np.testing.assert_allclose(k_out[0].boxes[0], [0.0, 0.0, 100.0, 100.0])
-        np.testing.assert_allclose(k_out[1].boxes[0], [20.0, 80.0, 60.0, 160.0])
+        np.testing.assert_allclose(k_out[0].xyxy[0], [0.0, 0.0, 100.0, 100.0])
+        np.testing.assert_allclose(k_out[1].xyxy[0], [20.0, 80.0, 60.0, 160.0])
 
         # LocateAnythingDetectionOutput without image_sizes arg
         la_hook = LocateAnythingDetectionOutput()
         la_out = la_hook([im1], [["<box><100><200><500><800></box>"]], names={0: "dog"})
         self.assertEqual(len(la_out), 1)
         self.assertEqual(la_out[0].image_size, (200, 100))
-        np.testing.assert_allclose(la_out[0].boxes[0], [20.0, 20.0, 100.0, 80.0])
+        np.testing.assert_allclose(la_out[0].xyxy[0], [20.0, 20.0, 100.0, 80.0])
 
         # DenseDetectionOutput with single image
         dense_hook = DenseDetectionOutput(normalized=True)
         dense_pred = np.array([[[0.1, 0.2, 0.6, 0.8, 0.95]]], dtype=np.float32)
         d_out = dense_hook(im1, dense_pred, names={0: "obj"})
         self.assertEqual(len(d_out), 1)
-        np.testing.assert_allclose(d_out[0].boxes[0], [20.0, 20.0, 120.0, 80.0])
+        np.testing.assert_allclose(d_out[0].xyxy[0], [20.0, 20.0, 120.0, 80.0])
 
         # BaseOutputHook image_sizes (W, H) and target_sizes (H, W) helpers
         self.assertEqual(dense_hook.image_sizes([im1, im2]), [(200, 100), (80, 160)])

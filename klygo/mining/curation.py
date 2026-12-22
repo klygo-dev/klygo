@@ -541,7 +541,7 @@ def select(
         candidates: list[tuple[int, float]] = []
         for index, frame in enumerate(_iter_progress(data, verbose, "Selecting images")):
             frame_scores = frame.scores
-            if not frame_scores:
+            if len(frame_scores) == 0:
                 continue
             value = aggregator(frame_scores)
             if threshold is None or value >= threshold:

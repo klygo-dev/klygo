@@ -1,7 +1,6 @@
 """Acceptance tests for Level 1 (compatibility) benchmark refactor."""
 
 from itertools import product
-from contextlib import contextmanager
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -33,22 +32,14 @@ class ModelStreamDetector(models.Detector):
         )
         self.empty_boxes = empty_boxes
         self.fail_stream = fail_stream
-        self.stream_closed = False
         self.stream_consumed = 0
         self.calls = []
-
-    @contextmanager
-    def _prediction_session(self, options):
-        try:
-            yield self.forward
-        finally:
-            self.stream_closed = True
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         self.calls.append((images, native))
         if native:
             self.stream_consumed += len(images)
-            if self.fail_stream and self.stream_consumed > 1:
+            if self.fail_stream and self._active_stream is not None:
                 raise RuntimeError("backend stream failed")
 
         if self.empty_boxes:
@@ -122,7 +113,7 @@ class TestL1Compatibility(unittest.TestCase):
             by_id = {case["id"]: case for case in report["cases"]}
             self.assertEqual(by_id["modes/native/s0p0"]["status"], "PASS")
             self.assertEqual(by_id["modes/native/s1p0"]["status"], "FAIL" if fail else "PASS")
-            self.assertTrue(detector.stream_closed)
+            self.assertIsNone(detector._active_stream)
 
     def test_empty_valid_detections_pass_in_managed_mode(self):
         det = ModelStreamDetector(empty_boxes=True)

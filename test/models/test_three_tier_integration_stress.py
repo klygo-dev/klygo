@@ -94,7 +94,7 @@ class TestThreeTierIntegrationStress(unittest.TestCase):
             self.assertEqual(len(results_dict), 1)
             frame_dict = results_dict[0]
             # Restored: box [10, 10, 30, 30] relative to (20, 30) -> [30, 40, 50, 60]
-            self.assertEqual(frame_dict.boxes, [(30.0, 40.0, 50.0, 60.0)])
+            self.assertEqual(list(map(tuple, frame_dict.xyxy)), [(30.0, 40.0, 50.0, 60.0)])
             self.assertEqual(frame_dict.image_size, (200, 150))
 
             # 2. Test MockDetectionDetector (which returns Detection from forward)
@@ -105,16 +105,16 @@ class TestThreeTierIntegrationStress(unittest.TestCase):
             self.assertEqual(len(results_det), 1)
             frame_det = results_det[0]
             # Must also be restored to [30, 40, 50, 60] and original size (200, 150)
-            self.assertEqual(frame_det.boxes, [(30.0, 40.0, 50.0, 60.0)])
+            self.assertEqual(list(map(tuple, frame_det.xyxy)), [(30.0, 40.0, 50.0, 60.0)])
             self.assertEqual(frame_det.image_size, (200, 150))
 
             # Parity check
-            self.assertEqual(frame_dict.boxes, frame_det.boxes)
+            self.assertEqual(frame_dict.boxes.tolist(), frame_det.boxes.tolist())
             self.assertEqual(frame_dict.image_size, frame_det.image_size)
             results_dict.restore()
             results_det.restore()
-            self.assertEqual(frame_dict.boxes, [(30.0, 40.0, 50.0, 60.0)])
-            self.assertEqual(frame_det.boxes, [(30.0, 40.0, 50.0, 60.0)])
+            self.assertEqual(list(map(tuple, frame_dict.xyxy)), [(30.0, 40.0, 50.0, 60.0)])
+            self.assertEqual(list(map(tuple, frame_det.xyxy)), [(30.0, 40.0, 50.0, 60.0)])
 
     def test_chained_transforms_coordinate_restoration_and_postprocessing(self):
         """Test multi-step chained preprocessing restoration through predict -> postprocess."""

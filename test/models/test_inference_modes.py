@@ -17,16 +17,7 @@ class PayloadDetector(models.Detector):
         super().__init__(backend="Custom", model_id="mode-test")
         self.payload = payload
         self.calls = []
-        self.events = []
         self.fail = False
-
-    @contextmanager
-    def _prediction_session(self, options):
-        self.events.append("open")
-        try:
-            yield self.forward
-        finally:
-            self.events.append("close")
 
     def forward(self, images, prompt=None, native=False, **kwargs):
         self.calls.append((images, prompt, native, kwargs))
@@ -40,6 +31,19 @@ class PayloadDetector(models.Detector):
 
 class TestInferenceModes(unittest.TestCase):
     def setUp(self):
+        self.events = []
+        batches = media.batches
+
+        @contextmanager
+        def tracked_batches(*args, **kwargs):
+            self.events.append("open")
+            try:
+                with batches(*args, **kwargs) as iterator:
+                    yield iterator
+            finally:
+                self.events.append("close")
+
+        self.enterContext(patch.object(media, "batches", tracked_batches))
         self.images = [Image.new("RGB", (12, 8)) for _ in range(5)]
 
     def test_removed_options_fail_before_opening_sources(self):
@@ -101,7 +105,7 @@ class TestInferenceModes(unittest.TestCase):
         self.assertEqual(len(model.calls), 1)
         stream.close()
         stream.close()
-        self.assertEqual(model.events, ["open", "close"])
+        self.assertEqual(self.events, ["open", "close"])
 
     def test_native_stream_preserves_payload_generators(self):
         payload = iter([1, 2])
@@ -110,7 +114,7 @@ class TestInferenceModes(unittest.TestCase):
         self.assertIs(next(stream), payload)
         self.assertEqual(list(payload), [1, 2])
         self.assertEqual(list(stream), [])
-        self.assertEqual(model.events, ["open", "close"])
+        self.assertEqual(self.events, ["open", "close"])
 
     def test_successive_modes_never_leak_native_flag(self):
         model = PayloadDetector()
@@ -128,6 +132,7 @@ class TestInferenceModes(unittest.TestCase):
                     model = PayloadDetector()
                     model.names = {0: "person"}
                     before = model.predict_config
+                    self.events.clear()
                     model.fail = True
                     with self.assertRaisesRegex(RuntimeError, "inference failed"):
                         output = model.predict(self.images, native=native, stream=stream, verbose=False)
@@ -135,7 +140,7 @@ class TestInferenceModes(unittest.TestCase):
                             next(iter(output))
                     self.assertEqual(model.names, {0: "person"})
                     self.assertEqual(model.predict_config, before)
-                    self.assertEqual(model.events, ["open", "close"])
+                    self.assertEqual(self.events, ["open", "close"])
                     self.assertIsNone(model._active_stream)
 
     def test_invalid_packed_combinations_before_forward(self):

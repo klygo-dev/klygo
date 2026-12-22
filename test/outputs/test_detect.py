@@ -56,9 +56,9 @@ class TestOutputs(unittest.TestCase):
         boxes[0, 0] = 99
         scores[0] = 0.1
         class_ids[0] = 1
-        self.assertEqual(built.boxes[0], (1.0, 2.0, 10.0, 12.0))
+        self.assertEqual(tuple(built.xyxy[0]), (1.0, 2.0, 10.0, 12.0))
         self.assertAlmostEqual(built.scores[0], 0.8, places=6)
-        self.assertEqual(built.class_ids, [0, 1])
+        self.assertEqual(built.class_ids.tolist(), [0, 1])
         self.assertEqual(built.labels, ["car", "person"])
         self.assertEqual(built.uids, [0, 1])
 
@@ -167,12 +167,12 @@ class TestOutputs(unittest.TestCase):
         cached = item[0]
         result = item.restore()
         self.assertIsNone(result)
-        self.assertEqual(item.boxes, [(10.0, 10.0, 40.0, 30.0)])
+        self.assertEqual(list(map(tuple, item.xyxy)), [(10.0, 10.0, 40.0, 30.0)])
         self.assertEqual(cached.box, (10.0, 10.0, 40.0, 30.0))
         self.assertEqual(item.image_size, (100, 50))
         self.assertEqual(item.dtype, 32)
         item.restore()
-        self.assertEqual(item.boxes, [(10.0, 10.0, 40.0, 30.0)])
+        self.assertEqual(list(map(tuple, item.xyxy)), [(10.0, 10.0, 40.0, 30.0)])
 
     def test_restore_resets_lazy_source_to_original_pixel_space(self):
         with tempfile.TemporaryDirectory() as root:
@@ -214,24 +214,24 @@ class TestOutputs(unittest.TestCase):
             "name": "resize", "before": (80, 60), "after": (40, 30),
             "scale": (0.5, 0.5),
         }])
-        self.assertEqual(item.boxes, [(0.0, 0.0, 10.0, 12.0)])
+        self.assertEqual(list(map(tuple, item.xyxy)), [(0.0, 0.0, 10.0, 12.0)])
         self.assertEqual(item.image_size, (80, 60))
 
     def test_detections_restore_selected_or_all_frames(self):
         results = outputs.Detections([traced_frame(i) for i in range(4)])
         results.restore(index=[1, 3, 1])
-        self.assertEqual(results[0].boxes[0], (5.0, 5.0, 20.0, 15.0))
-        self.assertEqual(results[1].boxes[0], (10.0, 10.0, 40.0, 30.0))
-        self.assertEqual(results[2].boxes[0], (5.0, 5.0, 20.0, 15.0))
-        self.assertEqual(results[3].boxes[0], (10.0, 10.0, 40.0, 30.0))
+        self.assertEqual(tuple(results[0].xyxy[0]), (5.0, 5.0, 20.0, 15.0))
+        self.assertEqual(tuple(results[1].xyxy[0]), (10.0, 10.0, 40.0, 30.0))
+        self.assertEqual(tuple(results[2].xyxy[0]), (5.0, 5.0, 20.0, 15.0))
+        self.assertEqual(tuple(results[3].xyxy[0]), (10.0, 10.0, 40.0, 30.0))
         results.restore()
-        self.assertTrue(all(item.boxes[0] == (10.0, 10.0, 40.0, 30.0) for item in results))
+        self.assertTrue(all(tuple(item.xyxy[0]) == (10.0, 10.0, 40.0, 30.0) for item in results))
 
     def test_detections_restore_validates_indices_before_mutation(self):
         results = outputs.Detections([traced_frame(i) for i in range(2)])
         with self.assertRaises(IndexError):
             results.restore(index=[0, 3])
-        self.assertEqual(results[0].boxes[0], (5.0, 5.0, 20.0, 15.0))
+        self.assertEqual(tuple(results[0].xyxy[0]), (5.0, 5.0, 20.0, 15.0))
         with self.assertRaises(TypeError):
             results.restore(index=True)
 
@@ -245,7 +245,7 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(consumed, [])
         restored = list(results)
         self.assertEqual(consumed, [True])
-        self.assertEqual(restored[0].boxes[0], (10.0, 10.0, 40.0, 30.0))
+        self.assertEqual(tuple(restored[0].xyxy[0]), (10.0, 10.0, 40.0, 30.0))
 
     def test_drop_accepts_one_label_string(self):
         item = frame(); item.drop("car")
@@ -325,7 +325,7 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(results.names, {0: "a", 1: "c", 2: "d", 3: "e", 4: "f", 5: "h", 6: "i"})
         self.assertEqual([(box.uid, box.label) for box in results[0]], before)
         self.assertEqual([box._class_id for box in results[0]], stored_ids)
-        self.assertEqual(results[0].class_ids, list(range(7)))
+        self.assertEqual(results[0].class_ids.tolist(), list(range(7)))
         self.assertEqual(results.history[-1]["operation"], "compact")
         self.assertEqual(
             results.history[-1]["changed_fields"]["class_ids"],
@@ -580,10 +580,10 @@ class TestOutputs(unittest.TestCase):
         )
         det = built[0]
         self.assertIsNone(det._boxes_cache)
-        self.assertEqual(det.boxes, [(1.0, 2.0, 10.0, 12.0), (5.0, 6.0, 20.0, 24.0)])
-        self.assertEqual(det.scores, [0.9, 0.7])
+        self.assertEqual(list(map(tuple, det.xyxy)), [(1.0, 2.0, 10.0, 12.0), (5.0, 6.0, 20.0, 24.0)])
+        np.testing.assert_allclose(det.scores, [0.9, 0.7])
         self.assertEqual(det.labels, ["car", "person"])
-        self.assertEqual(det.class_ids, [0, 1])
+        self.assertEqual(det.class_ids.tolist(), [0, 1])
         self.assertEqual(det.uids, [0, 1])
         self.assertIsNone(det._boxes_cache)
 

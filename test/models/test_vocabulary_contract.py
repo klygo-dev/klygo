@@ -92,7 +92,7 @@ class TestVocabularyContract(unittest.TestCase):
                 packed=packed,
                 verbose=False,
             )
-            self.assertEqual(result[0].class_ids, [9, 2])
+            self.assertEqual(result[0].class_ids.tolist(), [9, 2])
             self.assertEqual(result.names, {9: "car", 2: "person"})
             self.assertEqual(result[0].names, {9: "car", 2: "person"})
             self.assertEqual(model.names, names)
@@ -133,7 +133,7 @@ class TestVocabularyContract(unittest.TestCase):
         result = model.predict(
             self.images[:2], prompt=["person", "car", "person", "dog"], verbose=False
         )
-        self.assertEqual(result[0].class_ids, [2, 1, 0])
+        self.assertEqual(result[0].class_ids.tolist(), [2, 1, 0])
         self.assertEqual(result.names, {0: "person", 1: "car", 2: "dog"})
         self.assertEqual(model.names, {})
 
@@ -144,11 +144,11 @@ class TestVocabularyContract(unittest.TestCase):
         first = next(iterator)
         self.assertEqual(first.names, {0: "person", 1: "car"})
         second = next(iterator)
-        self.assertEqual(second.class_ids, [2, 0])
+        self.assertEqual(second.class_ids.tolist(), [2, 0])
         self.assertEqual(second.names, {0: "person", 2: "dog"})
         third = next(iterator)
         empty = next(iterator)
-        self.assertEqual(third.class_ids, [3])
+        self.assertEqual(third.class_ids.tolist(), [3])
         self.assertEqual(third.names, {3: "robot"})
         self.assertEqual(empty.names, {})
         first.append(Box([2, 2, 4, 4], label="edited"))

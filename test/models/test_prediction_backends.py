@@ -125,21 +125,21 @@ class TestNativePredictionHooks(unittest.TestCase):
         hook = SuperGradientsDetectionOutput()
         frame = hook([self.image], native, names={0: "cat", 1: "dog"}, threshold=1)[0]
         self.assertEqual(frame.labels, ["cat", "dog"])
-        self.assertEqual(frame.class_ids, [0, 1])
+        self.assertEqual(frame.class_ids.tolist(), [0, 1])
         np.testing.assert_allclose(frame.scores, [0.01, 0.9])
-        np.testing.assert_allclose(frame.boxes[0], [-1, 1, 8, 9])
+        np.testing.assert_allclose(frame.xyxy[0], [-1, 1, 8, 9])
         self.assertIs(hook([object()], native, native=True), native)
 
     def test_supervision_reserved_background_slot_keeps_foreground_and_native(self):
         hook=SupervisionDetectionOutput()
         native=detection(class_ids=(0,2),names=("cat","__background__"))
         frame=hook([self.image],native,names={0:"cat",1:"dog"},background_id=2)[0]
-        self.assertEqual(frame.class_ids,[0])
+        self.assertEqual(frame.class_ids.tolist(),[0])
         self.assertAlmostEqual(frame.scores[0],.01)
         np.testing.assert_array_equal(native.class_id,[0,2])
         self.assertIs(hook([object()],native,native=True,background_id=2),native)
         foreground=hook([self.image],native,names={0:"cat",2:"toothbrush"},background_id=2)[0]
-        self.assertEqual(foreground.class_ids,[0,2])
+        self.assertEqual(foreground.class_ids.tolist(),[0,2])
 
     def test_supervision_single_batch_sparse_ids_and_empty(self):
         hook = SupervisionDetectionOutput()
@@ -284,7 +284,7 @@ class TestPredictionBackends(unittest.TestCase):
             detector=models.load("rfdetr/nano",dtype="float16")
         self.assertIs(detector.model,facade)
         self.assertIs(detector.predict(self.image,native=True,verbose=False)[0],prediction)
-        self.assertEqual(detector.predict(self.image,verbose=False)[0].class_ids,[0])
+        self.assertEqual(detector.predict(self.image,verbose=False)[0].class_ids.tolist(),[0])
 
     def test_rf_nested_device_dtype_and_sequential_stream(self):
         module = rf_module()

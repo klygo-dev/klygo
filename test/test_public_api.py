@@ -25,6 +25,6 @@ class TestPublicApi(unittest.TestCase):
         self.assertIs(results[0][0], box)
         self.assertEqual(results.total_objects, 1)
         self.assertEqual(results[0].labels, ["object"])
-        self.assertEqual(results[0].boxes, [(4.,5.,20.,25.)])
+        self.assertEqual(list(map(tuple, results[0].xyxy)), [(4.,5.,20.,25.)])
 
 if __name__ == "__main__": unittest.main()

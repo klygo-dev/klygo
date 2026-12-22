@@ -32,7 +32,7 @@ class TestDenseDetectionOutput(unittest.TestCase):
         result = hook(images, dense, names=["cat", "dog"], threshold=0.5)
         self.assertEqual(result[0].labels, ["cat", "dog", "cat", "dog"])
         np.testing.assert_allclose(result[0].scores, [0.8, 0.6, 0.7, 0.2])
-        np.testing.assert_allclose(result[0].boxes, [[10, 20, 30, 40]] * 4)
+        np.testing.assert_allclose(result[0].xyxy, [[10, 20, 30, 40]] * 4)
         limited = hook(
             images, dense, names=["cat", "dog"], threshold=0.5, max_detections=1
         )
@@ -166,10 +166,10 @@ class TestRegionDecoder(unittest.TestCase):
         dense = make_torch_decoder([[3, 1], [1.1, 1], [1, 1], [1, 1], [1, 1]])(logits)
         result = hook([Image.new("RGB", (100, 100))], dense, names=names, threshold=0.5)
         self.assertEqual(len(result[0]), 100)
-        np.testing.assert_allclose(result[0].boxes[0], [-100, 0, 200, 100], atol=1e-4)
+        np.testing.assert_allclose(result[0].xyxy[0], [-100, 0, 200, 100], atol=1e-4)
         processed = result[0].transform(post.threshold(0.5), post.nms(0.5), post.clip())
         self.assertEqual(len(processed), 2)
-        np.testing.assert_allclose(processed.boxes, [[0, 0, 100, 100]] * 2)
+        np.testing.assert_allclose(processed.xyxy, [[0, 0, 100, 100]] * 2)
 
     def test_invalid_anchors_are_rejected_by_the_native_head(self):
 
