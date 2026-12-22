@@ -529,6 +529,21 @@ class Detection:
         return {"boxes": self._xyxy.copy(), "scores": self._scores.copy(),
                 "class_ids": self._class_ids.copy(), "labels": list(self._labels)}
 
+    def _dense_labels(self) -> Optional[list[str]]:
+        """Recognize complete repeated class runs without caching mutable frame state."""
+        width = len(self._registry)
+        n = len(self._labels)
+        if (not width or n < 256 or n < 2 * width or n % width
+                or not isinstance(self._class_ids, np.ndarray)):
+            return None
+        cycle = self._labels[:width]
+        if (any(self._label_ids.get(label) != i or self._registry.get(i) != label
+                for i, label in enumerate(cycle))
+                or self._labels != cycle * (n // width)
+                or not (self._class_ids.reshape(-1, width) == np.arange(width, dtype=np.int32)).all()):
+            return None
+        return cycle
+
     @property
     def class_ids(self) -> np.ndarray:
         """Class IDs in current order."""
@@ -1761,13 +1776,17 @@ class _PackedDetectionStore:
         self.metadata = metadata if any(value is not None for value in metadata) else None
         traces = [frame._restore_trace for frame in frames]
         self.restore_traces = traces if any(value is not None for value in traces) else None
-        label_names = tuple(dict.fromkeys(label for frame in frames for label in frame._labels))
-        label_codes = {label: index for index, label in enumerate(label_names)}
-        self.label_names = label_names
-        self.label_codes = np.asarray(
-            [label_codes[label] for frame in frames for label in frame._labels],
-            dtype=np.int32,
-        )
+        cycles = [frame._dense_labels() for frame in frames]
+        if cycles and cycles[0] is not None and all(c == cycles[0] for c in cycles):
+            self.label_names = tuple(cycles[0])
+            self.label_codes = self.class_ids.copy()
+        else:
+            self.label_names = tuple(dict.fromkeys(label for frame in frames for label in frame._labels))
+            label_codes = {label: index for index, label in enumerate(self.label_names)}
+            self.label_codes = np.asarray(
+                [label_codes[label] for frame in frames for label in frame._labels],
+                dtype=np.int32,
+            )
         track_ids = [
             None if frame._track_ids is None else tuple(frame._track_ids)
             for frame in frames
@@ -1781,7 +1800,7 @@ class _PackedDetectionStore:
         self.next_uids = np.asarray([frame._next_uid for frame in frames], dtype=np.int64)
         label_positions: dict[str, list[int]] = {}
         for position, frame in enumerate(frames):
-            for label in dict.fromkeys(frame._labels):
+            for label in cycles[position] or dict.fromkeys(frame._labels):
                 label_positions.setdefault(label, []).append(position)
         self.label_positions = {
             label: np.asarray(positions, dtype=np.int64)
@@ -2130,7 +2149,16 @@ class Detections:
         if frame._device != self._device or frame._precision != self._precision:
             frame._convert_storage(self._device, self._precision)
         n = len(frame._labels)
-        if n > 0:
+        cycle = frame._dense_labels()
+        if cycle is not None and all(
+            self._label_ids.get(label, i) == i and self._registry.get(i, label) == label
+            for i, label in enumerate(cycle)
+        ):
+            for i, label in enumerate(cycle):
+                self._registry[i] = label
+                self._label_ids[label] = i
+            self._next_class_id = max(self._next_class_id, len(cycle))
+        elif n > 0:
             cids = frame._class_ids
             changed_cids = False
             new_cids = None
@@ -2198,7 +2226,7 @@ class Detections:
         seen: set[str] = set()
         for frame in self._frames:
             active: set[str] = set()
-            for label in frame._labels:
+            for label in frame._dense_labels() or frame._labels:
                 active.add(label)
                 if label not in seen:
                     seen.add(label)

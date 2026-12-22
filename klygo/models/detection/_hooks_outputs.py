@@ -207,10 +207,36 @@ class DenseDetectionOutput(BaseOutputHook):
     ) -> Any:
         if native:
             return predictions
-        images = _normalize_output_images(images)
+        images = list(_normalize_output_images(images))
         if self.normalized and kwargs.get("image_sizes") is None:
             kwargs["image_sizes"] = self.image_sizes(images)
-        return super().__call__(images, predictions, **kwargs)
+        names = kwargs.pop("names", None)
+        metadata = kwargs.pop("metadata", None)
+        records = self.format(predictions, names=names, **kwargs)
+        # Only the built-in formatter guarantees owned arrays and validated rows.
+        if type(self) is DenseDetectionOutput and names is not None and len(images) == len(records):
+            registry = _names(names)
+            reverse = {label: cid for cid, label in registry.items()}
+            if len(reverse) == len(registry) and all(
+                not r["labels"] or (
+                    len(registry) and len(r["labels"]) % len(registry) == 0
+                    and all(registry.get(i) == label for i, label in enumerate(r["labels"][:len(registry)]))
+                    and r["class_ids"].max() + 1 == len(registry)
+                ) for r in records
+            ):
+                frames = []
+                for i, (image, r) in enumerate(zip(images, records)):
+                    n = len(r["labels"])
+                    index = getattr(image, "frame_index", None)
+                    frame = Detection._from_arrays(
+                        r["boxes"], r["scores"], r["class_ids"], np.arange(n, dtype=np.int64),
+                        r["labels"], frame_index=i if index is None else index, source=image,
+                        metadata=metadata, registry=registry, label_ids=reverse,
+                    )
+                    frame._fresh_output = True
+                    frames.append(frame)
+                return frames
+        return build_detections(images, records, metadata=metadata, names=names)
 
     def format(
         self,
@@ -231,7 +257,9 @@ class DenseDetectionOutput(BaseOutputHook):
             raise ValueError("Dense predictions require finite boxes and class scores in [0, 1]")
         _, candidates, channels = dense.shape
         num_classes = channels - 4
-        class_ids = np.tile(np.arange(num_classes), candidates).tolist()
+        ids = np.arange(num_classes, dtype=np.int32)
+        mapping = _normalize_names(names) if names is not None and len(dense) else {}
+        labels = [mapping.get(i, str(i)) for i in range(num_classes)]
         if self.normalized and image_sizes is None:
             raise ValueError("Normalized dense predictions require image_sizes")
         records = []
@@ -240,14 +268,15 @@ class DenseDetectionOutput(BaseOutputHook):
             if self.normalized:
                 width, height = image_sizes[index]
                 boxes = boxes * [width, height, width, height]
-            records.append(
-                {
-                    "boxes": np.repeat(boxes, num_classes, axis=0),
-                    "scores": sample[:, 4:].reshape(-1),
-                    "labels": class_ids,
-                }
-            )
-        return DetectionOutput().format(records, names=names)
+            # Validate each candidate once, before expanding its class scores.
+            boxes, values, _, _ = validate_boxes(boxes, sample[:, 4:])
+            records.append({
+                "boxes": np.repeat(boxes, num_classes, axis=0),
+                "scores": values.flatten(),
+                "labels": labels * len(boxes),
+                "class_ids": np.tile(ids, len(boxes)),
+            })
+        return records
 
 
 class DetectionOutput(BaseOutputHook):

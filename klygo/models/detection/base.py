@@ -1350,6 +1350,11 @@ class Detector(BaseModel):
             return
         if generated_index is _UNSET:
             generated_index = self._generated_index(names)
+        if generated_index is None:
+            cycle = frame._dense_labels()
+            if cycle is not None and all(names.get(i) == label for i, label in enumerate(cycle)):
+                frame._boxes_cache = None
+                return
         labels = frame._labels
         stored = frame._class_ids.tolist()
         class_ids = []
