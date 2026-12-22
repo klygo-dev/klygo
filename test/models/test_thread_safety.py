@@ -162,7 +162,7 @@ class TestInstanceOwnership(unittest.TestCase):
                 self.assertEqual(output[0].labels, ["person"])
                 w, h = size
                 np.testing.assert_allclose(
-                    output[0].boxes, [[0.2 * w, 0.1 * h, 0.9 * w, 0.8 * h]], atol=1e-5
+                    output[0].xyxy, [[0.2 * w, 0.1 * h, 0.9 * w, 0.8 * h]], atol=1e-5
                 )
                 return detector
 

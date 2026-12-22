@@ -418,6 +418,6 @@ class TestInstanceRuntimeProfiles(unittest.TestCase):
                 run.assert_not_called()
             self.assertEqual(first["cases"], resumed["cases"])
             report = first["cases"][0]["report"]
-            self.assertEqual(len(report["cases"]), 16)
-            self.assertEqual(report["counts"], {"PASS": 6, "UNSUPPORTED": 10})
+            self.assertEqual(len(report["cases"]), 8)
+            self.assertEqual(report["counts"], {"PASS": 5, "UNSUPPORTED": 3})
             self.assertEqual(first["coverage"]["modes"], report["coverage"]["modes"])

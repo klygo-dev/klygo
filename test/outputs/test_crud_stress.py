@@ -51,10 +51,10 @@ class TestIntenseCRUDStress(unittest.TestCase):
         self.assertEqual(len(det), 0)
         self.assertTrue(det.empty)
         self.assertFalse(det.has_objects)
-        self.assertEqual(det.boxes, [])
-        self.assertEqual(det.scores, [])
+        self.assertEqual(det.boxes.tolist(), [])
+        self.assertEqual(det.scores.tolist(), [])
         self.assertEqual(det.labels, [])
-        self.assertEqual(det.class_ids, [])
+        self.assertEqual(det.class_ids.tolist(), [])
         self.assertEqual(det.uids, [])
 
         # Add 1 box
@@ -71,7 +71,7 @@ class TestIntenseCRUDStress(unittest.TestCase):
         det[0].score = 0.99
         det[0].box = [15, 25, 105, 205]
         self.assertAlmostEqual(det.scores[0], 0.99, places=5)
-        self.assertEqual(det.boxes[0], (15.0, 25.0, 105.0, 205.0))
+        self.assertEqual(tuple(det.xyxy[0]), (15.0, 25.0, 105.0, 205.0))
 
         # Clear
         det.clear()
@@ -115,7 +115,7 @@ class TestIntenseCRUDStress(unittest.TestCase):
         mid_box.score = 0.1234
         mid_box.box = [100.0, 200.0, 300.0, 400.0]
         self.assertAlmostEqual(det.scores[50], 0.1234, places=4)
-        self.assertEqual(det.boxes[50], (100.0, 200.0, 300.0, 400.0))
+        self.assertEqual(tuple(det.xyxy[50]), (100.0, 200.0, 300.0, 400.0))
         self.assertAlmostEqual(det._scores[50], 0.1234, places=4)
         self.assertEqual(tuple(det._xyxy[50].tolist()), (100.0, 200.0, 300.0, 400.0))
 
@@ -264,7 +264,7 @@ class TestIntenseCRUDStress(unittest.TestCase):
                 self.assertEqual(det.labels, [r["label"] for r in ref], f"Labels mismatch at step {step} ({op})")
                 for r_idx, r_item in enumerate(ref):
                     self.assertAlmostEqual(det.scores[r_idx], r_item["score"], places=3)
-                    self.assertEqual(det.boxes[r_idx], r_item["box"])
+                    self.assertEqual(tuple(det.xyxy[r_idx]), r_item["box"])
 
     def test_atomic_rejection_of_invalid_mutations(self):
         """Verify mutating a Box in a Detection with invalid values raises and keeps state intact."""
@@ -278,7 +278,7 @@ class TestIntenseCRUDStress(unittest.TestCase):
             with self.assertRaises(ValueError):
                 box.box = bad_coords
             self.assertEqual(box.box, orig_box)
-            self.assertEqual(det.boxes[1], orig_box)
+            self.assertEqual(tuple(det.xyxy[1]), orig_box)
             self.assertEqual(tuple(det._xyxy[1].tolist()), orig_box)
 
         # 2. Invalid scores: out of [0, 1] range, NaN, Inf
@@ -328,9 +328,9 @@ class TestIntenseCRUDStress(unittest.TestCase):
             image_size=det.image_size,
         )
         self.assertEqual(len(reconstructed), len(det))
-        self.assertEqual(reconstructed.boxes, det.boxes)
+        np.testing.assert_array_equal(reconstructed.boxes, det.boxes)
         self.assertEqual(reconstructed.labels, det.labels)
-        self.assertEqual(reconstructed.class_ids, det.class_ids)
+        np.testing.assert_array_equal(reconstructed.class_ids, det.class_ids)
 
 
 class TestDetectionsCollectionCRUD(unittest.TestCase):

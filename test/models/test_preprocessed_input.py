@@ -47,7 +47,7 @@ class TestPreprocessedInput(unittest.TestCase):
                     results = model.predict(source, verbose=False)
                     result = next(iter(results)) if stream else results[0]
                     self.assertEqual(
-                        result.boxes,
+                        list(map(tuple, result.xyxy)),
                         [(2.0, 2.0, 8.0, 8.0)],
                     )
                     result.restore()

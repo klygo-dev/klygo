@@ -166,7 +166,7 @@ class TestVocabularyContract(unittest.TestCase):
                 result.names, {0: "person", 1: "car", 2: "dog", 3: "robot"}
             )
             self.assertEqual(
-                [frame.class_ids for frame in result], [[0, 1], [2, 0], [3], []]
+                [frame.class_ids.tolist() for frame in result], [[0, 1], [2, 0], [3], []]
             )
 
     def test_configuration_and_failure_isolation(self):

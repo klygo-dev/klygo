@@ -79,8 +79,8 @@ class TestBenchmark(unittest.TestCase):
         )
         self.assertTrue(report["passed"], report["cases"])
 
-        self.assertEqual(report["counts"]["EXPECTED_ERROR"], 2)
-        self.assertEqual(sum(report["coverage"]["modes"][name].get("UNSUPPORTED", 0) for name in report["coverage"]["modes"]), 10)
+        self.assertNotIn("EXPECTED_ERROR", report["counts"])
+        self.assertEqual(sum(report["coverage"]["modes"][name].get("UNSUPPORTED", 0) for name in report["coverage"]["modes"]), 3)
         self.assertTrue(report["coverage"]["full_l1_coverage"])
         cases = {r["id"]: r for r in report["cases"]}
         self.assertEqual(cases["outputs/images_16"]["details"]["frames"], 16)
@@ -200,7 +200,7 @@ class TestBenchmark(unittest.TestCase):
                 source=self.images,
             )
         self.assertFalse(report["passed"])
-        self.assertEqual(report["counts"]["FAIL"], 6)
+        self.assertEqual(report["counts"]["FAIL"], 5)
         self.assertNotIn("EXPECTED_ERROR", report["counts"])
 
     def test_random_states_are_restored(self):

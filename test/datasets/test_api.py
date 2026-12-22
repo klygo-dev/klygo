@@ -59,7 +59,8 @@ class TestDatasetsAPI(unittest.TestCase):
             "split",
             "remap_classes",
         }
-        self.assertEqual(set(datasets.__all__), expected)
+        self.assertEqual(set(datasets.__all__), expected | {"labels"})
+        self.assertTrue(inspect.ismodule(datasets.labels))
         for name in expected:
             self.assertTrue(callable(getattr(datasets, name)))
             self.assertTrue(inspect.getdoc(getattr(datasets, name)))

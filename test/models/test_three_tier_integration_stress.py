@@ -93,6 +93,8 @@ class TestThreeTierIntegrationStress(unittest.TestCase):
             results_dict = dict_model.predict(proc_dict, verbose=False)
             self.assertEqual(len(results_dict), 1)
             frame_dict = results_dict[0]
+            self.assertEqual(frame_dict.image_size, (100, 100))
+            results_dict.restore()
             # Restored: box [10, 10, 30, 30] relative to (20, 30) -> [30, 40, 50, 60]
             self.assertEqual(list(map(tuple, frame_dict.xyxy)), [(30.0, 40.0, 50.0, 60.0)])
             self.assertEqual(frame_dict.image_size, (200, 150))
@@ -104,6 +106,8 @@ class TestThreeTierIntegrationStress(unittest.TestCase):
             results_det = det_model.predict(proc_det, verbose=False)
             self.assertEqual(len(results_det), 1)
             frame_det = results_det[0]
+            self.assertEqual(frame_det.image_size, (100, 100))
+            results_det.restore()
             # Must also be restored to [30, 40, 50, 60] and original size (200, 150)
             self.assertEqual(list(map(tuple, frame_det.xyxy)), [(30.0, 40.0, 50.0, 60.0)])
             self.assertEqual(frame_det.image_size, (200, 150))
@@ -137,6 +141,8 @@ class TestThreeTierIntegrationStress(unittest.TestCase):
             self.assertEqual(len(results), 1)
             frame = results[0]
 
+            self.assertEqual(frame.image_size, (100, 100))
+            results.restore()
             # Original image size must be preserved
             self.assertEqual(frame.image_size, (400, 300))
 

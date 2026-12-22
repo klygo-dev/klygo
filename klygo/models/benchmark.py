@@ -578,7 +578,7 @@ def benchmark(
     allow_remote_code : bool, default=False
         Explicitly opt into the pinned Locate Anything remote implementation.
     mode : str or sequence of str, optional
-        Compatibility mode selection. Defaults to managed, native, hybrid and raw.
+        Compatibility mode selection. Defaults to managed and native.
     stream, packed : bool, default=True
         Compatibility coverage switches. True tests both states, False tests only
         the disabled state. Representative streaming retains its existing grid.
