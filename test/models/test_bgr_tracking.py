@@ -9,6 +9,28 @@ from klygo.models.detection.results import Box, Detection, Detections
 
 
 class FrameTests(unittest.TestCase):
+    def test_packed_registry_invalidates_on_same_size_mutation(self):
+        from types import SimpleNamespace
+        from klygo.models.detection._hooks_outputs import _packed_yolo_frames
+        source = media.LazyImage(np.zeros((5, 5, 3), np.uint8))
+        names = {0: "cat"}
+        cache = {}
+        with media.batches([source]) as batches:
+            item = next(batches)
+            binding = (item.sources, item.records, cache)
+            for length in (1, 16, 17, 300):
+                data = np.tile(np.array([[0, 0, 4, 4, .5, 0]], np.float32), (length, 1))
+                result = SimpleNamespace(names=names, boxes=SimpleNamespace(data=data))
+                for label in ("cat", "dog", "dog"):
+                    names[0] = label
+                    frame, = _packed_yolo_frames(item.data, [result], names, {}, binding)
+                    self.assertEqual(frame.labels, [label] * length)
+                    frame._registry[0] = "edited"
+                for invalid in (np.nan, np.inf, -1, .5, 2**31):
+                    data[0, 5] = invalid
+                    with self.assertRaisesRegex(ValueError, "class IDs"):
+                        _packed_yolo_frames(item.data, [result], names, {}, binding)
+
     def test_processor_color_stride_and_alpha(self):
         from klygo.models.detection._hooks_inputs import _images
         from klygo.media._pixels import _tag

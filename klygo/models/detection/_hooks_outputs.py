@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from contextvars import ContextVar
 from collections.abc import Iterator, Mapping, Sequence
@@ -585,23 +586,46 @@ def _packed_yolo_frames(images, predictions, names, metadata, binding=None):
     else:
         return None
 
-    registry = _names(names)
-    reverse = {label: cid for cid, label in registry.items()}
-    valid = (np.isfinite(rows[:, :4]).all(axis=1)
-             & (rows[:, 2] > rows[:, 0]) & (rows[:, 3] > rows[:, 1]))
-    # Preserve the generic formatter's filtering and errors on uncommon inputs.
-    if not valid.all():
-        return None
+    # Cache only ordinary built-in vocabularies. Check content, including
+    # insertion order (duplicate labels resolve to the last ID).
+    cache = binding[2] if binding is not None else None
+    key = None
+    if cache is not None and type(names) is dict and all(
+        type(k) is int and type(v) is str for k, v in names.items()
+    ):
+        key = tuple(names.items())
+    if key is not None and cache.get("key") == key:
+        registry, reverse = cache["tables"]
+    else:
+        registry = _names(names)
+        reverse = {label: cid for cid, label in registry.items()}
+        if key is not None:
+            cache.update(key=key, tables=(registry, reverse))
+
     scores = rows[:, 4]
-    if not ((scores >= 0) & (scores <= 1)).all():
-        raise ValueError("score must be a finite number between 0 and 1")
-    raw_ids = rows[:, 5]
-    if raw_ids.size and (not np.isfinite(raw_ids).all() or float(raw_ids.min()) < 0
-                         or float(raw_ids.max()) >= 2147483648):
-        raise ValueError("class IDs must be finite non-negative int32 values")
-    ids = raw_ids.astype(np.int32)
-    if not (raw_ids == ids).all():
-        raise ValueError("class IDs must be integers")
+    if len(rows) <= 16:
+        # Avoid dispatching multiple NumPy reductions for sparse frames.
+        values = rows.tolist()
+        for x1, y1, x2, y2, _, _ in values:
+            if not (-math.inf < x1 < x2 < math.inf and -math.inf < y1 < y2 < math.inf):
+                return None
+        for *_, score, cid in values:
+            if not 0 <= score <= 1:
+                raise ValueError("score must be a finite number between 0 and 1")
+            if not 0 <= cid < 2147483648 or cid != int(cid):
+                raise ValueError("class IDs must be non-negative int32 integers")
+    else:
+        valid = (np.isfinite(rows[:, :4]).all(axis=1)
+                 & (rows[:, 2] > rows[:, 0]) & (rows[:, 3] > rows[:, 1]))
+        if not valid.all():
+            return None
+        if not ((scores >= 0) & (scores <= 1)).all():
+            raise ValueError("score must be a finite number between 0 and 1")
+        raw_ids = rows[:, 5]
+        if (not np.isfinite(raw_ids).all() or float(raw_ids.min()) < 0
+                or float(raw_ids.max()) >= 2147483648 or not (raw_ids == np.floor(raw_ids)).all()):
+            raise ValueError("class IDs must be non-negative int32 integers")
+    ids = rows[:, 5].astype(np.int32)
     frames = []
     start = 0
     for position, (image, result, chunk) in enumerate(zip(images, predictions, chunks)):

@@ -301,6 +301,7 @@ class Detector(BaseModel):
             with self._use_metadata(metadata):
                 names = self._session_prompt(prompts)
             generated_index = None if native else self._generated_index(names)
+            yolo_cache = {} if not native and "_direct_output_hook" in type(self).__dict__ else None
             if not effective_stream:
                 frames: List[Any] = []
                 prediction_snapshot = None if native else self._config_snapshot(metadata, prompts)
@@ -340,6 +341,7 @@ class Detector(BaseModel):
                             native=native,
                             annotation_base=annotation_base,
                             generated_index=generated_index,
+                            yolo_cache=yolo_cache,
                         )
                         frames.extend(output)
                         progress.update(len(item))
@@ -419,6 +421,7 @@ class Detector(BaseModel):
                             native=native,
                             annotation_base=stream_annotation_base,
                             generated_index=generated_index,
+                            yolo_cache=yolo_cache,
                         )
                         # A prefetched video proxy is unloaded as the reader advances.
                         # Keep the already decoded BGR buffer on a frame-local proxy.
@@ -965,6 +968,7 @@ class Detector(BaseModel):
         native: bool = False,
         annotation_base: Optional[tuple[Dict[str, Any], Any, Dict[str, Any]]] = None,
         generated_index=_UNSET,
+        yolo_cache=None,
     ) -> Any:
         if vocabulary is None:
             vocabulary = self._session_prompt(prompt)
@@ -1000,7 +1004,7 @@ class Detector(BaseModel):
             from ._hooks_outputs import _yolo_batch
             lazy = _runtime_modules()[1].LazyImage
             if all(isinstance(src, lazy) for src in images):
-                token = _yolo_batch.set((self.output_hook, prepared, (images, batch_records)))
+                token = _yolo_batch.set((self.output_hook, prepared, (images, batch_records, yolo_cache)))
         try:
             output = self.forward(images=prepared, prompt=batch_prompt)
             raw = output if type(output) is list else list(output)
