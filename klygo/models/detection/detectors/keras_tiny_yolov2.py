@@ -287,7 +287,7 @@ class KerasTinyYOLOV2Detect(Detector):
         )
         processor.build((None, None, None, 3))
 
-        self.input_hook = KerasImageInput(processor=processor)
+        self.input_hook = KerasImageInput(processor=processor, transfer_uint8=True)
         self.prompt_hook = ClassPrompt()
         self.output_hook = DenseDetectionOutput()
         self._base_post = dict(self.metadata["post"])

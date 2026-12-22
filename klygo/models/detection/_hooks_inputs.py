@@ -190,10 +190,11 @@ class TorchImageInput:
 class KerasImageInput:
     """Apply a native processor to one image batch without inference grouping."""
 
-    def __init__(self, *, processor=None, unpack=False, dtype="float32"):
+    def __init__(self, *, processor=None, unpack=False, dtype="float32", transfer_uint8=False):
         if processor is not None and not callable(processor):
             raise TypeError("processor must be callable")
         self.processor, self.unpack, self.dtype = processor, unpack, dtype
+        self.transfer_uint8 = transfer_uint8
 
     @staticmethod
     @contextmanager
@@ -237,13 +238,15 @@ class KerasImageInput:
         import keras
 
         images = _images(images)
-        # One host transfer for a homogeneous RGB batch. Mixed sizes retain
-        # the native per-image resizing path below.
-        if (self.processor is not None and len(images) > 1
-                and isinstance(images[0], np.ndarray)
-                and all(isinstance(x, np.ndarray) and x.shape == images[0].shape
-                        and x.dtype == images[0].dtype for x in images)):
-            batch = keras.ops.convert_to_tensor(np.stack(images), dtype=dtype or self.dtype)
+        # Transfer one byte per channel and cast on the model device. uint8
+        # values are exactly representable in the processor's float32 input.
+        if (self.transfer_uint8 and self.processor is not None
+                and (dtype or self.dtype) == "float32" and keras.backend.backend() == "tensorflow"
+                and all(isinstance(x, np.ndarray) and x.dtype == np.uint8
+                        and x.shape == images[0].shape for x in images)):
+            import tensorflow as tf
+
+            batch = tf.cast(tf.convert_to_tensor(np.stack(images)), tf.float32)
             output = self.processor(batch)
             return keras.utils.unpack_x_y_sample_weight(output)[0] if self.unpack else output
         tensors = [

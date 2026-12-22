@@ -258,6 +258,20 @@ class TestNativeImageInputs(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "discarded"):
             MMDetectionInput(processor=lambda data: None)([Image.new("RGB", (2, 3))])
 
+    def test_keras_uint8_transfer_preserves_native_processor_inputs(self):
+        import keras
+        if keras.backend.backend() != "tensorflow":
+            self.skipTest("Requires the TensorFlow backend")
+        images = np.arange(2 * 8 * 8 * 3, dtype=np.uint8).reshape(2, 8, 8, 3)
+        processor = keras.layers.Resizing(9, 12, data_format="channels_last")
+        reference = KerasImageInput(processor=processor)
+        hook = KerasImageInput(processor=processor, transfer_uint8=True)
+        for batch in (images, images[:1], images.astype(np.float32) / 255,
+                      [images[0], images[1, :5]]):
+            expected, actual = reference(batch), hook(batch)
+            self.assertEqual(actual.dtype, expected.dtype)
+            np.testing.assert_array_equal(actual.numpy(), expected.numpy())
+
     def test_keras_mixed_size_resize_and_native_unpack(self):
         import keras
         processor = keras.layers.Resizing(8, 12, data_format="channels_last")
