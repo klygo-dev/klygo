@@ -43,13 +43,13 @@ def batch(frames, size):
     count = max(1, max((len(frame) for frame in frames)))
     for frame in frames:
         pixels.append(
-            ops.convert_to_numpy(resize(np.asarray(frame.image, dtype=np.float32)))
+            ops.convert_to_numpy(resize(np.asarray(frame.image[..., ::-1], dtype=np.float32)))
         )
         width, height = frame.image_size
         coordinates = np.full((count, 4), -1.0, dtype=np.float32)
         classes = np.full(count, -1.0, dtype=np.float32)
         if len(frame):
-            coordinates[: len(frame)] = np.asarray(frame.boxes) * (
+            coordinates[: len(frame)] = np.asarray(frame.xyxy) * (
                 [size / width, size / height] * 2
             )
             classes[: len(frame)] = frame.class_ids
@@ -238,13 +238,13 @@ def batch(frames, size):
     count = max(1, max((len(frame) for frame in frames)))
     for frame in frames:
         pixels.append(
-            ops.convert_to_numpy(resize(np.asarray(frame.image, dtype=np.float32)))
+            ops.convert_to_numpy(resize(np.asarray(frame.image[..., ::-1], dtype=np.float32)))
         )
         width, height = frame.image_size
         coordinates = np.full((count, 4), -1.0, dtype=np.float32)
         classes = np.full(count, -1.0, dtype=np.float32)
         if len(frame):
-            coordinates[: len(frame)] = np.asarray(frame.boxes) * (
+            coordinates[: len(frame)] = np.asarray(frame.xyxy) * (
                 [size / width, size / height] * 2
             )
             classes[: len(frame)] = frame.class_ids

@@ -15,7 +15,7 @@ from klygo import models
 
 detector = models.load("huggingface/detr-resnet-50", device="cpu", dtype="float32")
 results = detector.predict("image.jpg", prompt=["person", "car"], verbose=False)
-raw = detector.predict("image.jpg", mode="native", verbose=False)
+raw = detector.predict("image.jpg", native=True, verbose=False)
 ```
 
 `DETRDetect(metadata, **kwargs)` loads the native image processor and model.

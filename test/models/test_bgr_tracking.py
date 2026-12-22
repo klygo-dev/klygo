@@ -9,6 +9,18 @@ from klygo.models.detection.results import Box, Detection, Detections
 
 
 class FrameTests(unittest.TestCase):
+    def test_benchmark_targets_round_trip_as_json(self):
+        import json
+        from klygo.models._benchmark_data import _encode_targets, _labeled
+
+        image = np.zeros((4, 6, 3), np.uint8)
+        truth = Detections([Detection([Box((0, 0, 6, 4), label="bus")], source=image)])
+        data = json.loads(json.dumps(_encode_targets(truth)))
+        self.assertEqual(data["_benchmark_targets"][0]["boxes"], [[0, 0, 6, 4]])
+        decoded = _labeled(data, [image])
+        np.testing.assert_array_equal(decoded[0].xyxy, truth[0].xyxy)
+        np.testing.assert_array_equal(decoded[0].class_ids, truth[0].class_ids)
+
     def test_external_selection_and_atomic_updates(self):
         from unittest.mock import Mock
         from examples.outputs.external_tracks import attach_external_tracks

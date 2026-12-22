@@ -37,4 +37,18 @@ For finite managed output, packed=True stores annotations compactly. Geometric p
 
 ## Migration
 
+Use `frame.xyxy` for four pixel coordinates. `frame.boxes` contains six columns
+in the order x1, y1, x2, y2, score, class ID. Call `.tolist()` on NumPy arrays
+at JSON boundaries. Use `frame.image_size` for width and height.
+
+Managed BGR video streams keep the decoded pixels for each untransformed frame
+you retain. At 1920 × 1080 this costs about 5.93 MiB per uint8 frame. Process
+frames as they arrive to bound memory. Copy `frame.image` before editing it.
+For RGB consumers use `media.to_array(frame.image, color="rgb")`.
+
+The [external AABB example](../../examples/outputs/external_tracks.py) maps
+tracker-selected rows back to `frame.track_ids`. Check the tracker's column
+layout before using the adapter. YOLO's seven-column inputs need named
+`xyxy`, `conf` and `cls` fields for conversion. IDs stay separate from scores.
+
 Replace mode="native" with native=True and omit mode="managed". Use sample_rate for sampling. The former raw and hybrid routes have been removed. Call the backend SDK directly if it must own source reading. The predict_native convenience method uses the same flat native contract and rejects metadata overrides.

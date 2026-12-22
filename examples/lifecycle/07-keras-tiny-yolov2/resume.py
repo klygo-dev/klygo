@@ -45,11 +45,11 @@ def encode(frames, anchors, size, classes):
     pixels, labels = [], []
     resize = keras.layers.Resizing(size, size)
     for frame in frames:
-        image = np.asarray(frame.image, dtype=np.float32)
+        image = np.asarray(frame.image[..., ::-1], dtype=np.float32)
         pixels.append(ops.convert_to_numpy(resize(image)) / 255.0)
         target = np.zeros((grid, grid, 5, 5 + classes), dtype=np.float32)
         width, height = frame.image_size
-        for box, cid in zip(frame.boxes, frame.class_ids, strict=True):
+        for box, cid in zip(frame.xyxy, frame.class_ids, strict=True):
             x1, y1, x2, y2 = np.asarray(box, dtype=np.float32) / [width, height, width, height] * grid
             center = np.asarray([(x1 + x2) / 2, (y1 + y2) / 2])
             wh = np.asarray([x2 - x1, y2 - y1])

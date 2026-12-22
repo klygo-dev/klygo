@@ -26,7 +26,7 @@ def snapshot(result):
     """Check and retain outputs for reproducible managed/stream comparisons."""
     frames = []
     for frame in result:
-        boxes = np.asarray(frame.boxes, dtype=np.float64).reshape(-1, 4)
+        boxes = np.asarray(frame.xyxy, dtype=np.float64).reshape(-1, 4)
         scores = np.asarray(frame.scores, dtype=np.float64)
         if not np.isfinite(boxes).all() or not np.isfinite(scores).all():
             raise AssertionError("Non-finite detection output")

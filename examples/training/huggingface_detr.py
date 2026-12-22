@@ -23,19 +23,19 @@ class CocoDataset(Dataset):
     def __getitem__(self, index):
         frame = self.frames[index]
         annotations = []
-        for identity, (box, cid) in enumerate(zip(frame.boxes, frame.class_ids)):
+        for identity, (box, cid) in enumerate(zip(frame.xyxy, frame.class_ids)):
             x1, y1, x2, y2 = map(float, box)
             annotations.append(
                 {
                     "id": identity,
                     "image_id": index,
-                    "category_id": cid,
+                    "category_id": int(cid),
                     "bbox": [x1, y1, x2 - x1, y2 - y1],
                     "area": (x2 - x1) * (y2 - y1),
                     "iscrowd": 0,
                 }
             )
-        return frame.image, {"image_id": index, "annotations": annotations}
+        return frame.image[..., ::-1].copy(), {"image_id": index, "annotations": annotations}
 
 
 class ReferenceAP(TrainerCallback):

@@ -26,7 +26,7 @@ class TestManagedPipeline(unittest.TestCase):
     def test_pil_video_keeps_source_and_conversion_workers(self):
         images = [np.full((2, 3, 3), i, np.uint8) for i in range(12)]
         with patch.object(_batches, "ThreadPoolExecutor", wraps=_batches.ThreadPoolExecutor) as pool:
-            batches = list(media.batches(VideoSource(images), 4, 1, 1, format="pil"))
+            batches = list(media.batches(VideoSource(images), 4, 2, 1, format="pil"))
         self.assertEqual([im.getpixel((0, 0))[0] for b in batches for im in b.data], list(range(12)))
         self.assertEqual(pool.call_count, 2)
 

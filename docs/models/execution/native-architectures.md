@@ -24,7 +24,7 @@ from klygo import models
 detector = models.load("torch/tiny-yolov2-voc", weights="trained.pt", device="cpu")
 results = detector.predict("image.jpg")
 results.keep(["person"])
-raw_dense = detector.predict("image.jpg", mode="native")
+raw_dense = detector.predict("image.jpg", native=True)
 ```
 
 Torch weights must be a compatible state_dict, as saved by
@@ -125,7 +125,7 @@ grounded = detector.predict(
     prompt={"task": "<CAPTION_TO_PHRASE_GROUNDING>", "text": "a red car"},
     max_new_tokens=256,
 )
-raw_generation = detector.predict("image.jpg", mode="native")
+raw_generation = detector.predict("image.jpg", native=True)
 ```
 
 Managed output supports `<OD>`, `<DENSE_REGION_CAPTION>` and

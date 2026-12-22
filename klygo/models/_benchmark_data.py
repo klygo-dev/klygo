@@ -58,9 +58,14 @@ def _labeled(value, images=None):
 
         if images is None or len(images) != len(value["_benchmark_targets"]):
             raise ValueError("Encoded targets must match the image count")
+        names = value.get("names")
+        if isinstance(names, Mapping):
+            # JSON object keys are strings even when encoded from integer class IDs.
+            names = {int(k) if isinstance(k, str) and k.isdecimal() else k: v
+                     for k, v in names.items()}
         return Detections(
             build_detections(
-                images, value["_benchmark_targets"], names=value.get("names")
+                images, value["_benchmark_targets"], names=names
             )
         )
     if isinstance(value, Detections):
@@ -133,7 +138,7 @@ def _resolve_data(source, target=None):
         for image, frame in zip(images, truth)
     ):
         raise ValueError("Target image sizes must match source images in input order")
-    if not sum(len(frame.boxes) for frame in truth):
+    if not sum(len(frame) for frame in truth):
         raise ValueError("mAP requires at least one ground-truth object")
     identity = {
         "origin": origin,
@@ -152,7 +157,7 @@ def _target_identity(target):
         {
             "index": index,
             "image_size": list(frame.image_size),
-            "boxes": _plain(frame.boxes),
+            "boxes": frame.xyxy.tolist(),
             "labels": list(frame.labels),
         }
         for index, frame in enumerate(target)
@@ -163,10 +168,10 @@ def _encode_targets(target):
     return {
         "_benchmark_targets": [
             {
-                "boxes": _plain(frame.boxes),
+                "boxes": frame.xyxy.tolist(),
                 "labels": list(frame.labels),
-                "class_ids": list(frame.class_ids),
-                "scores": [1.0] * len(frame.boxes),
+                "class_ids": frame.class_ids.tolist(),
+                "scores": [1.0] * len(frame),
             }
             for frame in target
         ],

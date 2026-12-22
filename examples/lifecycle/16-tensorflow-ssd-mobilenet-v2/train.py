@@ -61,11 +61,11 @@ class SSDDetectorModule(tf.Module):
 def _load_batch(frames):
     imgs, target_boxes, target_labels = [], [], []
     for frame in frames:
-        resized = tf.image.resize(np.asarray(frame.image, dtype=np.float32), (320, 320)) / 255.0
+        resized = tf.image.resize(np.asarray(frame.image[..., ::-1], dtype=np.float32), (320, 320)) / 255.0
         imgs.append(resized)
         w, h = frame.image_size
         if len(frame):
-            x1, y1, x2, y2 = frame.boxes[0]
+            x1, y1, x2, y2 = frame.xyxy[0]
             target_boxes.append([y1 / h, x1 / w, y2 / h, x2 / w])
             target_labels.append(int(frame.class_ids[0]))
         else:

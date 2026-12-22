@@ -26,10 +26,10 @@ def batch(frames, converter):
     labels = np.full((len(non_empty), count), -1, dtype=np.int32)
     images = []
     for index, frame in enumerate(non_empty):
-        pixels = np.asarray(frame.image, dtype=np.float32)[None]
+        pixels = np.asarray(frame.image[..., ::-1], dtype=np.float32)[None]
         images.append(ops.convert_to_numpy(converter(pixels))[0])
         coordinates = keras.utils.bounding_boxes.convert_format(
-            np.asarray(frame.boxes, dtype=np.float32),
+            np.asarray(frame.xyxy, dtype=np.float32),
             source="xyxy",
             target="center_xywh",
         )

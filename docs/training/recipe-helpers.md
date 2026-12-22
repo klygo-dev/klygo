@@ -55,7 +55,7 @@ def reference_evaluate(detector, truth, names, *, confidence=0.001, iou=0.5, lim
         width, height = target.image_size
         images.append({"id": index, "width": width, "height": height})
         for frame, destination in ((target, annotations), (prediction, detections)):
-            for j, (box, label) in enumerate(zip(frame.boxes, frame.labels)):
+            for j, (box, label) in enumerate(zip(frame.xyxy, frame.labels)):
                 x1, y1, x2, y2 = map(float, box)
                 record = {
                     "id": len(destination) + 1,

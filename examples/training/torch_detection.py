@@ -28,7 +28,7 @@ from ._common import fingerprint, load_split, reference_evaluate
 class DetectionDataset(Dataset):
     def __init__(self, frames, *, size, offset):
         self.frames, self.size, self.offset = frames, size, offset
-        self.processor = Compose([Resize((size, size)), ToTensor()])
+        self.processor = Compose([ToTensor(), Resize((size, size))])
 
     def __len__(self):
         return len(self.frames)
@@ -37,10 +37,10 @@ class DetectionDataset(Dataset):
         frame = self.frames[index]
         width, height = frame.image_size
         boxes = torch.as_tensor(
-            np.asarray(frame.boxes).copy(), dtype=torch.float32
+            np.asarray(frame.xyxy).copy(), dtype=torch.float32
         ).reshape(-1, 4)
         boxes *= torch.tensor([self.size / width, self.size / height] * 2)
-        return self.processor(frame.image), {
+        return self.processor(frame.image[..., ::-1].copy()), {
             "boxes": boxes,
             "labels": torch.tensor(frame.class_ids, dtype=torch.long) + self.offset,
         }

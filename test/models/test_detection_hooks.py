@@ -355,7 +355,7 @@ class TestOutputHooksAndScoreless(unittest.TestCase):
         )
         self.assertEqual(result[0].labels, ["cat", "dog"])
         np.testing.assert_allclose(result[0].scores, [0.01, 0.9])
-        np.testing.assert_allclose(result[0].boxes, predictions[0]["boxes"])
+        np.testing.assert_allclose(result[0].xyxy, predictions[0]["boxes"])
         self.assertIs(hook(images, predictions, native=True), predictions)
         filtered = result[0].transform(post.threshold(0.5)).keep(["dog"])
         self.assertEqual(filtered.labels, ["dog"])
@@ -390,7 +390,7 @@ class TestOutputHooksAndScoreless(unittest.TestCase):
             self.assertEqual([len(f) for f in actual], [2, 0, 1])
             for a, b in zip(actual, expected):
                 for key in ("boxes", "scores", "labels", "class_ids", "uids", "frame_index", "image_size"):
-                    self.assertEqual(getattr(a, key), getattr(b, key))
+                    np.testing.assert_array_equal(getattr(a, key), getattr(b, key))
 
     def test_yolo_batch_preserves_validation_and_custom_formats(self):
         import torch
