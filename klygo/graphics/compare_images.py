@@ -93,7 +93,7 @@ def compare(
     validators.validate_type(overwrite, bool, "overwrite")
     panels = []
     for detection in (first, second):
-        panel = detection.image.convert("RGB")
+        panel = media.to_pil(detection.image).convert("RGB")
         if panel.size != detection.image_size:
             raise ValueError("each detection image_size must match its source image")
         panels.append(_draw(panel, detection, show_labels=show_labels, show_scores=show_scores))

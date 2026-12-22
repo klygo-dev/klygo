@@ -11,7 +11,7 @@ import time
 import cv2
 import numpy as np
 import torch
-from klygo import models
+from klygo import media, models
 from ultralytics import YOLO
 
 
@@ -68,7 +68,8 @@ def main():
                 target = str(Path(tmp) / "rendered.mp4")
                 torch.cuda.synchronize()
                 start = time.perf_counter()
-                outputs = detector.predict(paths, native=mode == "native", packed=mode == "packed",
+                sources = [media.LazyImage(path) for path in paths]
+                outputs = detector.predict(sources, native=mode == "native", packed=mode == "packed",
                                            stream=mode != "packed", batch=batch, workers=4,
                                            prefetch=2, verbose=False)
                 count = 0

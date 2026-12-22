@@ -97,7 +97,7 @@ class TestMediaInferenceRefactor(unittest.TestCase):
             self.assertEqual(results[0].processed_size, (120, 70))
             self.assertEqual(results[0].original_size, (320, 180))
             self.assertEqual(results[0].image_size, (120, 70))
-            np.testing.assert_allclose(results[0].boxes[0], [50, 50, 150, 150])
+            np.testing.assert_allclose(results[0].xyxy[0], [50, 50, 150, 150])
 
             # Selective restore on frame index 2 (empty box) and frame 0
             results[2].restore()
@@ -109,7 +109,7 @@ class TestMediaInferenceRefactor(unittest.TestCase):
             self.assertTrue(results[0].is_restored)
             self.assertEqual(results[0].image_size, (320, 180))
             # Inverse crop (+20, +10) -> [70, 60, 170, 160]; inverse resize (/0.5) -> [140, 120, 340, 320]
-            np.testing.assert_allclose(results[0].boxes[0], [140, 120, 340, 320])
+            np.testing.assert_allclose(results[0].xyxy[0], [140, 120, 340, 320])
             self.assertTrue(len(results[0].trace) == 2)
 
             # Restore remaining frames; second restore is idempotent
@@ -174,7 +174,7 @@ class TestMediaInferenceRefactor(unittest.TestCase):
             self.assertFalse(res[0].is_restored)
             res[0].restore()
             self.assertTrue(res[0].is_restored)
-            self.assertEqual(res[0].image.getpixel((0, 0)), (240, 20, 5))
+            np.testing.assert_array_equal(res[0].image[0, 0], [5, 20, 240])
 
     def test_packed_restore_idempotent_and_isolates_neighbors(self):
         video = self._make_video(frames_count=6, size=(64, 48))

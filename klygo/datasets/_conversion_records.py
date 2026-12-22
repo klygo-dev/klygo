@@ -51,7 +51,7 @@ def payload(sample):
 def validate(sample, names):
     data = payload(sample)
     with Image.open(io.BytesIO(data)) as image:
-        image.to_array()
+        image.load()
         size = image.size
     if size != (sample["width"], sample["height"]):
         raise ValueError(f"Declared dimensions differ from encoded image: {sample['file']}")

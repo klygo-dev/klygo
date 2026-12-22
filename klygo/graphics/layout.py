@@ -110,7 +110,7 @@ def _to_pil(source: Any) -> Image.Image:
     if isinstance(source, (str, PathLike)):
         return media.load(files.path(source), verbose=False)[0].to_pil(cache=False).convert("RGB")
     if isinstance(source, outputs.Detection):
-        return _draw(source.image, source).convert("RGB")
+        return _draw(media.to_pil(source.image), source).convert("RGB")
     if isinstance(source, Figure):
         buf = io.BytesIO()
         source.savefig(buf, format="png", bbox_inches="tight", dpi=150)

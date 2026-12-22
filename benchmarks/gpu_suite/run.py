@@ -184,8 +184,8 @@ def execution_state(detector, key):
 def canonical(item):
     """Project evaluation-only Detection copies after all timed execution."""
     return {
-        "boxes": np.asarray(item.boxes).reshape(-1, 4).tolist(),
-        "scores": [1.0 if score is None else score for score in item.scores],
+        "boxes": item.xyxy.tolist(),
+        "scores": [1.0 if score is None else float(score) for score in item.scores],
         "labels": list(item.labels),
         "frame_index": item.frame_index,
         "source_id": str(item.source_id),
