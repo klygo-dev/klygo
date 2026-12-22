@@ -27,6 +27,8 @@ from klygo.models.detection.hooks import ClassPrompt, UltralyticsDetectionOutput
 class YOLODetect(Detector):
     """Run a fixed-vocabulary Ultralytics YOLO detector."""
 
+    _direct_output_hook = UltralyticsDetectionOutput
+
     def __init__(self, metadata: Dict[str, Any], **kwargs) -> None:
         super().__init__(metadata=metadata, **kwargs)
 

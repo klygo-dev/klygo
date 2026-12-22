@@ -22,6 +22,8 @@ from klygo.models.detection.hooks import TextPrompt, UltralyticsDetectionOutput
 class YOLOWorldDetect(Detector):
     """Run an Ultralytics YOLO-World model with prompt-defined classes."""
 
+    _direct_output_hook = UltralyticsDetectionOutput
+
     def __init__(self, metadata: Dict[str, Any], **kwargs) -> None:
         super().__init__(metadata=metadata, **kwargs)
 

@@ -993,8 +993,20 @@ class Detector(BaseModel):
                 images=prepared, prompt=batch_prompt, native=True
             )
             return self._split_native_batch(payload, len(images))
-        output = self.forward(images=prepared, prompt=batch_prompt)
-        raw = output if type(output) is list else list(output)
+        hook_type = type(self).__dict__.get("_direct_output_hook")
+        token = None
+        if (hook_type is not None and type(self.output_hook) is hook_type
+                and batch_records is not None and len(batch_records) == len(images)):
+            from ._hooks_outputs import _yolo_batch
+            lazy = _runtime_modules()[1].LazyImage
+            if all(isinstance(src, lazy) for src in images):
+                token = _yolo_batch.set((self.output_hook, prepared, (images, batch_records)))
+        try:
+            output = self.forward(images=prepared, prompt=batch_prompt)
+            raw = output if type(output) is list else list(output)
+        finally:
+            if token is not None:
+                _yolo_batch.reset(token)
         elapsed = (time.perf_counter() - start) * 1000 / max(1, len(images))
         if len(raw) != len(images):
             raise ValueError(

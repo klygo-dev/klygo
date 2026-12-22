@@ -72,6 +72,8 @@ def _images(images, *, target_color: str = "RGB"):
         else:
             if image.dtype not in (np.uint8, np.float32):
                 raise TypeError("Image input arrays must be uint8 or float32")
+            if not image.size:
+                raise ValueError("Image inputs must be nonempty")
             if image.ndim == 2 or (image.ndim == 3 and image.shape[-1] == 1):
                 gray = image if image.ndim == 2 else image[..., 0]
                 image = np.repeat(gray[..., None], 3, axis=-1)
@@ -93,7 +95,7 @@ def _images(images, *, target_color: str = "RGB"):
                 if target == "BGR":
                     image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
                 else:
-                    image = image[..., :3]
+                    image = np.ascontiguousarray(image[..., :3])
             else:
                 raise ValueError(
                     "Native image inputs must use BGR/BGRA, RGB/RGBA, or GRAY"

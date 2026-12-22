@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, Optional
 
@@ -543,7 +544,12 @@ class LocateAnythingDetectionOutput(ScorelessDetectionOutput):
         return results
 
 
-def _packed_yolo_frames(images, predictions, names, metadata):
+# A synchronous built-in wrapper returns the hook result unchanged. Never
+# expose media bindings to standalone hooks or unrelated nested calls.
+_yolo_batch = ContextVar("_yolo_batch", default=None)
+
+
+def _packed_yolo_frames(images, predictions, names, metadata, binding=None):
     """Build managed frames from a homogeneous batch of six-column YOLO results.
 
     Return None for custom containers or vocabularies that need generic label
@@ -609,13 +615,19 @@ def _packed_yolo_frames(images, predictions, names, metadata):
                 return None
             labels.append(label)
         index = getattr(image, "frame_index", None)
+        size = None
+        if binding is not None:
+            source, record = binding[0][position], binding[1][position]
+            if record.processed_pixels is None and not record.trace:
+                image, size = source, record.processed_size
+                index = record.position if record.frame_index is None else record.frame_index
         # Each frame owns its arrays so keeping one result cannot pin the batch.
         frame = Detection._from_arrays(
             rows[start:stop, :4].astype(np.float64, copy=True),
             scores[start:stop].astype(np.float64, copy=True),
             ids if len(chunks) == 1 else cids.copy(),
             np.arange(len(chunk), dtype=np.int64), labels, next_uid=len(chunk),
-            source=image, frame_index=position if index is None else index,
+            source=image, image_size=size, frame_index=position if index is None else index,
             metadata=metadata, registry=registry, label_ids=reverse,
         )
         frame._fresh_output = True
@@ -654,7 +666,14 @@ class UltralyticsDetectionOutput(BaseOutputHook):
         if images is None:
             raise ValueError("Pass the source images alongside Ultralytics results")
         if type(self) is UltralyticsDetectionOutput and "format" not in vars(self):
-            frames = _packed_yolo_frames(_normalize_output_images(images), predictions, names, metadata)
+            binding = None
+            context = _yolo_batch.get()
+            if context is not None and context[0] is self and context[1] is images:
+                binding = context[2]
+                _yolo_batch.set(None)
+            frames = _packed_yolo_frames(
+                _normalize_output_images(images), predictions, names, metadata, binding
+            )
             if frames is not None:
                 return frames
         return super().__call__(

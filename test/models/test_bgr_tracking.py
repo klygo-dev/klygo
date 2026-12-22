@@ -9,6 +9,50 @@ from klygo.models.detection.results import Box, Detection, Detections
 
 
 class FrameTests(unittest.TestCase):
+    def test_processor_color_stride_and_alpha(self):
+        from klygo.models.detection._hooks_inputs import _images
+        from klygo.media._pixels import _tag
+        rgb = np.array([[[255, 0, 0, 100], [0, 0, 255, 200]]], np.uint8)
+        rgba = _tag(rgb[:, ::-1], "RGBA")
+        for target, pixel in (("RGB", [0, 0, 255]), ("BGR", [255, 0, 0])):
+            result, = _images([rgba], target_color=target)
+            self.assertTrue(result.flags.c_contiguous)
+            np.testing.assert_array_equal(result[0, 0], pixel)
+        with self.assertRaises(ValueError):
+            _images([np.zeros((0, 1), np.uint8)])
+
+    def test_direct_yolo_source_scope(self):
+        from types import SimpleNamespace
+        from klygo.models.detection._hooks_outputs import UltralyticsDetectionOutput, _yolo_batch
+        from test.models.test_prediction_session import SessionDetector
+
+        class Direct(SessionDetector):
+            _direct_output_hook = UltralyticsDetectionOutput
+
+            def forward(self, images, prompt=None, native=False):
+                if self.fail:
+                    raise ValueError("probe failure")
+                boxes = SimpleNamespace(data=np.array([[0, 0, 2, 2, .75, 0]], np.float32))
+                results = [SimpleNamespace(boxes=boxes, names=self.names) for _ in images]
+                frames = self.output_hook(images, results, names=self.names)
+                self.bound = [frame._source for frame in frames]
+                return frames
+
+        detector = Direct()
+        detector.names = {0: "bus"}
+        detector.output_hook = UltralyticsDetectionOutput()
+        images = [np.zeros((4, 6, 3), np.uint8)] * 2
+        frames = detector.predict(images, batch=2, verbose=False)
+        for index, frame in enumerate(frames):
+            self.assertIs(frame._source, detector.bound[index])
+            self.assertEqual(frame.image_size, (6, 4))
+            self.assertEqual(frame.frame_index, index)
+        self.assertIsNone(_yolo_batch.get())
+        detector.fail = True
+        with self.assertRaisesRegex(ValueError, "probe failure"):
+            detector.predict(images, verbose=False)
+        self.assertIsNone(_yolo_batch.get())
+
     def test_packed_yolo_final_cast_and_ownership(self):
         import torch
         from types import SimpleNamespace
