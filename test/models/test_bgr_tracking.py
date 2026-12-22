@@ -9,6 +9,27 @@ from klygo.models.detection.results import Box, Detection, Detections
 
 
 class FrameTests(unittest.TestCase):
+    def test_packed_yolo_final_cast_and_ownership(self):
+        import torch
+        from types import SimpleNamespace
+        from klygo.models.detection.hooks import UltralyticsDetectionOutput
+        hook = UltralyticsDetectionOutput()
+        image = np.zeros((12, 12, 3), np.uint8)
+        names = {1: "cat"}
+        for dtype in (np.float16, np.float32, np.float64):
+            for convert in (np.asarray, torch.as_tensor):
+                rows = convert(np.array([[1, 2, 7, 8, .75, 1]], dtype))
+                result = SimpleNamespace(boxes=SimpleNamespace(data=rows), names=names)
+                frame, = hook([image], [result], names=names)
+                rows[0, 0] = 10
+                self.assertEqual(frame.xyxy.dtype, np.float64)
+                self.assertEqual(frame.scores.dtype, np.float64)
+                np.testing.assert_array_equal(frame.boxes, [[1, 2, 7, 8, .75, 1]])
+                rows[0, 0] = 1
+                rows[0, 5] = 1.5
+                with self.assertRaisesRegex(ValueError, "integers"):
+                    hook([image], [result], names=names)
+
     def test_benchmark_targets_round_trip_as_json(self):
         import json
         from klygo.models._benchmark_data import _encode_targets, _labeled

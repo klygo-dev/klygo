@@ -563,7 +563,7 @@ def _packed_yolo_frames(images, predictions, names, metadata):
 
     first = chunks[0]
     if isinstance(first, np.ndarray) and all(isinstance(x, np.ndarray) for x in chunks):
-        rows = (np.asarray(first, dtype=np.float64) if len(chunks) == 1
+        rows = (np.asarray(first) if len(chunks) == 1 and first.dtype.kind == "f" and first.itemsize <= 8
                 else np.concatenate(chunks, axis=0, dtype=np.float64))
     elif type(first).__module__ == "torch":
         import torch
@@ -573,7 +573,9 @@ def _packed_yolo_frames(images, predictions, names, metadata):
             return None
         # A single host transfer avoids one CUDA synchronization per image.
         packed = torch.cat(chunks) if len(chunks) > 1 else first
-        rows = to_numpy(packed, dtype=np.float64)
+        rows = to_numpy(packed)
+        if rows.dtype.kind != "f":
+            rows = rows.astype(np.float64, copy=False)
     else:
         return None
 
@@ -587,7 +589,13 @@ def _packed_yolo_frames(images, predictions, names, metadata):
     scores = rows[:, 4]
     if not ((scores >= 0) & (scores <= 1)).all():
         raise ValueError("score must be a finite number between 0 and 1")
-    ids = rows[:, 5].astype(np.int32)
+    raw_ids = rows[:, 5]
+    if raw_ids.size and (not np.isfinite(raw_ids).all() or float(raw_ids.min()) < 0
+                         or float(raw_ids.max()) >= 2147483648):
+        raise ValueError("class IDs must be finite non-negative int32 values")
+    ids = raw_ids.astype(np.int32)
+    if not (raw_ids == ids).all():
+        raise ValueError("class IDs must be integers")
     frames = []
     start = 0
     for position, (image, result, chunk) in enumerate(zip(images, predictions, chunks)):
@@ -603,7 +611,8 @@ def _packed_yolo_frames(images, predictions, names, metadata):
         index = getattr(image, "frame_index", None)
         # Each frame owns its arrays so keeping one result cannot pin the batch.
         frame = Detection._from_arrays(
-            rows[start:stop, :4].copy(), scores[start:stop].copy(),
+            rows[start:stop, :4].astype(np.float64, copy=True),
+            scores[start:stop].astype(np.float64, copy=True),
             ids if len(chunks) == 1 else cids.copy(),
             np.arange(len(chunk), dtype=np.int64), labels, next_uid=len(chunk),
             source=image, frame_index=position if index is None else index,
