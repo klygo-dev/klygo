@@ -115,6 +115,7 @@ def main():
         gaps = np.diff([start, *times]) * 1000
         return rows, dict(fps=len(times)/elapsed, n=len(times), seconds=elapsed,
                           batch_hist=dict(hist), first_host_ms=gaps[0],
+                          host_gap_p50_ms=float(np.median(gaps)),
                           host_gap_p95_p99_ms=np.percentile(gaps, [95, 99]).tolist(),
                           allocated=torch.cuda.max_memory_allocated(),
                           reserved=torch.cuda.max_memory_reserved())
