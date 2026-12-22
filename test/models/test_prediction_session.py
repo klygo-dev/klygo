@@ -43,6 +43,27 @@ class FixedVocabularyDetector(models.Detector):
 
 
 class TestPredictionSession(unittest.TestCase):
+    def test_generated_labels_are_local_to_each_prediction(self):
+        class Generated(SessionDetector):
+            def _session_prompt(self, prompt):
+                return {2: "person", 9: "car"}
+
+            def forward(self, images, prompt=None, native=False):
+                return [{"boxes": [[1, 1, 4, 4]] * len(labels), "labels": labels,
+                         "class_ids": [dict(car=9, cat=1, dog=3)[s] for s in labels]}
+                        for labels in (next(self.labels) for _ in images)]
+
+        detector = Generated()
+        for stream in (False, True):
+            for batch in (1, 2, 3):
+                detector.labels = iter([["car", "cat", "car"], [], ["cat", "dog"]])
+                frames = list(detector.predict(self.images, stream=stream, batch=batch, verbose=False))
+                self.assertEqual([list(f.class_ids) for f in frames], [[9, 10, 9], [], [10, 11]])
+                detector.labels = iter([["dog"]])
+                frame, = detector.predict(self.images[:1], stream=stream, verbose=False)
+                self.assertEqual(list(frame.class_ids), [10])
+                self.assertEqual(frames[-1].names, {10: "cat", 11: "dog"})
+
     def setUp(self):
         self.images = [Image.new("RGB", (12, 8)) for _ in range(3)]
 

@@ -11,6 +11,7 @@ import statistics
 import time
 from contextlib import contextmanager
 from copy import copy
+from itertools import count
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
 import PIL.Image
@@ -299,6 +300,7 @@ class Detector(BaseModel):
         try:
             with self._use_metadata(metadata):
                 names = self._session_prompt(prompts)
+            generated_index = None if native else self._generated_index(names)
             if not effective_stream:
                 frames: List[Any] = []
                 prediction_snapshot = self._config_snapshot(metadata, prompts)
@@ -339,6 +341,7 @@ class Detector(BaseModel):
                             vocabulary=names,
                             native=native,
                             annotation_base=annotation_base,
+                            generated_index=generated_index,
                         )
                         frames.extend(output)
                         progress.update(len(item))
@@ -419,6 +422,7 @@ class Detector(BaseModel):
                             vocabulary=names,
                             native=native,
                             annotation_base=stream_annotation_base,
+                            generated_index=generated_index,
                         )
                         yield from out_items
             except Exception:
@@ -954,6 +958,7 @@ class Detector(BaseModel):
         vocabulary: Optional[Dict[int, str]] = None,
         native: bool = False,
         annotation_base: Optional[tuple[Dict[str, Any], Any, Dict[str, Any]]] = None,
+        generated_index=_UNSET,
     ) -> Any:
         if vocabulary is None:
             vocabulary = self._session_prompt(prompt)
@@ -1008,7 +1013,7 @@ class Detector(BaseModel):
                 fps_val,
                 record=record,
             )
-            self._bind_vocabulary(frame, names)
+            self._bind_vocabulary(frame, names, generated_index)
             self._annotate_frame(frame, metadata, prompt, pred_snapshot, annotation_base)
             frames.append(frame)
         return frames
@@ -1279,26 +1284,34 @@ class Detector(BaseModel):
         names, _ = hook.prepare(prompt, names=defaults)
         return names
 
-    def _bind_vocabulary(self, frame: Detection, names: Dict[int, str]) -> None:
-        """Validate declared IDs or allocate generated labels in logical input order."""
+    def _generated_index(self, names):
+        """Keep the reverse lookup and sparse ID allocator local to one prediction."""
         hook = getattr(self, "prompt_hook", None)
         generated = (hook is None and not self.names) or not getattr(
             hook, "class_labels", True
         )
+        if generated:
+            return {label: cid for cid, label in names.items()}, count(max(names, default=-1) + 1)
+        return None
+
+    def _bind_vocabulary(self, frame: Detection, names: Dict[int, str], generated_index=_UNSET) -> None:
+        """Validate declared IDs or allocate generated labels in logical input order."""
         if not frame._labels:
             frame._registry = {}
             frame._label_ids = {}
             frame._boxes_cache = None
             return
-        ids = {label: cid for cid, label in names.items()} if generated else {}
+        if generated_index is _UNSET:
+            generated_index = self._generated_index(names)
         labels = frame._labels
         stored = frame._class_ids.tolist()
         class_ids = []
         for cid, label in zip(stored, labels):
             cid = frame._label_ids.get(label, cid)
-            if generated:
+            if generated_index is not None:
+                ids, next_id = generated_index
                 if label not in ids:
-                    cid = max(names, default=-1) + 1
+                    cid = next(next_id)
                     names[cid] = label
                     ids[label] = cid
                 cid = ids[label]
