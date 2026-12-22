@@ -46,16 +46,42 @@ def run(args, record):
     kwargs = {"device": "cuda:0"}
     if args.case in (2, 4, 17, 18, 19):
         kwargs["dtype"] = "float16"
+    if args.case == 5 and args.allow_nvidia_code:
+        kwargs["model_trust_remote_code"] = True
     record.update(options=kwargs, prompt=prompt)
     record["stage"] = "load"
     save(args.output, record)
     model = models.load(name, **kwargs)
     record["wrapper"] = type(model).__name__
-    param = next(model.model.parameters(), None) if hasattr(model.model, "parameters") else None
+    backend = model.model
+    param = None
+    # RF-DETR may expose the actual module through two nested facades.
+    for _ in range(3):
+        parameters = getattr(backend, "parameters", None)
+        if callable(parameters):
+            param = next(iter(parameters()), None)
+            if param is not None:
+                break
+        backend = getattr(backend, "model", None)
+        if backend is None:
+            break
     if param is not None:
-        record.update(actual_device=str(param.device), actual_dtype=str(param.dtype))
-        if not param.is_cuda:
+        record.update(actual_device=str(getattr(param, "device", None) or param.place),
+                      actual_dtype=str(param.dtype))
+        on_gpu = getattr(param, "is_cuda", None)
+        if on_gpu is None:
+            on_gpu = param.place.is_gpu_place()
+        if not on_gpu:
             raise RuntimeError("model parameters on CPU")
+    elif hasattr(model.model, "variables"):
+        variable = next(iter(model.model.variables), None)
+        if variable is not None:
+            value = getattr(variable, "value", variable)
+            device = getattr(value, "device", None) or getattr(variable, "device", None)
+            if device:
+                record.update(actual_device=str(device), actual_dtype=str(variable.dtype))
+                if "cpu" in str(device).lower():
+                    raise RuntimeError("first model variable on CPU")
     image = cv2.imread(str(args.image))
     if image is None:
         raise ValueError("unreadable input")
@@ -130,7 +156,11 @@ def main():
     parser.add_argument("--frames", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--batches", type=int, nargs="+", default=[1, 4])
+    parser.add_argument("--allow-nvidia-code", action="store_true",
+                        help="Allow the pinned NVIDIA LocateAnything implementation for case 5 only")
     args = parser.parse_args()
+    if args.allow_nvidia_code and args.case != 5:
+        parser.error("--allow-nvidia-code requires --case 5")
     if min(args.batches) < 1 or len(set(args.batches)) != len(args.batches):
         parser.error("batches must be distinct positive integers")
     if args.frames < 2 or args.frames % 2 or args.repeats < 1:
