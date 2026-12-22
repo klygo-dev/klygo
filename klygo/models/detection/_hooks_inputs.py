@@ -159,11 +159,10 @@ class TorchImageInput:
         with torch.inference_mode():
             yield
 
-    def __call__(self, images, *, model):
+    def _stack(self, images, device):
         import torch
 
-        device, dtype = _torch_model_device_dtype(model)
-        tensors = [self.processor(image) for image in _images(images)]
+        tensors = [self.processor(image) for image in images]
         first = tensors[0]
         # Stack directly into the transfer buffer, avoiding a second CPU batch copy.
         if device.type == "cuda" and all(
@@ -172,9 +171,14 @@ class TorchImageInput:
         ):
             out = torch.empty((len(tensors), *first.shape), dtype=first.dtype,
                               device="cpu", pin_memory=True)
-            batch = torch.stack(tensors, out=out)
-        else:
-            batch = torch.stack(tensors)
+            return torch.stack(tensors, out=out)
+        return torch.stack(tensors)
+
+    def __call__(self, images, *, model):
+        import torch
+
+        device, dtype = _torch_model_device_dtype(model)
+        batch = self._stack(_images(images), device)
         if batch.ndim != 4 or batch.shape[1] != 3 or min(batch.shape) <= 0:
             raise ValueError("TorchImageInput processor must return three-channel CHW tensors")
         is_cuda = device.type == "cuda"

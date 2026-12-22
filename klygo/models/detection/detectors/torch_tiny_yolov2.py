@@ -2,6 +2,8 @@
 
 from typing import Any
 
+import numpy as np
+
 try:
     import torch
     from torch import nn
@@ -121,6 +123,31 @@ class TinyYOLOV2(nn.Module):
         )
 
 
+class _TinyTorchImageInput(TorchImageInput):
+    """Batch the built-in RGB resize without changing torchvision's CPU rounding."""
+
+    def __init__(self, size):
+        self._pipeline = transforms.Compose([
+            transforms.ToImage(),
+            transforms.Resize((size, size), antialias=False),
+            transforms.ToDtype(torch.float32, scale=True),
+        ])
+        super().__init__(processor=self._pipeline)
+
+    def _stack(self, images, device):
+        if self.processor is not self._pipeline or not all(
+            isinstance(x, np.ndarray) and x.dtype == np.uint8 and x.shape == images[0].shape
+            for x in images
+        ):
+            return super()._stack(images, device)
+
+        # Keep the channels-last strides during resize. Transfer bytes, then
+        # apply the original float32 scaling before the model dtype conversion.
+        _, resize, scale = self._pipeline.transforms
+        batch = torch.from_numpy(np.stack(images)).permute(0, 3, 1, 2)
+        return scale(resize(batch).to(device)).contiguous()
+
+
 class TorchTinyYOLOV2Detect(Detector):
     """Build native Tiny YOLOv2; optional checkpoints carry state_dict and names.
 
@@ -166,15 +193,7 @@ class TorchTinyYOLOV2Detect(Detector):
             ),
         ).eval()
 
-        processor = transforms.Compose(
-            [
-                transforms.ToImage(),
-                transforms.Resize((size, size), antialias=False),
-                transforms.ToDtype(torch.float32, scale=True),
-            ]
-        )
-
-        self.input_hook = TorchImageInput(processor=processor)
+        self.input_hook = _TinyTorchImageInput(size)
         self.prompt_hook = ClassPrompt()
         self.output_hook = DenseDetectionOutput()
 
