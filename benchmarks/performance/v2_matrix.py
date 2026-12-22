@@ -47,6 +47,8 @@ def run(args, record):
     if args.case in (2, 4, 17, 18, 19):
         kwargs["dtype"] = "float16"
     record.update(options=kwargs, prompt=prompt)
+    record["stage"] = "load"
+    save(args.output, record)
     model = models.load(name, **kwargs)
     record["wrapper"] = type(model).__name__
     param = next(model.model.parameters(), None) if hasattr(model.model, "parameters") else None
@@ -97,20 +99,27 @@ def run(args, record):
         return rows, dict(mode=mode, batch=batch, frames=count, forward=len(calls),
                           seconds=seconds, fps=count / seconds)
 
-    for batch in (1, 4):
+    for batch in args.batches:
+        record["stage"] = f"native B{batch}"
+        save(args.output, record)
         consume("native", batch)
+        record["stage"] = f"managed B{batch}"
+        save(args.output, record)
         baseline, _ = consume("managed", batch, True)
+        record["stage"] = f"packed B{batch}"
+        save(args.output, record)
         packed, _ = consume("packed", batch, True)
         for x, y in zip(baseline, packed, strict=True):
             np.testing.assert_allclose(x, y, atol=1e-4, rtol=0)
         record.setdefault("packed_parity", []).append(batch)
+        record["stage"] = f"timed B{batch}"
         modes = ("native", "managed", "full", "packed")
         for rep in range(args.repeats):
             for mode in modes if rep % 2 == 0 else reversed(modes):
                 _, sample = consume(mode, batch)
                 record["samples"].append(dict(rep=rep, **sample))
                 save(args.output, record)
-    record["status"] = "measured"
+    record.update(status="measured", stage="complete")
 
 
 def main():
@@ -120,7 +129,10 @@ def main():
     parser.add_argument("--case", type=int, choices=range(1, 20))
     parser.add_argument("--frames", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--batches", type=int, nargs="+", default=[1, 4])
     args = parser.parse_args()
+    if min(args.batches) < 1 or len(set(args.batches)) != len(args.batches):
+        parser.error("batches must be distinct positive integers")
     if args.frames < 2 or args.frames % 2 or args.repeats < 1:
         parser.error("use an even positive image count and positive repeats")
     if args.case is None:
@@ -131,6 +143,11 @@ def main():
                                env=dict(os.environ, KERAS_BACKEND="torch", YOLO_AUTOINSTALL="false"),
                                timeout=240, check=True)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                path = args.output / f"{case}.json"
+                if isinstance(exc, subprocess.TimeoutExpired) and path.exists():
+                    record = json.loads(path.read_text())
+                    record.update(status="timeout", error="240 second process limit")
+                    save(args.output, record)
                 print(case, type(exc).__name__, flush=True)
         return
     args.output.mkdir(parents=True, exist_ok=True)

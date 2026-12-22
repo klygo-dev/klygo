@@ -63,7 +63,7 @@ _ALL_OUTCOMES = {
 
 
 def _case_label(subject):
-    match = re.fullmatch(r"modes/(managed|native|hybrid|raw)/s([01])p([01])", subject)
+    match = re.fullmatch(r"modes/(managed|native)/s([01])p([01])", subject)
     if match:
         return f"{match[1].capitalize()} | S{match[2]} P{match[3]}"
     return subject

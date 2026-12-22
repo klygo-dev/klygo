@@ -288,7 +288,22 @@ class Detector(BaseModel):
         from klygo import media
 
         owned_source = not isinstance(source, media.MediaFrames)
-        if owned_source:
+        # Plain OpenCV buffers need neither decoder workers nor a reader queue.
+        # Only Native can omit source proxies. Managed retains stable identity,
+        # frame numbers and the original pixels for restore and export.
+        ram = False
+        if (type(source) in (list, tuple) and source and input_cfg["color"] == "bgr"
+                and (stream is _UNSET or type(stream) is bool)
+                and all(v is _UNSET for k, v in source_supplied.items() if k != "stream")):
+            np = _runtime_modules()[0]
+            ram = all(type(a) is np.ndarray and a.dtype == np.uint8 and a.ndim == 3
+                      and a.shape[2] == 3 and a.shape[0] and a.shape[1]
+                      and a.flags.c_contiguous for a in source)
+            if ram:
+                workers = prefetch = 0
+        if native and ram:
+            images = tuple(source)
+        elif owned_source:
             images = media.load(source, **execution["source_kwargs"])
         else:
             images = source
@@ -1027,15 +1042,25 @@ class Detector(BaseModel):
         )
         records = batch_records if batch_records is not None else [None] * len(images)
         for index, (result, image, record) in enumerate(zip(raw, images, records)):
-            validators.validate_type(result, (dict, Detection), "forward result")
-            frame = self._pack_detection(
-                result,
-                image,
-                offset + index * frame_step,
-                lat_ms,
-                fps_val,
-                record=record,
-            )
+            # The direct YOLO hook already bound this exact source and record.
+            # Never reuse a transformed frame or an externally owned result.
+            if (token is not None and type(result) is Detection and result._fresh_output
+                    and result._owner is None and result._source is image
+                    and record.processed_pixels is None and not record.trace
+                    and not result._restore_trace and not image._preprocessing_ops
+                    and result.frame_index == (record.position if record.frame_index is None
+                                               else record.frame_index)
+                    and result.image_size == record.processed_size
+                    and result._original_size == record.original_size
+                    and result.source_path == (str(image.path) if image.path else image.url or None)):
+                frame = result
+                frame._fresh_output = False
+                frame.metadata["speed"] = {"inference": lat_ms, "fps": fps_val}
+            else:
+                validators.validate_type(result, (dict, Detection), "forward result")
+                frame = self._pack_detection(
+                    result, image, offset + index * frame_step, lat_ms, fps_val, record=record,
+                )
             self._bind_vocabulary(frame, names, generated_index)
             self._annotate_frame(frame, metadata, prompt, pred_snapshot, annotation_base)
             frames.append(frame)

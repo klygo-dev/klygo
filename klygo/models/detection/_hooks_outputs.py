@@ -609,7 +609,7 @@ def _packed_yolo_frames(images, predictions, names, metadata, binding=None):
         for x1, y1, x2, y2, _, _ in values:
             if not (-math.inf < x1 < x2 < math.inf and -math.inf < y1 < y2 < math.inf):
                 return None
-        for *_, score, cid in values:
+        for _, _, _, _, score, cid in values:
             if not 0 <= score <= 1:
                 raise ValueError("score must be a finite number between 0 and 1")
             if not 0 <= cid < 2147483648 or cid != int(cid):
@@ -645,6 +645,20 @@ def _packed_yolo_frames(images, predictions, names, metadata, binding=None):
             if record.processed_pixels is None and not record.trace:
                 image, size = source, record.processed_size
                 index = record.position if record.frame_index is None else record.frame_index
+        # A video has one canonical source ID throughout this prediction.
+        # Keep just the last path, never a reference to the image or reader.
+        source_id = None
+        video_path = None
+        if (cache is not None and size is not None and image._is_video_frame
+                and image._capture_id is None and image.path is not None):
+            video_path = image.path
+            if video_path == cache.get("video_path"):
+                source_id = cache["video_id"]
+        # Only labels present in this frame can survive vocabulary binding.
+        # Retain the full mapping for standalone hooks and duplicate names.
+        local = None
+        if binding is not None and len(registry) == len(reverse):
+            local = dict(zip(cids.tolist(), labels))
         # Each frame owns its arrays so keeping one result cannot pin the batch.
         frame = Detection._from_arrays(
             rows[start:stop, :4].astype(np.float64, copy=True),
@@ -652,8 +666,12 @@ def _packed_yolo_frames(images, predictions, names, metadata, binding=None):
             ids if len(chunks) == 1 else cids.copy(),
             np.arange(len(chunk), dtype=np.int64), labels, next_uid=len(chunk),
             source=image, image_size=size, frame_index=position if index is None else index,
-            metadata=metadata, registry=registry, label_ids=reverse,
+            metadata=metadata, source_id=source_id,
+            registry=registry if local is None else local,
+            label_ids=reverse if local is None else None,
         )
+        if video_path is not None and source_id is None:
+            cache.update(video_path=video_path, video_id=frame.source_id)
         frame._fresh_output = True
         frames.append(frame)
         start = stop
