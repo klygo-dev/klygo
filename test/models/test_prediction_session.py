@@ -43,6 +43,28 @@ class FixedVocabularyDetector(models.Detector):
 
 
 class TestPredictionSession(unittest.TestCase):
+    def test_native_avoids_managed_snapshots_and_keeps_tail(self):
+        from unittest.mock import patch
+        for stream in (True, False):
+            detector = SessionDetector()
+            with patch.object(detector, "_config_snapshot", side_effect=AssertionError("snapshot")):
+                rows = list(detector.predict(self.images[:1] * 37, native=True,
+                                             batch=16, stream=stream, verbose=False))
+            self.assertEqual(len(rows), 37)
+            self.assertEqual(detector.events, ["infer"] * 3)
+
+    def test_nested_metadata_isolated_across_frames_and_sessions(self):
+        from unittest.mock import patch
+        detector = SessionDetector()
+        snapshot = {"nested": [{"names": ["cat"]}]}
+        with patch.object(detector, "_config_snapshot", return_value=snapshot):
+            for stream in (True, False):
+                a, b, c = detector.predict(self.images, batch=2, stream=stream, verbose=False)
+                a.metadata["predict_config"]["nested"][0]["names"].append("dog")
+                for frame in (b, c):
+                    self.assertEqual(frame.metadata["predict_config"], {"nested": [{"names": ["cat"]}]})
+                self.assertEqual(snapshot["nested"][0]["names"], ["cat"])
+
     def test_stream_video_pixels_survive_prefetch_and_close(self):
         import tempfile
         from pathlib import Path

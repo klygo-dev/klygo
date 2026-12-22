@@ -303,11 +303,9 @@ class Detector(BaseModel):
             generated_index = None if native else self._generated_index(names)
             if not effective_stream:
                 frames: List[Any] = []
-                prediction_snapshot = self._config_snapshot(metadata, prompts)
-                annotation_base = (
-                    _clone_flat(dict(metadata.get("post", {}))),
-                    _clone_flat(prompts),
-                    _clone_flat(prediction_snapshot),
+                prediction_snapshot = None if native else self._config_snapshot(metadata, prompts)
+                annotation_base = None if native else (
+                    metadata.get("post", {}), prompts, prediction_snapshot,
                 )
                 total_items = len(images) if hasattr(images, "__len__") and not getattr(images, "is_stream", False) else None
                 with (
@@ -379,11 +377,9 @@ class Detector(BaseModel):
         if not getattr(images, "is_stream", False) and total is None and hasattr(images, "__len__"):
             total = len(images)
 
-        prediction_snapshot = self._config_snapshot(metadata, prompts)
-        stream_annotation_base = (
-            _clone_flat(dict(metadata.get("post", {}))),
-            _clone_flat(prompts),
-            _clone_flat(prediction_snapshot),
+        prediction_snapshot = None if native else self._config_snapshot(metadata, prompts)
+        stream_annotation_base = None if native else (
+            metadata.get("post", {}), prompts, prediction_snapshot,
         )
         stream_metadata = None
         token = object()
@@ -997,7 +993,8 @@ class Detector(BaseModel):
                 images=prepared, prompt=batch_prompt, native=True
             )
             return self._split_native_batch(payload, len(images))
-        raw = list(self.forward(images=prepared, prompt=batch_prompt))
+        output = self.forward(images=prepared, prompt=batch_prompt)
+        raw = output if type(output) is list else list(output)
         elapsed = (time.perf_counter() - start) * 1000 / max(1, len(images))
         if len(raw) != len(images):
             raise ValueError(
@@ -1031,11 +1028,11 @@ class Detector(BaseModel):
     def _annotate_frame(self, frame, metadata, prompt, snapshot, annotation_base=None):
         if annotation_base is not None:
             post_base, prompt_base, snapshot_base = annotation_base
-            config = dict(post_base)
+            config = _clone_flat(post_base)
             if frame.metadata:
                 config.update(frame.metadata)
-            frame_prompt = list(prompt_base) if isinstance(prompt_base, list) else prompt_base
-            frame_snapshot = dict(snapshot_base) if isinstance(snapshot_base, dict) else snapshot_base
+            frame_prompt = _clone_flat(prompt_base)
+            frame_snapshot = _clone_flat(snapshot_base)
         else:
             config = _clone_flat(dict(metadata.get("post", {})))
             if frame.metadata:
@@ -1097,12 +1094,11 @@ class Detector(BaseModel):
         target_size = processed_size or getattr(display_source, "size", None)
 
         if isinstance(det, dict):
-            b_list, s_list = det.get("boxes", []), det.get(
-                "scores", [1.0] * len(det.get("boxes", []))
-            )
-            l_list, c_list = det.get("labels", ["object"] * len(b_list)), det.get(
-                "class_ids", range(len(b_list))
-            )
+            b_list = det.get("boxes", ())
+            n = len(b_list)
+            s_list = det["scores"] if "scores" in det else [1.0] * n
+            l_list = det["labels"] if "labels" in det else ["object"] * n
+            c_list = det["class_ids"] if "class_ids" in det else range(n)
             det = outputs.build_detections(
                 [display_source],
                 [
