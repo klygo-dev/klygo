@@ -424,6 +424,16 @@ class Detector(BaseModel):
                             annotation_base=stream_annotation_base,
                             generated_index=generated_index,
                         )
+                        # A prefetched video proxy is unloaded as the reader advances.
+                        # Keep the already decoded BGR buffer on a frame-local proxy.
+                        if not native and source_type == "video" and input_cfg["color"] == "bgr":
+                            for frame, src, pixels in zip(out_items, item.sources, item.data):
+                                if (frame._source is src and isinstance(src, media.LazyImage)
+                                        and src._is_video_frame and not src._instructions
+                                        and not src._preprocessing_ops):
+                                    display = media.LazyImage(src)
+                                    display._image = pixels
+                                    frame._source = display
                         yield from out_items
             except Exception:
                 self._predict_config = previous_config

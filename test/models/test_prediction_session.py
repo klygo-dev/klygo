@@ -43,6 +43,36 @@ class FixedVocabularyDetector(models.Detector):
 
 
 class TestPredictionSession(unittest.TestCase):
+    def test_stream_video_pixels_survive_prefetch_and_close(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        import cv2
+        import numpy as np
+        from klygo.media._lazy_media import VideoReader
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "clip.mp4")
+            writer = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"mp4v"), 10, (32, 24))
+            if not writer.isOpened():
+                self.skipTest("MP4 encoder unavailable")
+            try:
+                for i in range(7):
+                    writer.write(np.full((24, 32, 3), (i*25, 50, 200), np.uint8))
+            finally:
+                writer.release()
+            for batch in (1, 3):
+                stream = SessionDetector().predict(path, batch=batch, workers=2, prefetch=2,
+                                                   verbose=False, stream=True)
+                frames = list(stream)
+                self.assertEqual(len(frames), 7)
+                with patch.object(VideoReader, "read_frame", side_effect=AssertionError("redecode")):
+                    for i, frame in enumerate(frames):
+                        self.assertEqual(frame.frame_index, i)
+                        np.testing.assert_allclose(frame.image[0, 0], [i*25, 50, 200], atol=6)
+                    np.testing.assert_array_equal(frames[0].plot(), frames[0].image)
+
     def test_generated_labels_are_local_to_each_prediction(self):
         class Generated(SessionDetector):
             def _session_prompt(self, prompt):
