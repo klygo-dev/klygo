@@ -232,6 +232,7 @@ class DenseDetectionOutput(BaseOutputHook):
                         r["boxes"], r["scores"], r["class_ids"], np.arange(n, dtype=np.int64),
                         r["labels"], frame_index=i if index is None else index, source=image,
                         metadata=metadata, registry=registry, label_ids=reverse,
+                        coordinates_validated=True, next_uid=n,
                     )
                     frame._fresh_output = True
                     frames.append(frame)
@@ -255,7 +256,7 @@ class DenseDetectionOutput(BaseOutputHook):
         scores = dense[..., 4:]
         if not np.isfinite(dense).all() or (scores < 0).any() or (scores > 1).any():
             raise ValueError("Dense predictions require finite boxes and class scores in [0, 1]")
-        _, candidates, channels = dense.shape
+        _, _, channels = dense.shape
         num_classes = channels - 4
         ids = np.arange(num_classes, dtype=np.int32)
         mapping = _normalize_names(names) if names is not None and len(dense) else {}
@@ -270,11 +271,13 @@ class DenseDetectionOutput(BaseOutputHook):
                 boxes = boxes * [width, height, width, height]
             # Validate each candidate once, before expanding its class scores.
             boxes, values, _, _ = validate_boxes(boxes, sample[:, 4:])
+            class_ids = np.empty(len(boxes) * num_classes, dtype=np.int32)
+            class_ids.reshape(-1, num_classes)[:] = ids
             records.append({
                 "boxes": np.repeat(boxes, num_classes, axis=0),
                 "scores": values.flatten(),
                 "labels": labels * len(boxes),
-                "class_ids": np.tile(ids, len(boxes)),
+                "class_ids": class_ids,
             })
         return records
 

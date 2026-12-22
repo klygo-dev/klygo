@@ -368,6 +368,7 @@ class Detection:
         precision: Optional[int] = None,
         device: Optional[str] = None,
         restore_trace: Any = None,
+        coordinates_validated: bool = False,
     ) -> "Detection":
         instance = cls.__new__(cls)
         if isinstance(frame_index, bool) or not isinstance(frame_index, int):
@@ -416,7 +417,9 @@ class Detection:
         if class_ids.size and class_ids.dtype != np.int32 and int(class_ids.max()) > np.iinfo(np.int32).max:
             raise OverflowError("class IDs must fit in int32")
         float_limit = np.finfo({16: np.float16, 32: np.float32, 64: np.float64}[instance._precision]).max
-        if xyxy.size and bool(module.any(module.abs(xyxy) > float_limit)):
+        # A validated dense float64 array cannot overflow without a narrowing cast.
+        if (xyxy.size and not (coordinates_validated and xyxy.dtype == float_dtype)
+                and bool(module.any(module.abs(xyxy) > float_limit))):
             raise OverflowError(f"box coordinates must fit in float{instance._precision}")
         instance._xyxy = module.asarray(xyxy, dtype=float_dtype)
         instance._scores = module.asarray(scores, dtype=float_dtype)
@@ -540,7 +543,9 @@ class Detection:
         if (any(self._label_ids.get(label) != i or self._registry.get(i) != label
                 for i, label in enumerate(cycle))
                 or self._labels != cycle * (n // width)
-                or not (self._class_ids.reshape(-1, width) == np.arange(width, dtype=np.int32)).all()):
+                or self._class_ids.shape != (n,)
+                or self._class_ids[:width].tolist() != list(range(width))
+                or not np.array_equal(self._class_ids[width:], self._class_ids[:-width])):
             return None
         return cycle
 
@@ -1731,7 +1736,7 @@ class _PackedIdentities(Sequence[Identity]):
 class _PackedDetectionStore:
     """Store many frames in shared numeric arrays and create facades lazily."""
 
-    def __init__(self, frames: Sequence[Detection], owner: "Detections") -> None:
+    def __init__(self, frames: Sequence[Detection], owner: "Detections", cycles=None) -> None:
         module = _array_module(owner._device)
         lengths = [len(frame) for frame in frames]
         self.offsets = module.asarray(
@@ -1776,7 +1781,8 @@ class _PackedDetectionStore:
         self.metadata = metadata if any(value is not None for value in metadata) else None
         traces = [frame._restore_trace for frame in frames]
         self.restore_traces = traces if any(value is not None for value in traces) else None
-        cycles = [frame._dense_labels() for frame in frames]
+        if cycles is None:
+            cycles = [frame._dense_labels() for frame in frames]
         if cycles and cycles[0] is not None and all(c == cycles[0] for c in cycles):
             self.label_names = tuple(cycles[0])
             self.label_codes = self.class_ids.copy()
@@ -2073,19 +2079,22 @@ class Detections:
         if stream:
             self._total_frames = self.metadata.get("requested_total_frames")
         else:
-            self._commit(initial_frames or [], None)
+            # Reuse validated class runs only within this construction. Edits
+            # must always reconcile the current frame contents independently.
+            cycles = []
+            self._commit(initial_frames or [], None, cycles=cycles)
             self._total_frames = len(self)
             self._baseline_identities = tuple(frame.identity for frame in self._frames)
             self._baseline_set = set(self._baseline_identities)
             if packed:
-                self._pack_frames()
+                self._pack_frames(cycles)
 
-    def _pack_frames(self) -> None:
+    def _pack_frames(self, cycles=None) -> None:
         """Replace materialized frame objects with shared packed arrays."""
         if self._stream_mode or self._packed_store is not None:
             return
         frames = list(self._frames)
-        store = _PackedDetectionStore(frames, self)
+        store = _PackedDetectionStore(frames, self, cycles)
         for position, frame in enumerate(frames):
             frame.__dict__["_packed_position"] = position
             frame._owner = self
@@ -2141,7 +2150,7 @@ class Detections:
         self._label_ids[label] = found
         return found
 
-    def _reconcile(self, incoming: Detection, identity: Optional[Identity] = None) -> Detection:
+    def _reconcile(self, incoming: Detection, identity: Optional[Identity] = None, *, cycles=None) -> Detection:
         validators.validate_type(incoming, Detection, "frame")
         frame = incoming if incoming._owner in (None, self) else incoming._clone()
         if identity is not None and frame.identity != identity:
@@ -2159,6 +2168,7 @@ class Detections:
                 self._label_ids[label] = i
             self._next_class_id = max(self._next_class_id, len(cycle))
         elif n > 0:
+            cycle = None
             cids = frame._class_ids
             changed_cids = False
             new_cids = None
@@ -2190,11 +2200,13 @@ class Detections:
                     for i, b in enumerate(frame._boxes_cache):
                         if b is not None:
                             b._class_id = int(new_cids[i])
+        if cycles is not None:
+            cycles.append(cycle)
         frame._registry = self._registry
         frame._label_ids = self._label_ids
         return frame
 
-    def _prepare(self, frames: Iterable[Detection]) -> list[Detection]:
+    def _prepare(self, frames: Iterable[Detection], *, cycles=None) -> list[Detection]:
         frames = list(frames)
         if any(not isinstance(frame, Detection) for frame in frames):
             raise TypeError("every frame must be a Detection")
@@ -2206,7 +2218,7 @@ class Detections:
         result, identities = [], set()
         try:
             for incoming in frames:
-                frame = self._reconcile(incoming)
+                frame = self._reconcile(incoming, cycles=cycles)
                 if frame.identity in identities:
                     raise ValueError(f"duplicate frame identity: {frame.identity!r}")
                 identities.add(frame.identity)
@@ -2217,16 +2229,17 @@ class Detections:
             raise
         return result
 
-    def _synchronize_registry(self) -> None:
+    def _synchronize_registry(self, cycles=None) -> None:
         """Reconcile active labels after direct mutations on owned frames."""
         ordered: dict[Identity, set[str]] = {}
         uses: dict[str, int] = {}
         label_frames: dict[str, set[Identity]] = {}
         labels: list[str] = []
         seen: set[str] = set()
-        for frame in self._frames:
+        for index, frame in enumerate(self._frames):
             active: set[str] = set()
-            for label in frame._dense_labels() or frame._labels:
+            cycle = cycles[index] if cycles is not None else frame._dense_labels()
+            for label in cycle or frame._labels:
                 active.add(label)
                 if label not in seen:
                     seen.add(label)
@@ -2308,9 +2321,9 @@ class Detections:
     def _resolve_class_id(self, label: str, fallback: int) -> int:
         return self._label_ids.get(label, fallback)
 
-    def _commit(self, frames: Iterable[Detection], operation: Optional[str]) -> None:
+    def _commit(self, frames: Iterable[Detection], operation: Optional[str], *, cycles=None) -> None:
         self._materialize_packed()
-        prepared = self._prepare(frames)
+        prepared = self._prepare(frames, cycles=cycles)
         prepared_ids = {id(f) for f in prepared}
         for frame in self._frames:
             if id(frame) not in prepared_ids:
@@ -2321,7 +2334,7 @@ class Detections:
         self._identity_map = {f.identity: f for f in prepared}
         for frame in prepared:
             frame._owner = self
-        self._synchronize_registry()
+        self._synchronize_registry(cycles)
         self._edit_dirty.clear()
         if operation:
             self._record(operation, count=len(prepared))

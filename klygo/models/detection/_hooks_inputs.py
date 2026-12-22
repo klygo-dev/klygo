@@ -163,11 +163,22 @@ class TorchImageInput:
         import torch
 
         device, dtype = _torch_model_device_dtype(model)
-        batch = torch.stack([self.processor(image) for image in _images(images)])
+        tensors = [self.processor(image) for image in _images(images)]
+        first = tensors[0]
+        # Stack directly into the transfer buffer, avoiding a second CPU batch copy.
+        if device.type == "cuda" and all(
+            t.device.type == "cpu" and t.dtype == first.dtype and t.shape == first.shape
+            and t.layout == torch.strided and not t.requires_grad for t in tensors
+        ):
+            out = torch.empty((len(tensors), *first.shape), dtype=first.dtype,
+                              device="cpu", pin_memory=True)
+            batch = torch.stack(tensors, out=out)
+        else:
+            batch = torch.stack(tensors)
         if batch.ndim != 4 or batch.shape[1] != 3 or min(batch.shape) <= 0:
             raise ValueError("TorchImageInput processor must return three-channel CHW tensors")
         is_cuda = device.type == "cuda"
-        if is_cuda and batch.device.type == "cpu":
+        if is_cuda and batch.device.type == "cpu" and not batch.is_pinned():
             batch = batch.pin_memory()
         batch = batch.to(device=device, dtype=dtype, non_blocking=is_cuda)
         min_val, max_val = torch.aminmax(batch)
@@ -226,6 +237,15 @@ class KerasImageInput:
         import keras
 
         images = _images(images)
+        # One host transfer for a homogeneous RGB batch. Mixed sizes retain
+        # the native per-image resizing path below.
+        if (self.processor is not None and len(images) > 1
+                and isinstance(images[0], np.ndarray)
+                and all(isinstance(x, np.ndarray) and x.shape == images[0].shape
+                        and x.dtype == images[0].dtype for x in images)):
+            batch = keras.ops.convert_to_tensor(np.stack(images), dtype=dtype or self.dtype)
+            output = self.processor(batch)
+            return keras.utils.unpack_x_y_sample_weight(output)[0] if self.unpack else output
         tensors = [
             keras.ops.convert_to_tensor(np.asarray(image), dtype=dtype or self.dtype)
             for image in images

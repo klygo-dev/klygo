@@ -49,3 +49,14 @@ class DenseOutputTests(unittest.TestCase):
         data[0, 0, 4] = np.nan
         with self.assertRaises(ValueError):
             hook(image, data, names=["a", "b"])
+
+    def test_packed_reconciliation_with_conflicting_registry(self):
+        data = np.tile([0, 0, 1, 1, .1, .2], (2, 160, 1))
+        images = np.zeros((2, 4, 4, 3), dtype=np.uint8)
+        frames = DenseDetectionOutput(normalized=False)(images, data, names=["a", "b"])
+        packed = Detections(frames, names={0: "b", 1: "a"}, packed=True)
+        for frame in packed:
+            np.testing.assert_array_equal(frame._class_ids, [1, 0] * 160)
+            self.assertEqual(frame.labels, ["a", "b"] * 160)
+        self.assertEqual(packed._packed_store.label_names, ("a", "b"))
+        np.testing.assert_array_equal(packed._packed_store.label_codes, [0, 1] * 320)
