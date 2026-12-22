@@ -28,7 +28,42 @@ class TestManagedPipeline(unittest.TestCase):
         with patch.object(_batches, "ThreadPoolExecutor", wraps=_batches.ThreadPoolExecutor) as pool:
             batches = list(media.batches(VideoSource(images), 4, 2, 1, format="pil"))
         self.assertEqual([im.getpixel((0, 0))[0] for b in batches for im in b.data], list(range(12)))
-        self.assertEqual(pool.call_count, 2)
+        pool.assert_called_once_with(max_workers=2, thread_name_prefix="klygo-batch-worker")
+
+    def test_batched_reader_is_bounded_and_exits_on_error(self):
+        for fails in (True, False):
+            seen = []
+            def source():
+                for i in range(40):
+                    if fails and i == 6:
+                        raise RuntimeError("reader failed")
+                    seen.append(i)
+                    yield np.full((2, 2, 3), i, np.uint8)
+
+            with media.batches(source(), batch=3, workers=2, prefetch=1) as batches:
+                self.assertEqual(len(next(batches)), 3)
+                reader = batches._reader
+                self.assertLessEqual(len(seen), 6)
+                if fails:
+                    self.assertEqual(len(next(batches)), 3)
+                    with self.assertRaisesRegex(RuntimeError, "reader failed"):
+                        next(batches)
+            self.assertFalse(reader.is_alive())
+            self.assertIsNone(next(batches, None))
+
+    def test_video_direct_one_check_per_frame(self):
+        from unittest.mock import Mock
+        for prefetch in (0, 2):
+            reader = Mock()
+            reader.read_frame.side_effect = lambda i: np.full((3, 4, 3), i, np.uint8)
+            images = [media.LazyImage("test.mp4", reader=reader, frame_index=i) for i in range(10)]
+            with media.batches(images, 4, 3, prefetch, color="bgr") as batches:
+                with patch.object(batches, "_can_direct_bgr", wraps=batches._can_direct_bgr) as check:
+                    parts = list(batches)
+                    self.assertEqual(check.call_count, 10)
+            self.assertEqual(reader.read_frame.call_count, 10)
+            self.assertEqual([r.position for part in parts for r in part.records], list(range(10)))
+            self.assertEqual([int(x[0, 0, 0]) for part in parts for x in part.data], list(range(10)))
 
     def test_batched_prefetch_overlaps_and_preserves_worker_order(self):
         second_started = Event()

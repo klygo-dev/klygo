@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 import os
@@ -338,13 +337,11 @@ class MediaBatches:
         self._stopped = Event()
         self._position = 0
 
-        self._producer: Optional[ThreadPoolExecutor] = None
         self._worker_pool: Optional[ThreadPoolExecutor] = None
         self._reader = None
         self._ready = None
         self._slots = None
         self._replenish = False
-        self._pending: deque[Future[Any]] = deque()
 
     def __len__(self) -> int:
         if self._exact_items is None:
@@ -371,25 +368,19 @@ class MediaBatches:
             self._worker_pool = ThreadPoolExecutor(
                 max_workers=self.workers, thread_name_prefix="klygo-batch-worker"
             )
-        if self.prefetch > 0 and self.batch == 1:
+        if self.prefetch > 0:
             self._ready = Queue(self.prefetch + 1)
             self._slots = Semaphore(self.prefetch + 1)
             slots = self._slots
             self._reader = Thread(
-                target=MediaBatches._read_singles,
+                target=MediaBatches._read_batches,
                 args=(weakref.ref(self, lambda _: slots.release()), slots, self._ready),
                 name="klygo-batch-producer", daemon=True,
             )
             self._reader.start()
-        elif self.prefetch > 0:
-            self._producer = ThreadPoolExecutor(
-                max_workers=1, thread_name_prefix="klygo-batch-producer"
-            )
-            for _ in range(self.prefetch + 1):
-                self._pending.append(self._producer.submit(self._produce_one_batch))
 
     @staticmethod
-    def _read_singles(owner, slots, ready) -> None:
+    def _read_batches(owner, slots, ready) -> None:
         # Don't retain an abandoned iterator while waiting for a free slot.
         while True:
             slots.acquire()
@@ -397,7 +388,7 @@ class MediaBatches:
             if batches is None or batches._stopped.is_set():
                 return
             try:
-                item = batches._single()
+                item = batches._single() if batches.batch == 1 else batches._produce_one_batch()
             except BaseException as exc:
                 ready.put(exc)
                 return
@@ -518,8 +509,6 @@ class MediaBatches:
         if self._worker_pool is None or n <= 1 or self.workers <= 1:
             return None
 
-        if all(self._can_direct_bgr(s, d) for s, d in zip(sources, predecoded)):
-            return None
         num_chunks = min(self.workers, n)
         chunk_size = (n + num_chunks - 1) // num_chunks
         futures: List[Future[List[Tuple[Any, _BatchRecord]]]] = []
@@ -540,86 +529,55 @@ class MediaBatches:
             )
         return futures
 
-    def _produce_one_batch(self) -> Optional[Tuple[List[Any], Any, bool]]:
+    def _produce_one_batch(self):
         pulled = self._pull_source_part()
         if pulled is None:
             return None
         sources, positions, predecoded = pulled
-        chunk_futures = self._submit_part_chunks(sources, positions, predecoded)
-        if chunk_futures is None:
-            if self._stopped.is_set():
-                return None
-            return sources, self._prepare_part_sync(sources, positions, predecoded), True
-        return sources, chunk_futures, False
+        if self._worker_pool is not None and len(sources) > 1:
+            # A decoded video batch needs no conversion or second eligibility scan.
+            if all(self._can_direct_bgr(s, d) for s, d in zip(sources, predecoded)):
+                records = []
+                for src, pos, pixels in zip(sources, positions, predecoded):
+                    size = (int(pixels.shape[1]), int(pixels.shape[0]))
+                    records.append(_BatchRecord(pos, src.frame_index, size, size, (), None))
+                return self._build_batch(sources, predecoded, records)
+            futures = self._submit_part_chunks(sources, positions, predecoded)
+            if futures is not None:
+                return sources, futures
+        if self._stopped.is_set():
+            return None
+        return self._prepare_part_sync(sources, positions, predecoded)
 
     def __next__(self) -> MediaBatch:
         if self._closed or self._exhausted:
             raise StopIteration
-        if not self._started:
-            self._start()
-
         try:
-            if self.batch == 1:
-                if self._ready is None:
-                    single = self._single()
-                else:
-                    if self._replenish:
-                        self._slots.release()
-                    self._replenish = True
-                    single = self._ready.get()
-                    if isinstance(single, BaseException):
-                        raise single
-                if single is None:
-                    self._exhausted = True
-                    self.close()
-                    raise StopIteration
-                return single
-            if self._producer is None:
-                pulled = self._pull_source_part()
-                if pulled is None:
-                    self._exhausted = True
-                    self.close()
-                    raise StopIteration
-                sources, positions, predecoded = pulled
-                chunk_futures = self._submit_part_chunks(sources, positions, predecoded)
-                if chunk_futures is None:
-                    return self._prepare_part_sync(sources, positions, predecoded)
-                items: List[Any] = []
-                records: List[_BatchRecord] = []
-                for future in chunk_futures:
-                    for item, rec in future.result():
-                        items.append(item)
-                        records.append(rec)
-                return self._build_batch(sources, items, records)
-
-            if not self._pending:
-                self._exhausted = True
-                self.close()
-                raise StopIteration
-
-            # Replenish on the next request, after the consumer releases
-            # the previous turn. At most prefetch groups may read ahead.
-            if len(self._pending) == self.prefetch:
-                self._pending.append(self._producer.submit(self._produce_one_batch))
-            submitted = self._pending.popleft().result()
-            if submitted is None:
-                self._exhausted = True
-                self.close()
-                raise StopIteration
-
-            sources, payload, is_ready = submitted
-            if is_ready:
-                batch_obj = payload
+            if not self._started:
+                self._start()
+            if self._ready is None:
+                item = self._single() if self.batch == 1 else self._produce_one_batch()
             else:
-                items = []
-                records = []
-                for future in payload:
-                    for item, rec in future.result():
-                        items.append(item)
-                        records.append(rec)
-                batch_obj = self._build_batch(sources, items, records)
-
-            return batch_obj
+                # Return a credit only when the consumer requests another batch.
+                if self._replenish:
+                    self._slots.release()
+                self._replenish = True
+                item = self._ready.get()
+                if isinstance(item, BaseException):
+                    raise item
+            if item is None:
+                self._exhausted = True
+                self.close()
+                raise StopIteration
+            if isinstance(item, MediaBatch):
+                return item
+            sources, futures = item
+            items, records = [], []
+            for future in futures:
+                for value, record in future.result():
+                    items.append(value)
+                    records.append(record)
+            return self._build_batch(sources, items, records)
         except StopIteration:
             raise
         except BaseException:
@@ -640,16 +598,7 @@ class MediaBatches:
             self._slots.release()
             reader.join()
             self._ready = None
-        while self._pending:
-            future = self._pending.popleft()
-            future.cancel()
-        producer, self._producer = self._producer, None
         worker_pool, self._worker_pool = self._worker_pool, None
-        if producer is not None:
-            cancel = getattr(self._frames, "_cancel_capture", None)
-            if cancel is not None:
-                cancel()
-            producer.shutdown(wait=True, cancel_futures=True)
         if worker_pool is not None:
             worker_pool.shutdown(wait=True, cancel_futures=True)
         iterator, self._iterator = self._iterator, None
