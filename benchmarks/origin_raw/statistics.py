@@ -1,23 +1,10 @@
-"""Timing statistics, symmetric classification, stability, and outcome resolution."""
+"""Timing statistics, paired intervals and repeat spread."""
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
 import numpy as np
-
-
-def classify_overhead(delta_pct: float) -> str:
-    """Classify relative overhead ``100 * (mean_raw / mean_origin - 1)``."""
-    if delta_pct < -10.0:
-        return "MUCH_FASTER"
-    if delta_pct < -5.0:
-        return "FASTER"
-    if delta_pct <= 5.0:
-        return "EQUIVALENT"
-    if delta_pct <= 10.0:
-        return "SLOWER"
-    return "MUCH_SLOWER"
 
 
 def _side_metrics(latencies_ms: Sequence[float]) -> Dict[str, float]:
@@ -72,7 +59,6 @@ def summarize_timings(
     raw_all_ms: List[float] = []
     repeat_summaries: List[Dict[str, Any]] = []
     repeat_overheads: List[float] = []
-    repeat_classes: List[str] = []
 
     for rep_idx, (o_ns, r_ns) in enumerate(zip(orig_ns_by_repeat, raw_ns_by_repeat)):
         if len(o_ns) != len(r_ns) or not o_ns:
@@ -84,15 +70,12 @@ def summarize_timings(
         mean_o = float(np.mean(o_ms))
         mean_r = float(np.mean(r_ms))
         delta_pct = 100.0 * (mean_r / mean_o - 1.0)
-        cls = classify_overhead(delta_pct)
         repeat_overheads.append(round(delta_pct, 2))
-        repeat_classes.append(cls)
         repeat_summaries.append({
             "repeat": rep_idx,
             "origin_mean_ms": round(mean_o, 4),
             "raw_mean_ms": round(mean_r, 4),
             "overhead_pct": round(delta_pct, 2),
-            "classification": cls,
         })
 
     orig_stats = _side_metrics(orig_all_ms)
@@ -102,13 +85,6 @@ def summarize_timings(
     abs_overhead_ms = raw_stats["mean_ms"] - orig_stats["mean_ms"]
 
     range_pp = float(max(repeat_overheads) - min(repeat_overheads))
-    if range_pp <= 3.0:
-        stability = "stable"
-    elif range_pp <= 5.0:
-        stability = "moderate"
-    else:
-        stability = "unstable"
-
     ci_lo, ci_hi = paired_bootstrap_ci(orig_all_ms, raw_all_ms, seed=seed)
 
     return {
@@ -119,53 +95,8 @@ def summarize_timings(
         "overhead_pct": round(overall_delta, 2),
         "raw_efficiency_pct": round(eff_pct, 2),
         "abs_overhead_ms": round(abs_overhead_ms, 4),
-        "classification": classify_overhead(overall_delta),
-        "stability": stability,
         "stability_range_pp": round(range_pp, 2),
         "repeat_overheads_pct": repeat_overheads,
-        "repeat_classifications": repeat_classes,
         "repeat_summaries": repeat_summaries,
         "ci95_exploratory": [ci_lo, ci_hi],
     }
-
-
-def needs_confirmation(stats: Dict[str, Any]) -> bool:
-    """Return True if Standard v1 requires a single 5-repeat confirmation phase."""
-    return (
-        abs(float(stats["overhead_pct"])) > 5.0
-        or float(stats["stability_range_pp"]) > 5.0
-        or len(set(stats["repeat_classifications"])) > 1
-    )
-
-
-def resolve_outcome(
-    parity_ok: bool,
-    initial_stats: Dict[str, Any],
-    confirmation_stats: Optional[Dict[str, Any]] = None,
-) -> Tuple[str, Optional[str], str]:
-    """Resolve independent (status, classification, reason)."""
-    if not parity_ok:
-        return ("INVALID", None, "Parity verification failed")
-
-    if confirmation_stats is None:
-        return ("VALID", initial_stats["classification"], "Initial measurement equivalent and consistent")
-
-    range_pp = float(confirmation_stats["stability_range_pp"])
-    classes = set(confirmation_stats["repeat_classifications"])
-    if range_pp > 5.0:
-        return (
-            "INCONCLUSIVE",
-            None,
-            f"Confirmation remained unstable (range {range_pp:.2f} pp > 5.0 pp)",
-        )
-    if len(classes) > 1 and abs(float(confirmation_stats["overhead_pct"])) <= 10.0:
-        return (
-            "INCONCLUSIVE",
-            None,
-            f"Confirmation repeat classifications remained inconsistent: {sorted(classes)}",
-        )
-    return (
-        "VALID",
-        confirmation_stats["classification"],
-        f"Confirmed across 5 repeats (stability={confirmation_stats['stability']}, range={range_pp:.2f} pp)",
-    )

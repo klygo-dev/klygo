@@ -14,6 +14,7 @@ from benchmarks.runtime_audit.classifier import (
     AUDIT_STATUSES,
     classify_case,
     compute_coverage,
+    validate_output_sanity,
 )
 from benchmarks.runtime_audit.inventory import (
     REPRESENTATIVE_18_MODELS,
@@ -37,6 +38,11 @@ class TestRuntimeCompatibility(unittest.TestCase):
             out = hook(batch, device="cpu", dtype=target_dtype)
             self.assertEqual(out["pixel_values"].dtype, target_dtype)
             self.assertEqual(out["input_ids"].dtype, torch.long)
+
+    def test_native_probe_requires_one_result_for_one_image(self):
+        self.assertTrue(validate_output_sanity([object()], "native")[0])
+        for invalid in (None, [], [None], [1, 2]):
+            self.assertFalse(validate_output_sanity(invalid, "native")[0])
 
     def test_torch_model_device_dtype_handles_sharded_hf_device_map(self):
         meta_param = torch.empty((2, 2), device="meta", dtype=torch.float16)
@@ -63,6 +69,8 @@ class TestRuntimeCompatibility(unittest.TestCase):
         inv = {item["model_id"]: item for item in discover_registry_inventory()}
         cases = build_candidates_for_model(inv["keras-cv/yolo-v8-m-pascalvoc"], cuda_available=True)
         case_ids = {c["case_id"] for c in cases}
+        self.assertEqual({k for k in case_ids if k.startswith("mode:")},
+                         {"mode:managed", "mode:native"})
         self.assertIn("runtime:default", case_ids)
         self.assertIn("runtime:cuda+float16", case_ids)
         self.assertIn("policy:cuda+mixed_float16", case_ids)

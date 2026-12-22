@@ -212,13 +212,9 @@ The trainer changes process RNG by design: do not run independent seeded trainin
 sessions concurrently in one process. Exact persistent-worker, distributed or
 cross-hardware reproducibility is outside its single-optimizer contract.
 
-### Archived example activation state
+### Current training entry points
 
-The legacy `examples/training/torch_detection.py` is retained with
-`EXAMPLE_ACTIVE=False`. Its CLI exits before optional Torch imports and its
-train/main entry points do not invoke the trainer. Historical recipe execution
-above predates this deactivation. The official training.torch.train API and
-examples/training/train.py remain active.
+The historical runs above used a retired recipe. Use training.torch.train or examples/training/train.py.
 
 
 ## Active Faster R-CNN example: direct native COCO loading

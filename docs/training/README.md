@@ -2,9 +2,7 @@
 
 Klygo provides one task-independent native Torch function:
 [`training.torch.train`](api/train.md). It accepts caller-built models, loaders,
-optimizer, losses and evaluators for ordinary single-optimizer training. The
-legacy Torch/Torchvision detection recipe is retained with EXAMPLE_ACTIVE=False;
-its source shows task-specific delegation but is not an active entry point. Only Torch/Torchvision use that optimization loop because they do not supply
+optimizer, losses and evaluators for ordinary single-optimizer training. Only Torch/Torchvision use that optimization loop because they do not supply
 a complete native fit/Trainer. All other guides call the backend training API
 directly: Trainer.train(), model.fit(), model.train() or the native research loop.
 
@@ -24,8 +22,7 @@ conversion and native CocoDetection directly.
 See the [complete runnable example](../../examples/training/train.py),
 [API contract](api/train.md), [training tutorial](../../tutorials/training/Document_Training_Torch.ipynb),
 and [overview](../../tutorials/training/Document_Training_Overview.ipynb).
-`examples.training.torch_detection.train` is now an inactive archived example,
-not a second public package API or an executable training route. Training snippets use library APIs directly and do not import repository example helpers.
+Training snippets use library APIs directly and do not import repository example helpers.
 
 ## Choose a complete backend guide
 

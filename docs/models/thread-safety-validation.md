@@ -1,5 +1,7 @@
 # Instance ownership validation
 
+> Historical report. The current API uses `native=True` for per-image SDK results and defaults to Managed. The old mode labels below describe the recorded runs.
+
 See the [normative contract](thread-safety.md). This document records evidence,
 not a blanket certification of native libraries.
 

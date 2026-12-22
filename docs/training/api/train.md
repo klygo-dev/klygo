@@ -257,4 +257,3 @@ Use the active [Tiny YOLOv2 guide](../torch.md) or
 step callbacks and separate metadata dictionaries. Runnable sources are
 [Tiny YOLOv2](../../../examples/training/tiny_yolov2.py) and
 [Faster R-CNN](../../../examples/training/faster_rcnn.py).
-The older combined torch_detection recipe remains disabled.

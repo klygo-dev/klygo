@@ -1,6 +1,11 @@
-# Klygo Origin vs Raw Benchmark (`benchmarks/origin_raw/`)
+# Klygo Origin vs Native Benchmark (`benchmarks/origin_raw/`)
 
-Independent diagnostic benchmark implementing **Origin-Raw Standard v1** (see [STANDARD.md](STANDARD.md)).
+Independent diagnostic benchmark implementing **Origin-Native Standard v2** (see [STANDARD.md](STANDARD.md)).
+
+The module path and raw timing keys remain compatible with existing analysis scripts.
+Use a fresh output directory for v2. The public call is `predict([image], native=True)`.
+Add `--confirmation-repeats 5` for a second phase with reversed order or
+`--profile` for separate profiling. Both are off by default.
 
 ## Quickstart
 
@@ -21,10 +26,10 @@ python -m benchmarks.origin_raw.run \
 
 ### 3. Run in disconnect-safe waves across isolated Klygo envs
 ```bash
-python -m benchmarks.origin_raw.run --wave 1 --use-klygo-envs --resume --output-dir /content/origin_raw_v1_results
-python -m benchmarks.origin_raw.run --wave 2 --use-klygo-envs --resume --output-dir /content/origin_raw_v1_results
-python -m benchmarks.origin_raw.run --wave 3 --use-klygo-envs --resume --output-dir /content/origin_raw_v1_results
-python -m benchmarks.origin_raw.run --wave 4 --use-klygo-envs --resume --output-dir /content/origin_raw_v1_results
+python -m benchmarks.origin_raw.run --wave 1 --use-klygo-envs --resume --output-dir /content/origin_native_v2_results
+python -m benchmarks.origin_raw.run --wave 2 --use-klygo-envs --resume --output-dir /content/origin_native_v2_results
+python -m benchmarks.origin_raw.run --wave 3 --use-klygo-envs --resume --output-dir /content/origin_native_v2_results
+python -m benchmarks.origin_raw.run --wave 4 --use-klygo-envs --resume --output-dir /content/origin_native_v2_results
 ```
 
 Waves:

@@ -1,4 +1,4 @@
-"""CLI and execution engine for Origin-Raw Standard v1."""
+"""CLI and execution engine for Origin-Native Standard v2."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from .origins import (
     sync_device,
 )
 from .reporting import _safe_id, log_event, write_all_reports, write_detail_report
-from .statistics import needs_confirmation, resolve_outcome, summarize_timings
+from .statistics import summarize_timings
 from .validation import check_output_parity, verify_runtime_precision
 
 
@@ -76,7 +76,7 @@ def _run_repeats(
     checkpoint_meta: Optional[Dict[str, Any]] = None,
     phase: str = "initial",
 ) -> Tuple[List[List[int]], List[List[int]], List[Dict[str, Any]]]:
-    """Run ``repeats`` alternating Origin/Raw phases at batch 1 and record per-image timings."""
+    """Run ``repeats`` alternating Origin/Native phases at batch 1 and record per-image timings."""
     orig_ns_by_rep: List[List[int]] = []
     raw_ns_by_rep: List[List[int]] = []
     raw_records: List[Dict[str, Any]] = []
@@ -97,7 +97,7 @@ def _run_repeats(
 
     for rep in range(completed_rep, repeats):
         origin_first = start_with_origin if (rep % 2 == 0) else (not start_with_origin)
-        order_label = "Origin->Raw" if origin_first else "Raw->Origin"
+        order_label = "Origin->Native" if origin_first else "Native->Origin"
         o_ns: List[int] = [0] * len(images)
         r_ns: List[int] = [0] * len(images)
 
@@ -111,13 +111,13 @@ def _run_repeats(
 
                 sync_device(device)
                 t0 = time.perf_counter_ns()
-                detector.predict([img], mode="raw", verbose=False)
+                detector.predict([img], native=True, verbose=False)
                 sync_device(device)
                 r_ns[idx] = time.perf_counter_ns() - t0
             else:
                 sync_device(device)
                 t0 = time.perf_counter_ns()
-                detector.predict([img], mode="raw", verbose=False)
+                detector.predict([img], native=True, verbose=False)
                 sync_device(device)
                 r_ns[idx] = time.perf_counter_ns() - t0
 
@@ -164,7 +164,8 @@ def measure_single_model(
     dtype: str = "float16",
     warmup: int = 10,
     repeats: int = 3,
-    confirmation_repeats: int = 5,
+    confirmation_repeats: int = 0,
+    profile: bool = False,
     seed: int = 42,
     output_dir: Optional[Path] = None,
     resume: bool = False,
@@ -173,6 +174,8 @@ def measure_single_model(
 
     commit = _git_commit()
     cfg = {
+        "contract": "native-per-image-v2",
+        "profile": profile,
         "device": device,
         "dtype": dtype,
         "warmup": warmup,
@@ -198,7 +201,7 @@ def measure_single_model(
     detail_path = (output_dir / "details" / f"{_safe_id(model_id)}.json") if output_dir else None
     if resume and detail_path is not None and detail_path.is_file():
         existing = json.loads(detail_path.read_text(encoding="utf-8"))
-        if existing.get("status") in {"VALID", "INVALID", "INCONCLUSIVE", "SKIPPED"}:
+        if existing.get("status") in {"VALID", "INVALID", "SKIPPED"}:
             if existing.get("commit") != commit or existing.get("config") != cfg:
                 raise RuntimeError(f"Cannot resume {model_id}: commit or config changed.")
             log_event("SKIP", model_id, f"Resumed completed record ({existing['status']})")
@@ -216,38 +219,37 @@ def measure_single_model(
     except Exception as exc:
         msg = str(exc)
         status = "SKIPPED" if ("dtype" in msg.lower() or "float16" in msg.lower() or "half" in msg.lower() or "not support" in msg.lower() or isinstance(exc, (TypeError, ValueError))) else "ERROR"
-        base_record.update({"status": status, "classification": None, "reason": msg})
+        base_record.update({"status": status, "reason": msg})
         return base_record
 
     prec_ok, actual_dtype, prec_reason = verify_runtime_precision(model_id, detector, dtype, device)
     base_record["actual_dtype"] = actual_dtype
     if not prec_ok:
-        base_record.update({"status": "SKIPPED", "classification": None, "reason": prec_reason})
+        base_record.update({"status": "SKIPPED", "reason": prec_reason})
         log_event("SKIP", model_id, prec_reason)
         return base_record
 
     try:
         orig_fn = make_original_runner(model_id, device, dtype, detector)
     except Exception as exc:
-        base_record.update({"status": "ERROR", "classification": None, "reason": f"Origin setup failed: {exc}"})
+        base_record.update({"status": "ERROR", "reason": f"Origin setup failed: {exc}"})
         return base_record
 
     # Outside timing: verify parity across all 15 images + immutability check
     log_event("PRTY", model_id, f"Checking content parity across {len(images)} images")
     state_before = dict(detector._predict_config)
-    orig_outs = [orig_fn(im) for im in images]
-    raw_outs = [detector.predict([im], mode="raw", verbose=False) for im in images]
+    orig_outs = [detector._split_native_batch(orig_fn(im), 1) for im in images]
+    raw_outs = [detector.predict([im], native=True, verbose=False) for im in images]
     state_after = dict(detector._predict_config)
     parity = check_output_parity(model_id, orig_outs, raw_outs, dtype=dtype)
     if state_before != state_after:
         parity["ok"] = False
-        parity.setdefault("mismatches", []).append("Detector _predict_config mutated during raw inference")
+        parity.setdefault("mismatches", []).append("Detector _predict_config mutated during native inference")
     base_record["parity"] = parity
 
     if not parity["ok"]:
         base_record.update({
             "status": "INVALID",
-            "classification": None,
             "reason": f"Parity mismatch: {parity['mismatches'][:3]}",
         })
         log_event("FAIL", model_id, base_record["reason"])
@@ -260,7 +262,7 @@ def measure_single_model(
         sync_device(device)
         orig_fn(im)
         sync_device(device)
-        detector.predict([im], mode="raw", verbose=False)
+        detector.predict([im], native=True, verbose=False)
         sync_device(device)
 
     ckpt_path = (output_dir / "checkpoints" / f"{_safe_id(model_id)}.json") if (output_dir and resume) else None
@@ -285,12 +287,12 @@ def measure_single_model(
 
     confirmation_stats = None
     conf_records: List[Dict[str, Any]] = []
-    if needs_confirmation(initial_stats) and confirmation_repeats > 0:
+    if confirmation_repeats > 0:
         log_event("CONF", model_id, f"Triggering {confirmation_repeats}-repeat confirmation (reversed order)")
         for w_idx in range(warmup):
             im = images[w_idx % len(images)]
             sync_device(device)
-            detector.predict([im], mode="raw", verbose=False)
+            detector.predict([im], native=True, verbose=False)
             sync_device(device)
             orig_fn(im)
             sync_device(device)
@@ -311,19 +313,16 @@ def measure_single_model(
     base_record["confirmation"] = confirmation_stats
 
     final_stats = confirmation_stats or initial_stats
-    status, classification, reason = resolve_outcome(parity["ok"], initial_stats, confirmation_stats)
-    base_record["status"] = status
-    base_record["classification"] = classification
-    base_record["reason"] = reason
+    base_record.update(status="VALID", reason="Output parity verified")
     base_record["raw_timings"] = raw_records + conf_records
 
-    if abs(float(final_stats["overhead_pct"])) > 10.0:
-        log_event("PROF", model_id, "Running bidirectional profiling (|overhead| > 10%)")
+    if profile:
+        log_event("PROF", model_id, "Running bidirectional profiling")
         base_record["profiling"] = profile_bidirectional(detector, orig_fn, images[0], device)
     else:
         base_record["profiling"] = None
 
-    log_event("DONE", model_id, f"{status} | {classification or '-'} | {final_stats['overhead_pct']:+.2f}%")
+    log_event("DONE", model_id, f"VALID | {final_stats['overhead_pct']:+.2f}%")
     return base_record
 
 
@@ -368,7 +367,7 @@ def _run_in_klygo_env(model_id: str, model_index: int, args: argparse.Namespace)
     try:
         env = environments.install(profile, mode="venv", policy="reuse")
     except Exception as exc:
-        return {"model_id": model_id, "backend": profile, "status": "SKIPPED", "classification": None, "reason": str(exc)}
+        return {"model_id": model_id, "backend": profile, "status": "SKIPPED", "reason": str(exc)}
 
     run_env = dict(env.environ)
     if profile in {"keras", "keras-hub", "keras-cv"}:
@@ -377,7 +376,7 @@ def _run_in_klygo_env(model_id: str, model_index: int, args: argparse.Namespace)
 
     prov_err = _provision_gpu_wheel_if_needed(env, profile, run_env, args.device)
     if prov_err:
-        return {"model_id": model_id, "backend": profile, "status": "ERROR", "classification": None, "reason": prov_err}
+        return {"model_id": model_id, "backend": profile, "status": "ERROR", "reason": prov_err}
 
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
         out_json = Path(tf.name)
@@ -411,13 +410,15 @@ def _run_in_klygo_env(model_id: str, model_index: int, args: argparse.Namespace)
         "--single-result-json",
         str(out_json),
     ]
+    if args.profile:
+        cmd.append("--profile")
     if args.resume:
         cmd.append("--resume")
 
     proc = subprocess.run(cmd, env=run_env, check=False)
     try:
         if proc.returncode != 0 or not out_json.is_file():
-            return {"model_id": model_id, "backend": profile, "status": "ERROR", "classification": None, "reason": f"Worker exited with code {proc.returncode}"}
+            return {"model_id": model_id, "backend": profile, "status": "ERROR", "reason": f"Worker exited with code {proc.returncode}"}
         return json.loads(out_json.read_text(encoding="utf-8"))
     finally:
         out_json.unlink(missing_ok=True)
@@ -425,7 +426,7 @@ def _run_in_klygo_env(model_id: str, model_index: int, args: argparse.Namespace)
 
 def build_arg_parser() -> argparse.ArgumentParser:
     cfg = json.loads(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))
-    parser = argparse.ArgumentParser(description="Origin-Raw Standard v1 Benchmark Runner")
+    parser = argparse.ArgumentParser(description="Origin-Native Standard v2 Benchmark Runner")
     parser.add_argument("--build-manifest", action="store_true")
     parser.add_argument("--annotations-json", type=Path, default=None)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
@@ -437,6 +438,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dtype", default=cfg["dtype"])
     parser.add_argument("--warmup", type=int, default=cfg["warmup"])
     parser.add_argument("--repeats", type=int, default=cfg["repeats"])
+    parser.add_argument("--profile", action="store_true")
     parser.add_argument("--confirmation-repeats", type=int, default=cfg["confirmation_repeats"])
     parser.add_argument("--seed", type=int, default=cfg["seed"])
     parser.add_argument("--output-dir", type=Path, default=Path("benchmarks/results/origin_raw"))
@@ -482,6 +484,7 @@ def main(argv: Optional[List[str]] = None) -> None:
                 dtype=args.dtype,
                 warmup=args.warmup,
                 repeats=args.repeats,
+                profile=args.profile,
                 confirmation_repeats=args.confirmation_repeats,
                 seed=args.seed,
                 output_dir=args.output_dir,

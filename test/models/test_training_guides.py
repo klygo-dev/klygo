@@ -5,7 +5,6 @@ import importlib
 import importlib.util
 import re
 import sys
-import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -224,54 +223,17 @@ class TestTrainingGuides(unittest.TestCase):
         images = [Image.new("RGB", (12, 12))]
         output = detector.predict(images, prompt="red_object", verbose=False)
         self.assertEqual(output[0].labels, ["red_object"])
-        for mode in ("raw", "native"):
-            payload = detector.predict(images, mode=mode, verbose=False)
-            self.assertIs(payload, native.last)
-
-    def test_inactive_detection_cli_exits_before_optional_imports(self):
-        script = """import sys, runpy
-sys.modules['torch'] = None
-sys.argv = ['legacy-example']
-runpy.run_module('examples.training.torch_detection', run_name='__main__')
-"""
-        result = subprocess.run(
-            [sys.executable, "-c", script], capture_output=True, text=True, timeout=30
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("inactive", result.stdout)
-
-    def test_inactive_detection_function_does_not_invoke_trainer(self):
-        if importlib.util.find_spec("torchvision") is None:
-            self.skipTest("Torchvision is unavailable")
-        from examples.training import torch_detection as recipe
-
-        self.assertFalse(recipe.EXAMPLE_ACTIVE)
-        with patch.object(recipe.training.torch, "train") as official_train:
-            with self.assertRaisesRegex(RuntimeError, "inactive"):
-                recipe.train("missing-dataset", "unused-output", backend="torchvision")
-        official_train.assert_not_called()
+        payload = detector.predict(images, native=True, verbose=False)
+        self.assertEqual(len(payload), 1)
+        self.assertIs(payload[0], native.last[0])
 
     def test_recipe_cli_forwards_runtime_and_training_controls(self):
-        for module in ("torch_detection", "keras_detection", "huggingface_detr"):
+        for module in ("keras_detection", "huggingface_detr"):
             with self.subTest(module=module):
-                dependencies = (
-                    ["torch"]
-                    if module == "torch_detection"
-                    else (
-                        ["keras"]
-                        if module == "keras_detection"
-                        else ["transformers", "torch"]
-                    )
-                )
+                dependencies = ["keras"] if module == "keras_detection" else ["transformers", "torch"]
                 if any(importlib.util.find_spec(name) is None for name in dependencies):
                     continue
                 recipe = importlib.import_module(f"examples.training.{module}")
-                if module == "torch_detection":
-                    self.assertFalse(recipe.EXAMPLE_ACTIVE)
-                    with patch.object(recipe, "train") as legacy_train:
-                        recipe.main()
-                    legacy_train.assert_not_called()
-                    continue
                 argv = [
                     "recipe",
                     "dataset",
@@ -288,8 +250,6 @@ runpy.run_module('examples.training.torch_detection', run_name='__main__')
                 ]
                 if module != "huggingface_detr":
                     argv += ["--size", "96"]
-                if module == "torch_detection":
-                    argv += ["--workers", "2", "--patience", "7"]
                 with (
                     patch.object(sys, "argv", argv),
                     patch.object(recipe, "train") as train,
@@ -304,8 +264,6 @@ runpy.run_module('examples.training.torch_detection', run_name='__main__')
                 self.assertFalse(options["evaluate_test"])
                 if module != "huggingface_detr":
                     self.assertEqual(options["size"], 96)
-                if module == "torch_detection":
-                    self.assertEqual((options["workers"], options["patience"]), (2, 7))
 
 
 if __name__ == "__main__":

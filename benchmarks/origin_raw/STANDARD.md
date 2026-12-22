@@ -1,13 +1,14 @@
-# Origin-Raw Standard v1
+# Origin-Raw Standard v2
 
-**Baseline Commit:** `39d11152e78596511511b517fedac1efb9dd3b94`  
-**Scope:** Independent diagnostic benchmark isolating Klygo dispatch, abstraction, and Input Hook overhead (`Origin` vs `Detector.predict(mode="raw")`). This benchmark is independent of LV1/LV2/LV3 and adds no public API to `klygo.models.benchmark()`.
+Compare the SDK directly with `Detector.predict([image], native=True)` on the same model.
+Normalize the SDK batch to per-image items for parity checks only. Timing includes
+Klygo input handling and output splitting. Keep legacy Raw runs separate.
 
 ---
 
 ## 1. Benchmark Contract
 
-| Parameter | Standard v1 Value |
+| Parameter | Standard v2 Value |
 |---|---|
 | Dataset | Klygo COCO15 (frozen subset of COCO `val2017`) |
 | Seed | `42` |
@@ -18,7 +19,7 @@
 | Batch Size | `1` (per-image latency) |
 | Warmup | `10` calls per side (`20` total) outside timing |
 | Repeats | `3` repeats × `15` images = `45` timed calls per side (`90` total) |
-| Confirmation | `5` additional repeats (`150` timed calls + `20` warmup) at most once |
+| Confirmation | Optional reversed-order phase, default `0` repeats |
 | Stream | `False` |
 | Verbose | `False` |
 | Synchronization | Mandatory accelerator barrier before start and after completion |
@@ -28,7 +29,7 @@
 ## 2. Precision Policy
 
 - `dtype` is forwarded explicitly to `models.load(..., device=device, dtype=dtype)` and subprocess workers.
-- Actual runtime precision of parameters/predictor is verified after warmup.
+- Actual runtime precision of parameters/predictor is verified before timing.
 - If a backend rejects `float16` or silently falls back to `float32`, the run is recorded as `SKIPPED` with exact reason.
 
 ## 3. Timing & Fairness Protocol
@@ -37,7 +38,7 @@
 2. Load model once outside timing; build shared-model `Origin` runner (`Origin` never invokes Klygo `predict()` or any Klygo Input Hook).
 3. Verify output parity across all 15 images outside timing (`parity_ok == False` -> `status = "INVALID"`). Verify prompt/state immutability across runs.
 4. Warmup `10` batch-1 calls per side.
-5. Measure `15` images × `3` repeats per side using `time.perf_counter_ns()` with mandatory device barriers, alternating `Origin->Raw` and `Raw->Origin` across repeats and balancing start order across models.
+5. Measure `15` images × `3` repeats per side using `time.perf_counter_ns()` with mandatory device barriers, alternating `Origin->Native` and `Native->Origin` across repeats and balancing start order across models.
 6. Checkpoint at each completed repeat boundary for `--resume` (refuse resume on commit or config mismatch).
 7. Record every per-image call (`image_id`, `repeat`, `side`, `order`, `latency_ns`). Never include model loading, downloads, env install, logging, visualization, parity checks, or profiling inside timing.
 
@@ -47,40 +48,15 @@
 - `float32`: `rtol = 1e-4`, `atol = 1e-4`, `box_atol = 0.5`
 - Checks output count, shape, dtype, class IDs/labels, bounding box coordinates, and scores (including empty outputs).
 
-## 5. Metrics & Symmetric Classification
+## 5. Measurements
 
-```text
-overhead_pct       = 100 * (mean_raw_ms / mean_origin_ms - 1)
-raw_efficiency_pct = 100 * mean_origin_ms / mean_raw_ms
-fps                = 1000 / mean_latency_ms
-```
+Report latency, overhead as `100 × (mean_native / mean_origin − 1)`, the paired
+bootstrap 95% interval and the range of repeat overheads in percentage points.
+The legacy `raw` keys refer to Native in v2. No speed threshold affects status.
 
-| Overhead Δ | Classification |
-|---|---|
-| `Δ < -10%` | `MUCH_FASTER` |
-| `-10% <= Δ < -5%` | `FASTER` |
-| `-5% <= Δ <= +5%` | `EQUIVALENT` |
-| `+5% < Δ <= +10%` | `SLOWER` |
-| `Δ > +10%` | `MUCH_SLOWER` |
+`--confirmation-repeats N` adds a reversed-order phase when N is positive.
+Both sets of timings are saved. Summary tables use the second phase when present.
+`--profile` runs separate profiling after timing.
 
-## 6. Stability, Confirmation & Profiling
-
-- Repeat overhead range `range_pp = max(repeat_overheads) - min(repeat_overheads)`:
-  - `<= 3 pp`: `stable`
-  - `> 3 .. 5 pp`: `moderate`
-  - `> 5 pp`: `unstable`
-- Confirmation (`5` repeats, reversed start order, symmetric warmup) runs once when `abs(overhead_pct) > 5.0` or `range_pp > 5.0` or repeat classifications disagree.
-- Both `initial` and `confirmation` stats are preserved. If confirmation remains unstable or repeat classifications still disagree when `abs(overhead_pct) <= 10.0`, status is `INCONCLUSIVE`; if confirmation is stable (or consistently outside equivalence), status is `VALID` with confirmation's classification.
-- When `abs(final_overhead_pct) > 10.0` after confirmation, bidirectional profiling (`Origin` vs `Raw` hooks) runs outside timing.
-
-## 7. Status Separation
-
-| Status | Meaning |
-|---|---|
-| `VALID` | Parity, runtime precision, and stability verified |
-| `INVALID` | Parity mismatch or invalid comparison condition |
-| `INCONCLUSIVE` | Unstable or inconsistent after confirmation |
-| `SKIPPED` | Requested `device`/`dtype`/backend configuration unsupported |
-| `ERROR` | Runtime or environment exception |
-
-Classification applies **only** to `VALID` (and `INCONCLUSIVE` must not emit a conclusive classification; `INVALID`/`SKIPPED`/`ERROR` have `classification = null`).
+`VALID` means output parity passed and timing completed. `INVALID` means a parity
+or state mismatch. `SKIPPED` and `ERROR` include the reason the run could not finish.

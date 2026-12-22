@@ -2,8 +2,7 @@
 
 Return to the [training index](README.md). This active example uses the official
 [training.torch.train API](api/train.md), native CocoDetection and DataLoader.
-No custom Dataset class or datasets.load() is needed. The older
-`torch_detection.py` recipe remains inactive.
+No custom Dataset class or datasets.load() is needed.
 
 ## Setup and dataset
 

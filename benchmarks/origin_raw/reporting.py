@@ -36,7 +36,6 @@ def _flatten_row(r: Dict[str, Any]) -> Dict[str, Any]:
         "model_id": r.get("model_id"),
         "backend": r.get("backend"),
         "status": r.get("status"),
-        "classification": r.get("classification"),
         "requested_device": r.get("requested_device"),
         "requested_dtype": r.get("requested_dtype"),
         "actual_dtype": r.get("actual_dtype"),
@@ -49,7 +48,6 @@ def _flatten_row(r: Dict[str, Any]) -> Dict[str, Any]:
         "abs_overhead_ms": final_stats.get("abs_overhead_ms"),
         "overhead_pct": final_stats.get("overhead_pct"),
         "raw_efficiency_pct": final_stats.get("raw_efficiency_pct"),
-        "stability": final_stats.get("stability"),
         "stability_range_pp": final_stats.get("stability_range_pp"),
         "confirmation_ran": r.get("confirmation") is not None,
         "parity_ok": r.get("parity", {}).get("ok") if isinstance(r.get("parity"), dict) else None,
@@ -73,19 +71,19 @@ def write_all_reports(output_dir: Path, records: List[Dict[str, Any]]) -> Dict[s
         writer.writerows(flat_rows)
 
     lines = [
-        "# Origin vs Raw Benchmark Report (Origin-Raw Standard v1)",
+        "# Origin vs Native Benchmark Report (Origin-Native Standard v2)",
         "",
-        "| Model | Status | Class | Dtype (Req / Act) | Origin (ms) | Raw (ms) | Overhead Δ | Stability | Reason |",
-        "|---|---|---|---|---:|---:|---:|---|---|",
+        "| Model | Status | Dtype (Req / Act) | Origin (ms) | Native (ms) | Overhead Δ | Spread | Reason |",
+        "|---|---|---|---:|---:|---:|---|---|",
     ]
     for row in flat_rows:
         dtype_cell = f"{row['requested_dtype']} / {row['actual_dtype'] or '-'}"
         o_ms = f"{row['origin_mean_ms']:.3f}" if row["origin_mean_ms"] is not None else "-"
         r_ms = f"{row['raw_mean_ms']:.3f}" if row["raw_mean_ms"] is not None else "-"
         ov = f"{row['overhead_pct']:+.2f}%" if row["overhead_pct"] is not None else "-"
-        stab = f"{row['stability']} ({row['stability_range_pp']} pp)" if row["stability"] else "-"
+        stab = f"{row['stability_range_pp']} pp" if row["stability_range_pp"] is not None else "-"
         lines.append(
-            f"| `{row['model_id']}` | `{row['status']}` | `{row['classification'] or '-'}` | "
+            f"| `{row['model_id']}` | `{row['status']}` | "
             f"`{dtype_cell}` | {o_ms} | {r_ms} | {ov} | {stab} | {row['reason'] or '-'} |"
         )
 
@@ -103,17 +101,13 @@ def write_all_reports(output_dir: Path, records: List[Dict[str, Any]]) -> Dict[s
         names = [row["model_id"] for row in valid_rows]
         deltas = [float(row["overhead_pct"]) for row in valid_rows]
         fig, ax = plt.subplots(figsize=(10, max(3.5, 0.5 * len(names))))
-        ax.axvspan(-5.0, 5.0, color="#d4edda", alpha=0.6, label="±5% EQUIVALENT")
-        ax.axvspan(-10.0, -5.0, color="#fff3cd", alpha=0.5)
-        ax.axvspan(5.0, 10.0, color="#fff3cd", alpha=0.5, label="±10% SLOWER/FASTER")
         ax.axvline(0.0, color="#333333", linewidth=0.9)
         y = list(range(len(names)))
         ax.barh(y, deltas, color="#228be6")
         ax.set_yticks(y)
         ax.set_yticklabels(names)
-        ax.set_xlabel("Relative Overhead Δ (%) [100 * (Raw/Origin - 1)]")
-        ax.set_title("Origin vs Raw Standard v1 Overhead (Batch 1)")
-        ax.legend(loc="best")
+        ax.set_xlabel("Relative Overhead Δ (%) [100 * (Native/Origin - 1)]")
+        ax.set_title("Origin vs Native Standard v2 Overhead (Batch 1)")
         fig.tight_layout()
         fig.savefig(chart_path, dpi=150)
         plt.close(fig)

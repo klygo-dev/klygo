@@ -194,20 +194,21 @@ def execute_single_case(
         mode = case["mode"]
         execution = case["execution"]
         prompt = case.get("prompt")
-        predict_kwargs: Dict[str, Any] = {"mode": mode, "verbose": False}
+        predict_kwargs: Dict[str, Any] = {"native": mode == "native", "verbose": False}
         if prompt is not None:
             predict_kwargs["prompt"] = prompt
 
         if execution == "single":
-            src: Any = [images[0]] if mode in ("raw", "hybrid") else images[0]
-            out = detector.predict(src, **predict_kwargs)
+            out = detector.predict(images[0], **predict_kwargs)
         elif execution == "batch2":
             out = detector.predict(images, batch=2, **predict_kwargs)
         elif execution == "stream":
             stream_out = detector.predict(images, stream=True, **predict_kwargs)
-            first = next(iter(stream_out))
-            if hasattr(stream_out, "close"):
-                stream_out.close()
+            try:
+                first = next(iter(stream_out))
+            finally:
+                if hasattr(stream_out, "close"):
+                    stream_out.close()
             out = [first]
         elif execution == "packed":
             out = detector.predict(images, packed=True, **predict_kwargs)

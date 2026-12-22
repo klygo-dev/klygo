@@ -1,4 +1,4 @@
-"""Unit tests for Origin-Raw Standard v1 benchmark statistics, parity, resume, and reporting."""
+"""Unit tests for Origin-Native Standard v2 benchmark statistics, parity, resume, and reporting."""
 
 from __future__ import annotations
 
@@ -17,59 +17,34 @@ from benchmarks.origin_raw import dataset, reporting, run, statistics, validatio
 
 
 class TestOriginRawStandard(unittest.TestCase):
-    def test_classification_boundaries(self):
-        cases = [
-            (-10.01, "MUCH_FASTER"),
-            (-10.0, "FASTER"),
-            (-5.01, "FASTER"),
-            (-5.0, "EQUIVALENT"),
-            (0.0, "EQUIVALENT"),
-            (5.0, "EQUIVALENT"),
-            (5.01, "SLOWER"),
-            (10.0, "SLOWER"),
-            (10.01, "MUCH_SLOWER"),
-        ]
-        for delta, expected in cases:
-            with self.subTest(delta=delta):
-                self.assertEqual(statistics.classify_overhead(delta), expected)
+    def test_timings_report_measurements_without_grades(self):
+        stats = statistics.summarize_timings([[1000000], [1000000]], [[2000000], [3000000]])
+        self.assertEqual(stats["overhead_pct"], 150)
+        self.assertEqual(stats["ci95_exploratory"], [100, 200])
+        self.assertEqual(stats["stability_range_pp"], 100)
+        self.assertNotIn("classification", stats)
+        self.assertNotIn("stability", stats)
+        for row in stats["repeat_summaries"]:
+            self.assertNotIn("classification", row)
 
-    def test_stability_bands_confirmation_and_outcome_resolution(self):
-        # 1. Stable & equivalent: 3 repeats x 15 images = 45 calls per side
-        o_ns = [[10_000_000] * 15 for _ in range(3)]
-        r_ns = [[10_100_000] * 15 for _ in range(3)]
-        s = statistics.summarize_timings(o_ns, r_ns)
-        self.assertEqual(s["calls_per_side"], 45)
-        self.assertEqual(s["classification"], "EQUIVALENT")
-        self.assertEqual(s["stability"], "stable")
-        self.assertLessEqual(s["stability_range_pp"], 3.0)
-        self.assertFalse(statistics.needs_confirmation(s))
-        self.assertEqual(statistics.resolve_outcome(True, s)[:2], ("VALID", "EQUIVALENT"))
+    def test_paired_ratios_have_no_fps_targets(self):
+        from benchmarks.performance.v2_summary import summarize
 
-        # 2. Moderate band (>3 to 5 pp) triggers confirmation if overhead > 5% or inconsistent
-        o_mod = [[10_000_000] * 15 for _ in range(3)]
-        r_mod = [[10_000_000] * 15, [10_200_000] * 15, [10_400_000] * 15]  # range = 4.0 pp
-        s_mod = statistics.summarize_timings(o_mod, r_mod)
-        self.assertEqual(s_mod["stability"], "moderate")
-        self.assertGreater(s_mod["stability_range_pp"], 3.0)
-        self.assertLessEqual(s_mod["stability_range_pp"], 5.0)
-
-        # 3. Unstable (> 5 pp) triggers confirmation, and unstable confirmation -> INCONCLUSIVE (no classification)
-        o_unst = [[10_000_000] * 15 for _ in range(5)]
-        r_unst = [
-            [10_000_000] * 15,
-            [10_700_000] * 15,
-            [10_100_000] * 15,
-            [10_800_000] * 15,
-            [10_200_000] * 15,
-        ]
-        s_conf = statistics.summarize_timings(o_unst, r_unst)
-        self.assertEqual(s_conf["calls_per_side"], 75)  # 5 repeats * 15 = 75 per side (150 total)
-        self.assertTrue(statistics.needs_confirmation(s_conf))
-        status, cls, _ = statistics.resolve_outcome(True, s_mod, s_conf)
-        self.assertEqual((status, cls), ("INCONCLUSIVE", None))
-
-        # 4. Parity failure -> INVALID with classification None
-        self.assertEqual(statistics.resolve_outcome(False, s)[:2], ("INVALID", None))
+        rows = [dict(sha="test", frames=1, batch=1)]
+        for source in ("mp4", "ram"):
+            rows.append(dict(source=source, parity=True, median={}))
+            for rep in range(2):
+                for probe in ("O", "N0", "N1", "M0", "M1", "M2"):
+                    rows.append(dict(source=source, probe=probe, rep=rep, n=1,
+                                     fps=100 if probe == "O" else 25,
+                                     host_gap_p95_p99_ms=[1, 2], first_host_ms=1, allocated=1))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "samples.jsonl"
+            path.write_text("\n".join(map(json.dumps, rows)), encoding="utf8")
+            reports = list(summarize(path))
+        self.assertEqual(len(reports), 2)
+        for report in reports:
+            self.assertEqual(report["M0/O"], {"median": 0.25, "ci95": [0.25, 0.25]})
 
     def test_content_parity_validation_and_empty_outputs(self):
         r_a = SimpleNamespace(
@@ -115,13 +90,18 @@ class TestOriginRawStandard(unittest.TestCase):
                 self._predict_config = {"prompt": None}
                 self.model = SimpleNamespace(parameters=lambda: iter([SimpleNamespace(dtype="torch.float16")]))
 
-            def predict(self, images, mode="raw", verbose=False, **kwargs):
+            from klygo.models.detection.base import Detector
+            _split_native_batch = Detector._split_native_batch
+
+            def predict(self, images, *, native, verbose=False):
+                if native is not True:
+                    raise AssertionError("Expected native output")
                 raw_calls.append(len(images))
                 return [np.ones((1, 4), dtype=np.float16)]
 
         def fake_orig(img):
             orig_calls.append(img.size)
-            return [np.ones((1, 4), dtype=np.float16)]
+            return np.ones((1, 1, 4), dtype=np.float16)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             out_dir = Path(tmpdir)

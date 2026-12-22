@@ -217,7 +217,7 @@ def check_output_parity(
     *,
     dtype: str = "float16",
 ) -> Dict[str, Any]:
-    """Compare all per-image outputs between Origin and Raw under fixed tolerances."""
+    """Compare all per-image outputs between Origin and Native under fixed tolerances."""
     tol = PARITY_TOLERANCES.get(dtype, PARITY_TOLERANCES["float16"])
     if len(orig_outputs) != len(raw_outputs):
         return {

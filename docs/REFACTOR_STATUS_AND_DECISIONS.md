@@ -18,17 +18,17 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
    - Xóa `_hooks_transforms.py` và `_keras_detector.py`.
    - Hiện có **9 Input Hooks** (`ImageBatchInput`, `TorchImageInput`, `TorchvisionInput`, `KerasImageInput`, `Detectron2Input`, `MMDetectionInput`, `TFDetectionInput`, `PaddleDetectionInput`, `HuggingFaceTensorInput`) và **0 Transform Hooks**.
    - Các detector Keras (`keras_hub_dfine`, `keras_hub_retinanet`, `keras_cv_yolov8`) kế thừa trực tiếp `Detector`.
-4. **4 Mode Inference (`MN` / `HR`)**:
-   - `managed` / `native` (`MN`) dùng Klygo `media.load`, `workers`, `batch`, `prefetch`.
-   - `raw` / `hybrid` (`HR`) bỏ qua `media.load`, hỗ trợ đầu vào chia batch sẵn tối đa **`list[list]`** (`is_prebatched_source()` trong `_inference.py` và `_predict_backend()` trong `base.py`), và hỗ trợ capture/stream (`0`, `rtsp://`) cho cả `raw` lẫn `hybrid`. Đã xóa mixin `UltralyticsSource` và hợp nhất logic giải mã Hybrid backend (`images=None`) trực tiếp vào `UltralyticsDetectionOutput` (`_hooks_outputs.py`), bỏ `_decode_backend_frame()` khỏi `Detector`.
+4. **Hai kiểu đầu ra khi dự đoán**
+   - Managed mặc định trả kết quả chuẩn hóa. Native (`native=True`) trả một kết quả của SDK cho mỗi ảnh.
+   - Dùng danh sách ảnh phẳng và tham số `batch`. Dùng `stream=True` để nhận lần lượt từng kết quả.
 5. **Graphics & Detection (`klygo/graphics/`, `klygo/models/detection/results.py`)**:
    - `graphics.draw()` độc lập hoàn toàn Ultralytics (OpenCV mặc định cho ASCII, Pillow cho Unicode/custom font, hỗ trợ `color` nguồn, bảng 20 màu `COLOR_PALETTE`, đặt badge ngoài khung nhỏ).
    - Đổi `Detection._render()` sang `Detection.plot(format=...)`, đồng bộ `show()` và `save()`.
-6. **Origin-vs-Raw Optimization Benchmark (`benchmarks/compatibility/run_origin_vs_raw_benchmark.py`)**:
-   - Benchmark tối ưu độc lập ngoài 3 level (`LV1/LV2/LV3`), đo công bằng **chỉ giữa `Original` và `Raw`** qua **3 lượt độc lập (`--runs 3`, `warmup=10`, `repeats=20`, 4 ảnh COCO128)** trên Colab Tesla T4 (commits `046ab01`, `2399369`).
-   - **Ngưỡng ổn định đề xuất (Dual-Gate 3 lượt)**: `parity_ok == True` và `(min_efficiency_pct >= 95.0% HOẶC mean_overhead_ms <= 2.0 ms)` cùng `max_efficiency_pct <= 103.0%` (`PASS`). Lý do: các model nhẹ `~20 ms` có sàn chi phí wrapper Python cố định `~1–2 ms` (~5–8%), trong khi model nặng hơn vẫn giữ chuẩn `>= 95%`.
+6. **Đo Origin và Native**
+   - Chạy `python -m benchmarks.origin_raw.run` theo [hướng dẫn](../benchmarks/origin_raw/README.md). Kiểm tra đầu ra rồi báo thời gian, độ chênh và khoảng tin cậy.
+   - Số liệu T4 dưới đây thuộc phiên bản Raw cũ. Không gộp các lượt này với Native hiện tại.
    - **Kết quả đo đủ 13/13 backend trên GPU thật (Tesla T4, `2936a06`, `parity_ok = true` cả 13/13, 0 lỗi, 0 `NEEDS_FIX`)**:
-     - **11 PASS (đạt Dual-Gate qua cả 3 lượt)**:
+     - **11 backend đầu**
        - `detectron2/faster-rcnn-r50-fpn`: **`[100.04%, 100.61%]`** (`mean 100.33%`)
        - `huggingface/detr-resnet-50`: **`[99.22%, 99.48%]`** (`mean 99.35%`)
        - `keras-cv/yolo-v8-m-pascalvoc`: **`[97.83%, 100.41%]`** (`mean 99.26%`)
@@ -40,7 +40,7 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
        - `ultralytics/yolov8n`: **`[94.48%, 96.06%]`** (`mean 95.45%`, **`mean_overhead = +1.192 ms`**)
        - `keras/tiny-yolov2-voc`: **`[91.81%, 93.29%]`** (`mean 92.32%`, **`mean_overhead = +1.727 ms`**)
        - `torch/tiny-yolov2-voc`: **`[91.39%, 92.91%]`** (`mean 92.12%`, **`mean_overhead = +1.880 ms`**; cải thiện mạnh từ `58.92%`)
-     - **2 WARN (không bị chậm — `Raw` nhanh hơn hoặc ngang `Original`, chỉ vượt nhẹ trần 103%)**:
+     - **2 backend còn lại**
        - `super-gradients/yolo-nas-s` (GPU, 8 ảnh, `fp16=False` đồng bộ): **`[98.74%, 104.32%]`** (`mean 101.96%`, `mean_overhead = -7.301 ms`, đã hết lỗi `+35 ms` khi đồng bộ `fp16`).
        - `tensorflow/ssd-mobilenet-v2-320-coco` (GPU, 8 ảnh qua `list[list]`): **`[101.13%, 109.31%]`** (`mean 106.12%`, `mean_overhead = -26.930 ms`).
    - `python -m unittest test.models.test_inference_modes test.models.test_detection_hooks`: **39/39 tests PASS**; `test.test_public_api test.test_public_imports`: PASS trên local và Colab T4.
@@ -56,7 +56,7 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
      - `SuperGradients` (`fp16=True` khi `dtype="float16"`), `PaddleDetection` (`paddle.amp.auto_cast(..., level="O1")`), `MMDetection` (`torch.amp.autocast`).
    - **Kết quả kiểm toán trên Colab Tesla T4 (18/18 detector class, 318 cases, commit `6d68927`)**:
      - **Verified Native-Supported Coverage:** **`219 / 219` (100.0%)** — `PASS=219`, `FAIL=0`, `MISSING=0`, `MISMATCH=0`, `UNSUPPORTED=24`, `REVIEW=0`, `SKIP=72`, `ENV_ERROR=0`, `OOM=2`, `TIMEOUT=1`, `UNKNOWN=0`.
-     - Toàn bộ **18/18 detector class** đều **PASS 100%** các mode `Managed / Native / Hybrid / Raw / Stream / Packed` (và `Batch=2`, ngoại trừ `TensorFlow SavedModel` cố định `batch=1` là `UNSUPPORTED`).
+     - Kết quả lịch sử của 18 detector dùng API bốn chế độ trước refactor.
      - **16/18 detector PASS `CUDA FP16`** (bao gồm cả `huggingface/locate-anything-3b` sau khi đổi `decord` → `eva-decord>=0.6.1` và chuyển `_PixelArray` → `PIL.Image` cho `process_vision_info`; 2 trường hợp không hỗ trợ FP16 là `tensorflow/ssd-mobilenet-v2-320-coco` và `mmdet/rtmdet-tiny` đều guard rõ `TypeError` → `UNSUPPORTED`).
      - 3 ghi nhận tài nguyên phần cứng/biên dịch (không phải lỗi Klygo): `huggingface/locate-anything-3b` `OOM` khi load FP32 trên máy Colab 12.7 GB RAM (2 case: `default`, `cuda+float32`); `keras-hub/retinanet-resnet50-fpn-coco` `TIMEOUT` (1 case: `engine:tensorflow+default`, còn engine `torch` `PASS` 100%).
      - Bảng tra cứu chính thức lưu tại `benchmarks/results/runtime_audit/compatibility_matrix.md`, `audit_results.json`, `audit_results.csv`, và `inventory.md`.
@@ -80,8 +80,8 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
 
 ## 2. Quyết định kiến trúc đã chốt
 
-- **Tách ranh giới `MN` vs `HR`**: `HR` không tự động `workers`/`batch_size`/`prefetch`; chỉ nhận ảnh đơn, 1 batch phẳng, hoặc tối đa `list[list]` chia sẵn từ ngoài. `input_hook` giữ stateless per-batch (chỉ ép `device`/`dtype`/layout cho 1 batch).
-- **Đánh giá chất lượng LV2**: Dùng `klygo.metrics` cho `Hybrid`/`Managed`, giữ nguyên payload native cho `Raw`/`Native`.
+- **Đầu vào** dùng chung đường đọc ảnh cho Managed và Native. Không truyền `mode` vào `predict`.
+- **Đánh giá LV2** dùng `klygo.metrics` cho Managed. So sánh Native với đầu ra SDK tương ứng.
 - **Env độc lập**: Không gộp tất cả backend vào một env; giữ Keras Torch và TensorFlow chạy tách process/kernel; không thêm TensorBoard/VisualDL làm dependency bắt buộc của `klygo` core.
 - **Lộ trình backend sau khi hoàn tất đủ 3 level benchmark**:
   - **Trong giai đoạn hiện tại (hoàn tất đủ 3 level benchmark)**: Giữ nguyên toàn bộ 18 detector trong `klygo.models` để nghiệm thu và đo đầy đủ 3 level.
@@ -104,10 +104,10 @@ Tài liệu này hợp nhất đặc tả refactor (`Media`, `Preprocessing`, `I
    - Chuẩn bị `artifacts/integration/coco15` và chạy lại `examples/integration/multi_backend_workflow.py` (`load → predict → evaluate → export → reload`).
    - Kiểm tra ngắn `train → resume → reports.load()` cho các backend trong phạm vi.
 
-### Nhóm 2 — LV2 & Nghiệm thu hiệu năng (để sang đợt riêng)
+### Nhóm 2 — LV2 và đo hiệu năng
 4. **Benchmark LV2 chính thức (`models.benchmark()`)**:
-   - Xây dựng `Original` reference độc lập và chạy **Raw Performance Gate (≥ 99% throughput, CI 95%)** cho đủ **18 detector** trên T4.
-   - Đo chi phí `H / N / M`, profiling breakdown, và tối ưu phần điều phối/chuyển đổi ngoài model cho các cấu hình chưa đạt 99%.
+   - Đo Original, Native và Managed trên cùng dữ liệu, ghi FPS và khoảng tin cậy 95% theo từng detector.
+   - Tách chi phí điều phối và chuyển đổi ngoài model bằng profiling.
    - Chạy quality benchmark (`P/R/F1/mAP`) đầy đủ trên tập dữ liệu đánh giá chuẩn.
 5. **Legal & Release Audit**:
    - Kiểm tra `THIRD_PARTY_LICENSES.md`, quyền contributor cho việc chuyển `MIT -> AGPL-3.0-only`, và điều khoản license của từng backend/weights.

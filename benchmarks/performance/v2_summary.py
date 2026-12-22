@@ -44,13 +44,14 @@ def summarize(path):
             [s["host_gap_p95_p99_ms"] for s in managed], axis=0).round(3).tolist()
         report["median_first_ms"] = round(float(np.median([s["first_host_ms"] for s in managed])), 3)
         report["peak_allocated_bytes"] = max(s["allocated"] for s in managed)
-        for left, right, goal in (("N0", "O", .98), ("M0", "O", .97), ("M0", "N0", .98)):
+        for left, right in (("N0", "O"), ("M0", "O"), ("M0", "N0")):
             ratios = fps[left] / fps[right]
             draws = np.random.default_rng(42).choice(ratios, (10000, len(reps)))
             lo, hi = np.percentile(np.median(draws, axis=1), [2.5, 97.5])
-            status = "PASS" if lo >= goal else "BELOW_TARGET" if hi < goal else "INCONCLUSIVE"
-            report[f"{left}/{right}"] = dict(status=status, threshold=goal,
-                 median=round(float(np.median(ratios)), 4), ci95=[round(float(x), 4) for x in (lo, hi)])
+            report[f"{left}/{right}"] = {
+                "median": round(float(np.median(ratios)), 4),
+                "ci95": [round(float(lo), 4), round(float(hi), 4)],
+            }
         yield report
 
 

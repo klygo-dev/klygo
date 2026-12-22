@@ -143,14 +143,14 @@ def _write_compatibility_markdown(path: Path, records: List[Dict[str, Any]], cov
         "",
         "## Modes & Execution Matrix",
         "",
-        "| Model ID | Managed | Native | Hybrid | Raw | Batch=2 | Stream | Packed |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Model ID | Managed | Native | Batch=2 | Stream | Packed |",
+        "|---|---|---|---|---|---|",
     ])
     for mid in sorted(by_model):
         m = by_model[mid]
         lines.append(
             f"| `{mid}` | {_cell(m, 'mode:managed')} | {_cell(m, 'mode:native')} | "
-            f"{_cell(m, 'mode:hybrid')} | {_cell(m, 'mode:raw')} | {_cell(m, 'exec:batch2')} | "
+            f"{_cell(m, 'exec:batch2')} | "
             f"{_cell(m, 'exec:stream')} | {_cell(m, 'exec:packed')} |"
         )
 

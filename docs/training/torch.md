@@ -1,8 +1,7 @@
 # Torch: Tiny YOLOv2 from a YOLO dataset
 
 Return to the [training index](README.md). This active recipe uses the official
-[training.torch.train API](api/train.md). The old `torch_detection.py` module
-remains inactive and is retained only as reference.
+[training.torch.train API](api/train.md).
 
 ## Setup and dataset
 

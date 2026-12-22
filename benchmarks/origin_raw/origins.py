@@ -379,7 +379,7 @@ def profile_bidirectional(
     *,
     iters: int = 10,
 ) -> Dict[str, Any]:
-    """Profile both Origin and Raw outside timing when |overhead| > 10%."""
+    """Profile both Origin and Native outside timing on request."""
     orig_ms: List[float] = []
     raw_ms: List[float] = []
     hook_ms: List[float] = []
@@ -394,7 +394,7 @@ def profile_bidirectional(
 
         sync_device(device)
         t0 = time.perf_counter_ns()
-        detector.predict([sample_image], mode="raw", verbose=False)
+        detector.predict([sample_image], native=True, verbose=False)
         sync_device(device)
         raw_ms.append((time.perf_counter_ns() - t0) / 1_000_000.0)
 

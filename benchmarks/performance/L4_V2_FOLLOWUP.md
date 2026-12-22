@@ -34,22 +34,21 @@ after close with rereading disabled at both batch sizes.
 |f034b47|Street RAM|16|441.708|440.478|438.029|420.059|417.149|409.331|
 
 Paired median ratio 95% percentile intervals, 10,000 bootstrap draws per
-comparison, NumPy seed 42. Four pairs give low resolution. P meets the
-proposed threshold, B is below target, I is inconclusive. The pilot revisions
+comparison, NumPy seed 42. Four pairs give low resolution. The pilot revisions
 ran separately, so there is no paired claim of improvement over H or 627b26b.
 B1 MP4 M0 fell from the pilot's 87.724 to 83.219 FPS. B16 MP4 M0 was
 364.410 in the pilot. Only M2 B1 versus the original H probe shows a large
 and consistent gain (23.677 to 87.628 FPS). N1 still includes the pilot
 float64 cast and cannot isolate the updated hook's transfer cost.
 
-| Confirmation | N0/O ≥ .98 | M0/O ≥ .97 | M0/N0 ≥ .98 |
+| Confirmation | N0/O CI95 | M0/O CI95 | M0/N0 CI95 |
 |---|---|---|---|
-|MP4 B1|P 1.0540–1.1552|P .9896–1.1096|B .8771–.9713|
-|RAM B1|I .9658–1.0104|I .9314–.9898|I .9459–.9882|
-|MP4 B16|P 1.3588–1.4991|P 1.3677–1.4321|I .9124–1.0539|
-|RAM B16|B .9521–.9768|B .9096–.9402|B .9553–.9718|
-|Street MP4 B16|P 1.0411–1.1505|P 1.0643–1.1088|I .9376–1.0651|
-|Street RAM B16|I .9512–1.0093|I .9168–.9831|I .9301–1.0003|
+|MP4 B1|1.0540–1.1552|.9896–1.1096|.8771–.9713|
+|RAM B1|.9658–1.0104|.9314–.9898|.9459–.9882|
+|MP4 B16|1.3588–1.4991|1.3677–1.4321|.9124–1.0539|
+|RAM B16|.9521–.9768|.9096–.9402|.9553–.9718|
+|Street MP4 B16|1.0411–1.1505|1.0643–1.1088|.9376–1.0651|
+|Street RAM B16|.9512–1.0093|.9168–.9831|.9301–1.0003|
 
 ## Detector coverage
 

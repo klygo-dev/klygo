@@ -105,7 +105,7 @@ def build_candidates_for_model(
     # 6. Modes & Execution on primary verified device
     exec_device = "cuda:0" if cuda_available else "cpu"
     exec_dtype = "float16" if (entry["detector_class"] == "LocateAnythingDetect" and cuda_available) else "float32"
-    for mode in ("managed", "native", "hybrid", "raw"):
+    for mode in ("managed", "native"):
         _add(f"mode:{mode}", axis="mode", device=exec_device, dtype=exec_dtype, engine=primary_engine, mode=mode, execution="single")
     _add("exec:batch2", axis="execution", device=exec_device, dtype=exec_dtype, engine=primary_engine, mode="managed", execution="batch2")
     _add("exec:stream", axis="execution", device=exec_device, dtype=exec_dtype, engine=primary_engine, mode="managed", execution="stream")

@@ -140,8 +140,10 @@ def inspect_effective_runtime(
 
 def validate_output_sanity(output: Any, mode: str) -> Tuple[bool, str]:
     """Check that standardized outputs have finite boxes/scores and no NaN/Inf."""
-    if mode in ("raw", "native"):
-        return (output is not None, "Native output present" if output is not None else "Native output is None")
+    if mode == "native":
+        if not isinstance(output, list) or len(output) != 1 or output[0] is None:
+            return False, "Expected one Native result for the single-image probe"
+        return True, "Native output present"
     try:
         frames = list(output) if hasattr(output, "__iter__") else [output]
         for idx, frame in enumerate(frames):

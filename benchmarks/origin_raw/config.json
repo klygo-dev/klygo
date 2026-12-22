@@ -1,5 +1,5 @@
 {
-  "standard": "Origin-Raw Standard v1",
+  "standard": "Origin-Native Standard v2",
   "dataset": "Klygo COCO15",
   "source": "COCO val2017",
   "seed": 42,
@@ -10,8 +10,7 @@
   "batch": 1,
   "warmup": 10,
   "repeats": 3,
-  "confirmation_repeats": 5,
-  "max_confirmations": 1,
+  "confirmation_repeats": 0,
   "stream": false,
   "verbose": false,
   "synchronization": true,

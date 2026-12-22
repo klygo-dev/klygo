@@ -160,8 +160,9 @@ def provision_and_test_profiles(env_root: Path, profiles_to_test: list[str]) -> 
                     f"m = models.load({model_id!r}, device={dev_expr}{extra_load})\n"
                     "img = Image.new('RGB', (128, 128))\n"
                     f"out_m = m.predict(img{pred_args})\n"
-                    f"out_n = m.predict(img{pred_args}, mode='native')\n"
-                    "print({'env': m.env, 'managed_n': len(out_m), 'native_ok': out_n is not None})\n"
+                    f"out_n = m.predict(img{pred_args}, native=True)\n"
+                    "if len(out_n) != 1 or len(out_m) != 1: raise ValueError('Expected one result per image')\n"
+                    "print({'env': m.env, 'managed_n': len(out_m), 'native_ok': True})\n"
                 )
                 proc = subprocess.run(
                     [str(env.python), "-c", smoke_code],

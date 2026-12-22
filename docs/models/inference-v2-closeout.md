@@ -76,8 +76,8 @@ early exits, and retained the first frame for pixel verification. At close
 of allocated torch CUDA memory and 274,726,912 reserved bytes. This is a
 bounded repeated-stream check. Long continuous files need separate testing.
 
-Use the paired intervals from v2_summary.py to evaluate Native/Origin at .98,
-Managed/Origin at .97 and Managed/Native at .98. RAM B16 still has a
-Managed throughput gap. Do not declare all backends validated from YOLO
+Use v2_summary.py to report paired median ratios and 95% intervals for
+Native/Origin, Managed/Origin and Managed/Native without grading FPS.
+Do not declare all backends validated from YOLO
 numbers or unit tests using recording detectors. The 49 focused Colab tests
 passed. Full Windows discovery and isolated backend checks are pending.
