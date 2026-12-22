@@ -324,6 +324,7 @@ class TestNativeKeras(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "Torch is not installed")
 class TestFlorence2(unittest.TestCase):
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_native_generation_task_parsing_and_device_map(self):
         import torch
 

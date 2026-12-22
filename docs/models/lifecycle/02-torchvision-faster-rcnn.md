@@ -108,7 +108,7 @@ if __name__ == "__main__":
 
 ## Stage 2: Native & Klygo Inference (All 3 Variants)
 
-- **Purpose**: Compare native `detector.model(tensors)` against Klygo `raw`, `hybrid`, `native`, `managed`, `batch=2`, `stream=True`, and `packed=True`, render native `torchvision.utils.draw_bounding_boxes` + Klygo `plot()`/`save()`, and verify initialization + inference across all 3 registered variants.
+- **Purpose**: Compare native `detector.model(tensors)` against Klygo Native and Managed predictions, `batch=2`, `stream=True`, and `packed=True`, render native `torchvision.utils.draw_bounding_boxes` + Klygo `plot()`/`save()`, and verify initialization + inference across all 3 registered variants.
 - **Source**: [`examples/lifecycle/02-torchvision-faster-rcnn/inference.py`](../../../examples/lifecycle/02-torchvision-faster-rcnn/inference.py)
 
 ```python

@@ -11,7 +11,7 @@ models.benchmark(
     modules=None, seed=42, save=None, resume=False, keep_env=True,
     remove_existing=False, load_options=None,
     device=None, dtype=None, device_map=None,
-    allow_remote_code=False, mode=("managed", "native", "hybrid", "raw"),
+    allow_remote_code=False, mode=("managed", "native"),
     stream=True, packed=True,
     timeout=600, verbose=True,
     max_log_lines=25, log_interval=1, save_outputs=False, save_logs=True,
@@ -123,8 +123,8 @@ when available. These numbers include any other processes using the same GPU.
 Compatibility expands device, dtype, device-map and seed choices into separate
 jobs. A mapping-valued `device_map` is one placement configuration and owns
 placement for that job.
-Use `mode="raw"` or `mode=["managed", "hybrid"]` to restrict compatibility.
-Omitting it selects all four modes. Duplicate modes are removed in input order.
+Use `mode="native"` or `mode="managed"` to restrict benchmark compatibility.
+Omitting it selects both modes. Duplicate modes are removed in input order.
 `stream=True` and `packed=True` each cover both states. `False` covers only the
 disabled state. These options can also be set in `models.benchmark.config`.
 
@@ -240,10 +240,11 @@ full COCO-class coverage.
 
 Each configuration records:
 
-- Raw: public `predict(mode="raw")` on compatible decoded image batches. Only the
-  base Media pipeline is bypassed; forward and its hooks remain active.
-- Native: public `predict(mode="native")` using the shared Media pipeline and
-  returning original forward payloads per batch, including base streaming.
+- The benchmark path `raw` calls `predict(native=True)` on externally
+  prepared batches with workers and prefetch disabled. It captures the
+  original batch payload for evaluation. It is a timing label only.
+- The Native path calls `predict(native=True)` with the selected scheduling
+  settings. The public iterator returns one native item per input image.
   Evaluation conversion is separate and leaves returned objects unchanged.
 - Managed: public prediction through Klygo batching/scheduling/materialization or
   streaming, including standardized output construction.
@@ -279,7 +280,7 @@ copies** receive equal score `1.0`, with
 order-sensitive and should not be interpreted as calibrated confidence ranking.
 
 Custom subclasses reusing a built-in wrapper's native contract are supported.
-An unrelated custom Detector supports public Raw directly through forward;
+A custom Detector can implement native output through `forward`. Its
 representative accuracy additionally needs a known evaluation-conversion contract.
 A missing evaluation adapter is reported explicitly. `save_outputs=True` saves each
 case's annotated image predictions and requires `save`; default False stores no
@@ -366,17 +367,14 @@ needs sufficient memory and does not establish multi-GPU correctness on one GPU.
 ### MSP compatibility matrix
 
 Each selected mode is combined with the enabled stream and packed states, up to
-16 candidates per model/runtime/seed job. Each candidate records `mode`,
+8 candidates per model/runtime/seed job. Each candidate records `mode`,
 `stream`, `packed`, status, and a reason when applicable.
 
 | Mode | S0 P0 | S0 P1 | S1 P0 | S1 P1 |
 |---|---|---|---|---|
 | Managed | Detections | Packed | Klygo stream | Unsupported |
-| Native | Native payload | Unsupported | Klygo batches | Unsupported |
-| Hybrid | Detections | Packed | Backend stream | Unsupported |
-| Raw | Native payload | Unsupported | Backend stream | Unsupported |
+| Native | Per-image list | Unsupported | Per-image stream | Unsupported |
 
-Hybrid and backend streaming require declared adapter support.
 `UNSUPPORTED` records a capability gap. `EXPECTED_ERROR` verifies an invalid
 configuration rejected by the API. Unexpected execution errors produce `FAIL`.
 The MSP manifest prevents resuming earlier compatibility checkpoints.
@@ -517,9 +515,8 @@ failures are represented as job or case outcomes.
 
 ## Vocabulary and native stream coverage
 
-Managed and hybrid MSP candidates verify frame order, pixel coordinates, class IDs
-and packed output. Native candidates verify payload delivery per Klygo batch.
-Raw streaming candidates consume native iterator items and close the iterator.
+Managed candidates verify frame order, pixel coordinates, class IDs and packed
+output. Native candidates verify one payload per image, including partial batches.
 
 `prompts/vocabulary_transitions` checks default, custom, omitted, same, different
 and None prompts. Required-prompt wrappers validate their documented reset error.

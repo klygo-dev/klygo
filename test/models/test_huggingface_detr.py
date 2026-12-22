@@ -46,6 +46,7 @@ class Processor:
 
 
 class TestDETR(unittest.TestCase):
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def load(self, **kwargs):
         self.native, self.processor = Native(), Processor()
         with (

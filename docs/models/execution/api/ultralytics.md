@@ -22,7 +22,6 @@ inference dtype, including float32. `dtype=None` preserves native defaults.
 
 YOLO-World prepares the vocabulary once per prediction and calls native
 `set_classes` when the ordered classes change. Managed and native use the Klygo
-reader. Hybrid and raw use the Ultralytics reader and accept its streaming flag
-through `predict(stream=True)`. Hybrid decodes the original-pixel Results into
-Klygo detections. Finish or close any stream before changing classes or starting
+reader. Use `predict(stream=True, native=True)` for individual Ultralytics
+Results and `predict(stream=True)` for Klygo detections. Finish or close any stream before changing classes or starting
 another prediction on the same instance.

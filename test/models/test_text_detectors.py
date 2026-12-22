@@ -262,6 +262,7 @@ class TestLocateAnything(unittest.TestCase):
         self.assertEqual(managed.metadata["raw_answers"], [response[0]])
         self.assertEqual(list(map(tuple, managed.xyxy)), [(20., 20., 140., 80.)])
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_models_load_forwards_device_map_without_moving_the_model(self):
         self.processor, self.native = FakeProcessor(), FakeModel()
         self.loader = Mock(return_value=self.native)

@@ -185,6 +185,7 @@ class TestPredictionBackends(unittest.TestCase):
     def setUp(self):
         self.image = Image.new("RGB", (20, 10))
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_all_registry_variants_and_loader_arguments(self):
         sg = sg_module()
         loader = Mock(side_effect=lambda *args, **kwargs: NativeSG())
@@ -218,6 +219,7 @@ class TestPredictionBackends(unittest.TestCase):
                 self.assertIsInstance(detector, rf.RFDETRDetect)
                 constructors[f"RFDETR{size.capitalize()}"].assert_called_once_with()
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_sg_native_identity_managed_names_and_processing(self):
         module = sg_module()
         native = NativeSG()
@@ -248,6 +250,7 @@ class TestPredictionBackends(unittest.TestCase):
         with self.assertRaises(ValueError):
             detector.predict(self.image, prompt="unknown", verbose=False)
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_rf_single_native_type_sparse_coco_names_and_post_options(self):
         module = rf_module()
         native = NativeRF()
@@ -274,6 +277,7 @@ class TestPredictionBackends(unittest.TestCase):
             native.predict.call_args.kwargs, {"threshold": 0.8, "antialias": True}
         )
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_rf_dtype_facade_does_not_require_native_model_config(self):
         module=rf_module()
         native=NativeRF()
@@ -286,6 +290,7 @@ class TestPredictionBackends(unittest.TestCase):
         self.assertIs(detector.predict(self.image,native=True,verbose=False)[0],prediction)
         self.assertEqual(detector.predict(self.image,verbose=False)[0].class_ids.tolist(),[0])
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_rf_nested_device_dtype_and_sequential_stream(self):
         module = rf_module()
         with patch.object(module, "RFDETRSmall", side_effect=NativeRF):

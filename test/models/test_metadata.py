@@ -356,6 +356,7 @@ class TestModelMetadata(unittest.TestCase):
         self.assertEqual(resolved["post"]["threshold"], 0.9)
         self.assertNotIn("post", self.definition)
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_namespaced_registry_load_and_export_preserve_all_native_ids(self):
         expected = {'ultralytics/yolov8s-world': 'yolov8s-world.pt',
          'ultralytics/yolov8s-worldv2': 'yolov8s-worldv2.pt',
@@ -563,6 +564,7 @@ class TestModelMetadata(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "does not exist in registry"):
                     models.load(name)
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_load_configures_registry_entries_through_the_canonical_pipeline(self):
         load_module = importlib.import_module("klygo.models.load")
         with patch.object(
@@ -657,6 +659,7 @@ class TestModelMetadata(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "does not accept directory"):
                 models.load(directory)
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_export_writes_reloadable_config_json(self):
         load_module = importlib.import_module("klygo.models.load")
 
@@ -691,6 +694,7 @@ class TestModelMetadata(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "requires a .json file"):
                     detector.export(files.join(directory, "detector.yaml"))
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_export_resolves_registry_names_without_loading_weights(self):
         load_module = importlib.import_module("klygo.models.load")
         with TemporaryDirectory() as directory:
@@ -728,6 +732,7 @@ class TestModelMetadata(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "only accepts JSON files created"):
                 models.load(path)
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_loaded_yolo_export_can_point_to_trained_pt_weights(self):
         load_module = importlib.import_module("klygo.models.load")
         with TemporaryDirectory() as directory:
@@ -793,6 +798,7 @@ class TestModelMetadata(unittest.TestCase):
         ):
             models.load(configured, weights="a.pt", model_weights="b.pt")
 
+    @patch("klygo.models._environment._validate_profile_dependencies", new=lambda *_: None)
     def test_hugging_face_exports_preserve_weight_sources_in_config(self):
         load_module = importlib.import_module("klygo.models.load")
         cases = (

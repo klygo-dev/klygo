@@ -22,16 +22,15 @@ registries, preprocessing trace restoration, or standardized metadata.
 ### B. Klygo native
 
 Klygo resolves registered options and prediction lifecycle, then returns the
-original backend payload without conversion to `Detections`. Ultralytics owns
-supported source decoding; other wrappers may accept in-memory images only.
+backend payload for each input image. Klygo owns reading and batching.
 
 ```python
-results = detector.predict(video, mode="native", verbose=False)
+results = detector.predict(video, native=True, verbose=False)
 ```
 
 This path measures wrapper dispatch, option handling and lifecycle costs without
 managed output conversion. It does not isolate output-construction overhead.
-Klygo owns streaming in managed and native modes. The adapter owns it in supported hybrid and raw modes.
+Klygo owns streaming in managed and native modes.
 
 ### C. Klygo managed
 
@@ -226,7 +225,7 @@ also reporting its latency and memory cost.
 - D-FINE or RT-DETR: tests KerasHub integration.
 
 Only a backend with a genuinely separate native pipeline should claim a native
-speed comparison. When `mode="native"` follows the same Klygo pipeline, differences
+speed comparison. When `native=True` follows the same Klygo pipeline, differences
 must be treated as measurement noise.
 
 ### 4.5 Hardware

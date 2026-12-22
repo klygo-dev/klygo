@@ -42,11 +42,9 @@ finally:
     stream.close()
 ```
 
-Raw returns the original backend payload for materialized predictions. A raw
-stream yields original backend items and its close method releases the backend
-iterator. Native and managed close the Klygo reader when prediction ends. Hybrid
-uses the backend stream lifecycle and yields Klygo frames. Previously returned
-results retain independent metadata snapshots.
+Native yields one backend item per image. Managed yields Klygo frames with
+independent metadata snapshots. Both close the owned reader on exhaustion.
+Call `close()` in a `finally` block when stopping early.
 
 CPU decode/prefetch workers only prepare independent inputs. They do not invoke
 or replicate the detector. `workers` and `prefetch` do not enable simultaneous

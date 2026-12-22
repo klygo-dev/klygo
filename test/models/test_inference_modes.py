@@ -43,7 +43,9 @@ class TestInferenceModes(unittest.TestCase):
             finally:
                 self.events.append("close")
 
-        self.enterContext(patch.object(media, "batches", tracked_batches))
+        tracking = patch.object(media, "batches", tracked_batches)
+        tracking.start()
+        self.addCleanup(tracking.stop)
         self.images = [Image.new("RGB", (12, 8)) for _ in range(5)]
 
     def test_removed_options_fail_before_opening_sources(self):

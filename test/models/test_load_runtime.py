@@ -174,6 +174,7 @@ class TestLoadRuntime(unittest.TestCase):
             models.load("torch/tiny-yolov2-voc", device_map="auto")
 
     def test_sg_precision_is_applied_at_load_without_overriding_predict_flags(self):
+        self._use_recording_environment()
         module = predictions.sg_module()
         native = predictions.NativeSG()
         with patch.object(module.sg_models, "get", return_value=native):
@@ -203,6 +204,7 @@ class TestLoadRuntime(unittest.TestCase):
         self.assertIs(raised.exception, failure)
 
     def test_rf_retains_only_precision_predictor_and_preserves_result(self):
+        self._use_recording_environment()
         module = predictions.rf_module()
         native = predictions.NativeRF()
         predictor = predictions.NativeRF()
@@ -217,6 +219,7 @@ class TestLoadRuntime(unittest.TestCase):
         self.assertIs(raw, predictor.last[0] if isinstance(predictor.last, list) else predictor.last)
 
     def test_rf_source_weights_are_released_after_precision_snapshot(self):
+        self._use_recording_environment()
         module = predictions.rf_module()
         sources = []
 
@@ -299,6 +302,7 @@ class TestLoadRuntime(unittest.TestCase):
         )
 
     def test_hf_loader_receives_dtype_and_map_without_to(self):
+        self._use_recording_environment()
         from klygo.models.detection.detectors import (
             huggingface_grounding_dino as module,
         )

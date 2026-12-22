@@ -15,6 +15,10 @@ class Capture:
 
 class TestCheckpointRuns(unittest.TestCase):
     def setUp(self):
+        # Capture replaces the backend. Test path routing without installing each SDK.
+        dependencies = patch("klygo.models._environment._validate_profile_dependencies")
+        dependencies.start()
+        self.addCleanup(dependencies.stop)
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = files.path(self.temporary.name)

@@ -111,7 +111,7 @@ if __name__ == "__main__":
 
 ## Stage 2: Native & Klygo Inference
 
-- **Purpose**: Compare direct native `detector.model(inputs)` against Klygo `raw`, `hybrid`, `native`, `managed`, `batch=2`, `stream=True`, and `packed=True` modes, plus native PIL and Klygo `plot()`/`save()` visualizations.
+- **Purpose**: Compare direct native `detector.model(inputs)` against Klygo Native and Managed predictions, `batch=2`, `stream=True`, and `packed=True` modes, plus native PIL and Klygo `plot()`/`save()` visualizations.
 - **Output**: `artifacts/lifecycle/01-torch-tiny-yolov2/runs/infer_native.png`, `infer_klygo.png`, `inference_result.json`
 - **Source**: [`examples/lifecycle/01-torch-tiny-yolov2/inference.py`](../../../examples/lifecycle/01-torch-tiny-yolov2/inference.py)
 

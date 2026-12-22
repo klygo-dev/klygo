@@ -1,5 +1,7 @@
 # `klygo.models` Documentation
 
+See [Inference V2 release checks and L4 results](inference-v2-closeout.md).
+
 `klygo.models` provides a unified, multi-backend AI model orchestration layer for configuring metadata schemas, resolving local or registry models, managing hardware lifecycles, and executing standardized object-detection inference across Ultralytics, Hugging Face, Torchvision, KerasHub/KerasCV, Detectron2, MMDetection, TensorFlow and PaddleDetection, with native PyTorch/Keras architectures.
 
 Performance comparisons must follow the execution-path, fairness, parity, latency,
